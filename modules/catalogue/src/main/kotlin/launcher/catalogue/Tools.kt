@@ -12,7 +12,7 @@ import launcher.contracts.ToolCall
 
 /** Everything an AI may ask for. Of two tools with one name, the one in a domain can do more, and stands for both. */
 internal class Tools(private val apps: () -> List<App>, private val shortcuts: () -> List<Shortcut>, private val today: () -> LocalDate) {
-    private val offers = PHONE_TOOLS + MESSAGE_TOOLS + CALENDAR_TOOLS + CLOCK_TOOLS + NOTIFICATION_TOOLS + APP_TOOLS + MEDIA_TOOLS + PLACE_TOOLS + DEVICE_TOOLS + OWN_TOOLS
+    private val offers = PHONE_TOOLS + MESSAGE_TOOLS + EMAIL_TOOLS + CONTACT_TOOLS + CALENDAR_TOOLS + CLOCK_TOOLS + NOTIFICATION_TOOLS + APP_TOOLS + MEDIA_TOOLS + PLACE_TOOLS + DEVICE_TOOLS + OWN_TOOLS
 
     /** What a model gets without searching. */
     fun basic(allowed: Set<Access>): List<Tool> = possible(allowed).filter(Offer::basic).map(Offer::tool)

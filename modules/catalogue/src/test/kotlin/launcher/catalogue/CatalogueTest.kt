@@ -134,8 +134,8 @@ class CatalogueTest {
 
     @Test fun `offers an AI the tools of one domain at a time`() {
         fun names(domain: Domain, allowed: Set<Access> = all) = catalogue.tools(domain, allowed).map { it.name }
-        assertEquals(listOf("send_sms", "write_in_app", "read_sms"), names(Domain.MESSAGES))
-        assertEquals(listOf("send_sms", "write_in_app"), names(Domain.MESSAGES, all - Access.READ_TEXTS))
+        assertEquals(listOf("send_sms", "write_in_app", "read_sms", "write_group_message", "send_attachment"), names(Domain.MESSAGES))
+        assertEquals(listOf("send_sms", "write_in_app", "write_group_message", "send_attachment"), names(Domain.MESSAGES, all - Access.READ_TEXTS))
         assertTrue(Domain.NOTIFICATIONS !in catalogue.domains(all - Access.NOTIFICATIONS))
         assertEquals(Domain.entries, catalogue.domains(all))
         assertEquals(Domain.PHONE, catalogue.domainOf(ToolCall("1", "missed_calls", emptyMap())))

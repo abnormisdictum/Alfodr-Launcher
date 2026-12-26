@@ -23,10 +23,8 @@ class Decider(private val modules: Modules, private val consent: Consent, privat
 
     private suspend fun ask(title: String, key: String, about: String, among: List<Option>, aloud: Boolean): Option {
         val choice = consent.choose(title, among.map(Option::label), aloud, canKeep = key.isNotEmpty()) ?: throw Problem("OK, I won't.")
-        return among[choice.index].also { if (choice.always && key.isNotEmpty()) keep(Habit(key, about, it.id, it.label)) }
+        return among[choice.index].also { if (choice.always && key.isNotEmpty()) upkeep.keep(Habit(key, about, it.id, it.label)) }
     }
-
-    private fun keep(habit: Habit) = upkeep.choose { it.copy(habits = it.habits.filter { old -> old.key != habit.key } + habit) }
 
     private companion object {
         const val MOST = 5

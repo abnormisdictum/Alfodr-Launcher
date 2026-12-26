@@ -18,10 +18,16 @@ class Security {
         else -> Verdict.Go
     }
 
-    private fun reachesSomeone(action: Action) = action is Action.Call || action is Action.SendText || action is Action.WriteInApp || action is Action.Reply
+    private fun reachesSomeone(action: Action) = when (action) {
+        is Action.Call, is Action.CallInApp, is Action.CallVoicemail, is Action.SendText, is Action.WriteInApp, is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.Reply -> true
+        else -> false
+    }
 
-    /** What stays: in the server's memory, or in a calendar that others may see. */
-    private fun keepsSomething(action: Action) = action is Action.Remember || action is Action.AddAppointment
+    /** What stays: in the server's memory, in a calendar that others may see, among the contacts, or in what the launcher does from now on. */
+    private fun keepsSomething(action: Action) = when (action) {
+        is Action.Remember, is Action.AddAppointment, is Action.AddContact, is Action.ChangeContact, is Action.Prefer, is Action.Keep -> true
+        else -> false
+    }
 
     /** What could carry private words to another app, or do something in it. */
     private fun leavesTheLauncher(action: Action) = when (action) {
@@ -31,7 +37,7 @@ class Security {
 
     /** Whose words are in what [action] gives back. */
     fun wordsOf(action: Action): Whose = when (action) {
-        is Action.ReadTexts, is Action.ReadNotifications, is Action.RecentCalls, is Action.ReadCalendar -> Whose.PRIVATE
+        is Action.ReadTexts, is Action.ReadNotifications, is Action.RecentCalls, is Action.ReadMail, is Action.FindContact, is Action.ReadCalendar -> Whose.PRIVATE
         is Action.AskAgent -> Whose.STRANGE
         else -> Whose.OWN
     }

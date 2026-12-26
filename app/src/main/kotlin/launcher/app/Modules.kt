@@ -36,6 +36,7 @@ import launcher.drawing.fillBubble
 import launcher.engine.PhoneMind
 import launcher.engine.SpeechDetector
 import launcher.engine.WakeWord
+import launcher.files.Files
 import launcher.logbook.Logbook
 import launcher.memory.Memory
 import launcher.models.ModelStore
@@ -81,6 +82,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val contacts = slot("Contacts") { Contacts(context) }
     val sims = slot("SIM cards") { Sims(context) }
     val chooser = slot("Chooser") { Chooser() }
+    val files = slot("Files") { Files(context) }
     val calls = slot("Calls") { Calls(context) }
     val calendar = slot("Calendar") { PhoneCalendar(context) }
     val texts = slot("Texts") { Texts(context) }

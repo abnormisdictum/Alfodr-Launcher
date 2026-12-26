@@ -5,10 +5,12 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.database.Cursor
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.CallLog
+import android.provider.Settings
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
@@ -35,6 +37,29 @@ class Calls(private val context: Context) {
         atOnce
     }
 
+    fun callVoicemail(sim: Sim?) = allowed("make calls") {
+        val intent = Intent(Intent.ACTION_CALL, Uri.fromParts("voicemail", "", null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (sim != null) intent.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, line(sim))
+        context.startActivity(intent)
+    }
+
+    @Suppress("DEPRECATION") // Android has no other way for an app that isn't the phone app
+    fun answer() = allowed("answer calls") { telecom.acceptRingingCall() }
+
+    /** Hangs up, or declines the call that rings. */
+    @Suppress("DEPRECATION") // as above
+    fun end() = allowed("end calls") { if (!telecom.endCall()) throw Problem("There is no call that the launcher can end.") }
+
+    /** What may keep a call from working now, or "". */
+    fun warning(): String = when {
+        context.getSystemService(AudioManager::class.java).mode == AudioManager.MODE_IN_CALL -> "You are in a call already"
+        Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1 -> "Flight mode is on, so this can only work over Wi-Fi"
+        else -> ""
+    }
+
+    private val telecom get() = context.getSystemService(TelecomManager::class.java)
+    private val phone get() = context.getSystemService(TelephonyManager::class.java)
+
     /** The calls of this [kind] since [since] (milliseconds), the latest first. */
     fun recent(kind: CallKind, since: Long): List<Arrived> = allowed("see your calls") {
         val types = TYPES.filterKeys { kind == CallKind.ALL || kind == it }.values.flatten()
@@ -55,12 +80,12 @@ class Calls(private val context: Context) {
         else -> "Call received"
     }
 
-    private fun isEmergency(number: String) = runCatching { context.getSystemService(TelephonyManager::class.java).isEmergencyNumber(number) }.getOrDefault(false)
+    private fun isEmergency(number: String) = runCatching { phone.isEmergencyNumber(number) }.getOrDefault(false)
 
     /** Android's own name for calling with [sim]. */
-    private fun line(sim: Sim): PhoneAccountHandle = context.getSystemService(TelecomManager::class.java).callCapablePhoneAccounts.find { numberOf(it) == sim.id } ?: throw Problem("${sim.name} can't make calls now.")
+    private fun line(sim: Sim): PhoneAccountHandle = telecom.callCapablePhoneAccounts.find { numberOf(it) == sim.id } ?: throw Problem("${sim.name} can't make calls now.")
 
-    private fun numberOf(line: PhoneAccountHandle): Int? = if (Build.VERSION.SDK_INT >= 30) context.getSystemService(TelephonyManager::class.java).getSubscriptionId(line) else line.id.toIntOrNull()
+    private fun numberOf(line: PhoneAccountHandle): Int? = if (Build.VERSION.SDK_INT >= 30) phone.getSubscriptionId(line) else line.id.toIntOrNull()
 
     private fun <T> allowed(what: String, block: () -> T): T = try {
         block()

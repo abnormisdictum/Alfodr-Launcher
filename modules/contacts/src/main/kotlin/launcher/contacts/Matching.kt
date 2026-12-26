@@ -1,6 +1,8 @@
 package launcher.contacts
 
 import java.text.Normalizer
+import launcher.contracts.Alike
+import launcher.contracts.ContactForm
 import launcher.contracts.Person
 
 /** The people in [all] that [said] can mean, only the closest kind of match: the exact name before a part of it, before one that sounds alike. */
@@ -11,6 +13,28 @@ internal fun matching(said: String, all: List<Person>): List<Person> {
     val best = ranked.minOfOrNull { it.second!! } ?: return emptyList()
     return ranked.filter { it.second == best }.map { it.first }
 }
+
+/** Those among [rows] who may be the person in [form]: "Sam Frostberg Office" may be "Sam Frostberg". Who shares a number or an address comes first. */
+internal fun alike(form: ContactForm, rows: List<Person>): List<Alike> = rows.groupBy(Person::name).mapNotNull { (name, own) ->
+    val shared = own.find { sameReach(it.number, form.number) || sameReach(it.number, form.email) }?.number.orEmpty()
+    if (shared.isNotEmpty() || similar(name, form.name)) Alike(name, shared) else null
+}.sortedByDescending { it.has.isNotEmpty() }
+
+/** Whether two numbers or email addresses are the same. */
+private fun sameReach(one: String, other: String) = other.isNotEmpty() && if ('@' in other) one.equals(other, ignoreCase = true) else '@' !in one && endOf(one) == endOf(other)
+
+/** Whether all words of one name are in the other too, or both sound the same. */
+private fun similar(one: String, other: String): Boolean {
+    val (first, second) = simple(one) to simple(other)
+    if (first.isEmpty() || second.isEmpty()) return false
+    val (words, others) = first.split(' ').toSet() to second.split(' ').toSet()
+    return words.containsAll(others) || others.containsAll(words) || sound(first) == sound(second)
+}
+
+/** The end of [number]: the same one may be written with or without its country code. */
+internal fun endOf(number: String): String = number.filter(Char::isDigit).takeLast(COMPARED)
+
+internal const val COMPARED = 9
 
 private fun rank(wanted: String, name: String): Int? {
     val parts = name.split(' ')

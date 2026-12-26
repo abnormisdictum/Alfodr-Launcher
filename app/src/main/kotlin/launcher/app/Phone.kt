@@ -2,8 +2,10 @@ package launcher.app
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import java.io.InputStream
 import launcher.contracts.Access
+import launcher.contracts.FileKind
 
 /** A file that the person picked. */
 class Picked(val name: String, val open: () -> InputStream)
@@ -34,4 +36,10 @@ interface Phone {
 
     /** Lets the person pick a file; null when they don't. */
     suspend fun pickFile(): Picked?
+
+    /** The address of the file or photo that the person picks, or takes with the camera into [place]; null when they don't. */
+    suspend fun pick(kind: FileKind, place: Uri): Uri?
+
+    /** Lets the person choose where a new text file called [name] goes; null when they don't. */
+    suspend fun newFile(name: String): Uri?
 }

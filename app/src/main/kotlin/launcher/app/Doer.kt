@@ -4,7 +4,9 @@ import launcher.backend.toolsInWords
 import launcher.communication.doing
 import launcher.contracts.Access
 import launcher.contracts.Action
+import launcher.contracts.AppKind
 import launcher.contracts.Domain
+import launcher.contracts.Messenger
 import launcher.contracts.Problem
 import launcher.contracts.Verdict
 import launcher.contracts.Whose
@@ -34,8 +36,16 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.OpenApp -> modules.links.use { it.open(action.app) }
             is Action.OpenShortcut -> modules.links.use { it.open(action.shortcut) }
             is Action.Call -> { phone.need(Access.PHONE); if (!modules.calls.use { it.call(action.to, action.sim, action.speaker) }) return "The number is in the phone app. Press the call button there." }
+            is Action.CallInApp -> { phone.need(Access.PHONE); openLink(action) }
+            is Action.CallVoicemail -> { phone.need(Access.PHONE); modules.calls.use { it.callVoicemail(action.sim) } }
+            is Action.AnswerCall -> { phone.need(Access.ANSWER_CALLS); modules.calls.use { it.answer() } }
+            is Action.EndCall -> { phone.need(Access.ANSWER_CALLS); modules.calls.use { it.end() } }
             is Action.SendText -> { phone.need(Access.SEND_TEXTS); modules.texts.use { it.send(action.to, action.text, action.sim) } }
-            is Action.WriteInApp, is Action.Timer, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb -> openLink(action)
+            is Action.WriteInApp -> { if (action.app == Messenger.SIGNAL) modules.files.use { it.copy(action.text) }; openLink(action) }
+            is Action.OpenMail -> modules.links.use { it.open(requireNotNull(action.app)) }
+            is Action.Prefer -> throw Problem("The launcher doesn't know what to remember.")
+            is Action.Keep -> upkeep.keep(action.habit)
+            is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.AddContact, is Action.ChangeContact, is Action.Timer, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb -> openLink(action)
             is Action.Volume -> modules.phoneSettings.use { it.volume(action.percent) }
             is Action.Brightness -> { phone.need(Access.BRIGHTNESS); modules.phoneSettings.use { it.brightness(action.percent) } }
             is Action.Torch -> modules.phoneSettings.use { it.torch(action.on) }
@@ -43,7 +53,9 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.UseTheme -> upkeep.choose { it.copy(theme = action.theme) }
             is Action.Remember -> upkeep.remember(action.note)
             is Action.Translate -> return completer.translate(action.text, action.language)
-            is Action.ReadTexts -> return reading.texts(action.from)
+            is Action.ReadTexts -> return reading.texts(action)
+            is Action.ReadMail -> return reading.mail(action.from)
+            is Action.FindContact -> return reading.contact(action.name)
             is Action.ReadNotifications -> return reading.notifications(action.from)
             is Action.ClearNotifications -> { val some = reading.alerts(action.from); modules.notifications.use { it.clear(some) } }
             is Action.Reply -> modules.notifications.use { it.reply(action.to, action.text) }
@@ -63,6 +75,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     /** What there is to choose from in one part of the phone, as far as the launcher may see it already. */
     private fun choices(domain: Domain): List<String> = when (domain) {
         Domain.PHONE, Domain.MESSAGES -> if (Access.SIM_CARDS in phone.granted) listOf("SIM cards: " + modules.sims.use { it.all() }.joinToString { it.name }) else emptyList()
+        Domain.EMAIL -> listOf("Mail apps: " + modules.links.use { it.appsFor(modules.catalogue.use { all -> all.sample(AppKind.MAIL) }) }.joinToString { it.label })
         Domain.CALENDAR -> if (Access.CALENDAR in phone.granted) listOf("Calendars: " + reading.calendars().joinToString { it.name }) else emptyList()
         else -> emptyList()
     }

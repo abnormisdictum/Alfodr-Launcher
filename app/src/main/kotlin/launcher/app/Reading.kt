@@ -4,7 +4,10 @@ import android.text.format.DateUtils
 import java.time.LocalDate
 import launcher.communication.agenda
 import launcher.contracts.Access
+import launcher.contracts.Action
 import launcher.contracts.Alert
+import launcher.contracts.App
+import launcher.contracts.AppKind
 import launcher.contracts.Arrived
 import launcher.contracts.CallKind
 import launcher.contracts.Days
@@ -15,20 +18,38 @@ import launcher.contracts.Problem
 /** Reads what is on the phone, and tells it in words. Login codes are hidden here, before anything else sees them. */
 class Reading(private val modules: Modules, private val phone: Phone) {
 
-    suspend fun texts(from: String): String {
+    suspend fun texts(asked: Action.ReadTexts): String {
         phone.need(Access.READ_TEXTS)
-        val named = modules.texts.use { it.latest(lately()) }.map { text -> text.copy(from = nameOf(text.from), text = modules.security.use { it.hideCodes(text.text) }) }
-        val wanted = named.filter { from.isBlank() || it.from.contains(from.trim(), ignoreCase = true) }.take(MOST)
-        return if (wanted.isEmpty()) "No texts in the last two days." else told(wanted)
+        val named = modules.texts.use { it.latest(System.currentTimeMillis() - asked.days * DateUtils.DAY_IN_MILLIS) }.map { text -> text.copy(from = nameOf(text.from), text = modules.security.use { it.hideCodes(text.text) }) }
+        val wanted = named.filter { it.from.contains(asked.from.trim(), ignoreCase = true) && it.text.contains(asked.words.trim(), ignoreCase = true) }.take(MOST)
+        return if (wanted.isEmpty()) "No such texts in the last ${asked.days} days." else told(wanted)
     }
 
     /** The SIM card that the last text from [person] came to, if the launcher may see that. */
     fun simOfLastText(person: Person): Int? =
         if (Access.READ_TEXTS in phone.granted) modules.texts.use { it.latest(lately()) }.find { it.sim != null && sameNumber(it.from, person.number) }?.sim else null
 
-    suspend fun notifications(from: String): String {
-        val lines = alerts(from).take(MOST).map { alert -> oneLine(Arrived(listOf(alert.app, alert.from).filter(String::isNotEmpty).joinToString(", "), alert.text, alert.at)) }
-        return if (lines.isEmpty()) "No notifications are waiting." else lines.joinToString("\n") { line -> modules.security.use { it.hideCodes(line) } }
+    suspend fun notifications(from: String): String = told(alerts(from), "No notifications are waiting.")
+
+    suspend fun mail(from: String): String = told(mails(from), "No mail notifications are waiting. The inbox itself can't be read from here.")
+
+    /** What waits from mail apps. Not all of them say that it is mail, so their names count too. */
+    suspend fun mails(from: String): List<Alert> {
+        val apps = modules.links.use { it.appsFor(modules.catalogue.use { all -> all.sample(AppKind.MAIL) }) }.map(App::label)
+        return alerts(from).filter { it.mail || it.app in apps }
+    }
+
+    suspend fun contact(name: String): String {
+        phone.need(Access.CONTACTS)
+        val found = modules.contacts.use { it.about(name) }
+        val calls = modules.contacts.use { it.appCalls(name) }.groupBy({ it.person }) { it.app.label }
+        if (found.isEmpty()) return "There is nobody called $name in your contacts."
+        return found.take(MOST).joinToString("\n\n") { one -> (listOf(one.name) + one.lines + calls[one.name]?.distinct()?.let { "Can be called in: ${it.joinToString()}" }).filterNotNull().joinToString("\n") }
+    }
+
+    private fun told(alerts: List<Alert>, none: String): String {
+        val lines = alerts.take(MOST).map { alert -> oneLine(Arrived(listOf(alert.app, alert.from).filter(String::isNotEmpty).joinToString(", "), alert.text, alert.at)) }
+        return if (lines.isEmpty()) none else lines.joinToString("\n") { line -> modules.security.use { it.hideCodes(line) } }
     }
 
     /** What waits from the person or app called [from], or from all when it is empty. */

@@ -15,16 +15,21 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import launcher.contracts.Access
+import launcher.contracts.FileKind
 import launcher.contracts.Problem
 
 /** The phone as the open [screen] sees it. */
@@ -82,6 +87,14 @@ class AndroidPhone(private val context: Context) : Phone {
     override val metered: Boolean get() = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
 
     override suspend fun pickFile(): Picked? = ask(OpenDocument(), arrayOf("*/*"))?.let { file -> Picked(nameOf(file)) { context.contentResolver.openInputStream(file) ?: throw Problem("That file can't be opened.") } }
+
+    override suspend fun pick(kind: FileKind, place: Uri): Uri? = when (kind) {
+        FileKind.FILE -> ask(OpenDocument(), arrayOf("*/*"))
+        FileKind.PHOTO -> ask(PickVisualMedia(), PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+        FileKind.CAMERA -> if (ask(TakePicture(), place) == true) place else null
+    }
+
+    override suspend fun newFile(name: String): Uri? = ask(CreateDocument("text/plain"), name)
 
     private fun nameOf(file: Uri) = context.contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Model"
 

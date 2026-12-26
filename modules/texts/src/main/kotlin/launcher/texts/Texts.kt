@@ -39,6 +39,9 @@ class Texts(private val context: Context) {
         }
     }
 
+    /** How many messages the phone network makes of [text]: long ones cost more, and so do those with emoji. */
+    fun parts(text: String): Int = manager(null).divideMessage(text).size
+
     /** The latest texts that arrived since [since] (milliseconds), the newest first. [Arrived.from] is a number, or a company's name. */
     fun latest(since: Long): List<Arrived> = allowed("read texts") {
         context.contentResolver.query(Sms.Inbox.CONTENT_URI, arrayOf(Sms.ADDRESS, Sms.BODY, Sms.DATE, Sms.SUBSCRIPTION_ID), "${Sms.DATE} > ?", arrayOf(since.toString()), "${Sms.DATE} DESC")?.use { row ->
@@ -72,7 +75,7 @@ class Texts(private val context: Context) {
     }
 
     private companion object {
-        const val MOST = 100
+        const val MOST = 2000
         const val MOST_WAIT_MS = 30_000L
     }
 }

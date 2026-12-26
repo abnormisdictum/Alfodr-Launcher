@@ -4,6 +4,7 @@ import java.time.LocalDate
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.App
+import launcher.contracts.AppKind
 import launcher.contracts.Domain
 import launcher.contracts.Link
 import launcher.contracts.Shortcut
@@ -35,6 +36,9 @@ class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = Loca
     fun action(call: ToolCall): Action = offers.action(call)
 
     fun link(action: Action): Link? = linkFor(action, apps())
+
+    /** The link that every app for [kind] opens. */
+    fun sample(kind: AppKind): Link = sampleOf(kind)
 
     /** The app actions that fit [words] best, one per line with the id to run it by. */
     fun find(words: String): String {

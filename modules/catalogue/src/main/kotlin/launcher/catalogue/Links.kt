@@ -3,8 +3,11 @@ package launcher.catalogue
 import java.net.URLEncoder
 import launcher.contracts.Action
 import launcher.contracts.App
+import launcher.contracts.AppKind
+import launcher.contracts.ContactForm
 import launcher.contracts.Link
 import launcher.contracts.Messenger
+import launcher.contracts.Person
 import launcher.contracts.Problem
 
 /** The link that makes another app do [action], or null when no link does. */
@@ -12,9 +15,15 @@ internal fun linkFor(action: Action, apps: List<App>): Link? = when (action) {
     is Action.Timer -> Link("android.intent.action.SET_TIMER", extras = mapOf(ALARM + "LENGTH" to action.seconds, ALARM + "MESSAGE" to action.label, ALARM + "SKIP_UI" to true))
     is Action.Alarm -> Link("android.intent.action.SET_ALARM", extras = mapOf(ALARM + "HOUR" to action.hour, ALARM + "MINUTES" to action.minute, ALARM + "MESSAGE" to action.label, ALARM + "SKIP_UI" to true) + if (action.days.isEmpty()) emptyMap() else mapOf(ALARM + "DAYS" to action.days.map(::androidDay)))
     is Action.Navigate -> route(action.place, apps)
-    is Action.Play -> Link("android.media.action.MEDIA_PLAY_FROM_SEARCH", app = action.app?.id.orEmpty(), extras = mapOf("query" to action.what, "android.intent.extra.focus" to "vnd.android.cursor.item/*"))
+    is Action.Play -> Link(PLAY, app = action.app?.id.orEmpty(), extras = mapOf("query" to action.what, "android.intent.extra.focus" to "vnd.android.cursor.item/*"))
     is Action.SearchWeb -> Link("android.intent.action.WEB_SEARCH", extras = mapOf("query" to action.words))
     is Action.WriteInApp -> message(action)
+    is Action.CallInApp -> action.way?.let { Link(VIEW, "content://com.android.contacts/data/${it.row}", it.app.id, type = it.type) }
+    is Action.WriteGroup -> Link(SEND_TO, "smsto:" + action.to.joinToString(";") { it.number }, extras = mapOf("sms_body" to action.text))
+    is Action.SendFile -> action.file?.let { Link(SEND, app = action.app.id, extras = mapOf(TEXT to action.text), type = it.type, file = it.address) }
+    is Action.WriteEmail -> email(action)
+    is Action.AddContact -> if (action.into.isEmpty()) Link("android.intent.action.INSERT", "content://com.android.contacts/contacts", extras = filled(action.form)) else intoContact(action.form)
+    is Action.ChangeContact -> intoContact(action.form)
     else -> null
 }
 
@@ -31,12 +40,43 @@ private fun message(action: Action.WriteInApp): Link {
     val number = action.to.number.filter(Char::isDigit)
     return when (app) {
         Messenger.WHATSAPP, Messenger.WHATSAPP_BUSINESS -> Link(VIEW, "https://wa.me/$number?text=" + encoded(action.text), app.app)
+        // Signal takes the person or the words, never both: the words are on the clipboard then.
+        Messenger.SIGNAL -> Link(VIEW, "sgnl://signal.me/#p/+$number", app.app)
         Messenger.TELEGRAM -> Link(VIEW, "tg://resolve?phone=$number&text=" + encoded(action.text), app.app)
     }
+}
+
+/** The addresses are in the link too: some apps read only that, and others only the extras. */
+private fun email(action: Action.WriteEmail): Link {
+    fun all(people: List<Person>) = people.map(Person::number)
+    val extras = mapOf(EXTRA + "EMAIL" to all(action.to), EXTRA + "CC" to all(action.cc), EXTRA + "BCC" to all(action.bcc), EXTRA + "SUBJECT" to action.subject, TEXT to action.text).filterValues { it != emptyList<String>() }
+    val file = action.file
+    if (file != null) return Link(SEND, app = action.app?.id.orEmpty(), extras = extras, type = file.type, file = file.address)
+    val more = listOf("cc" to all(action.cc).joinToString(","), "bcc" to all(action.bcc).joinToString(","), "subject" to action.subject, "body" to action.text).filter { it.second.isNotEmpty() }
+    return Link(SEND_TO, "mailto:" + all(action.to).joinToString(",") { encoded(it) } + more.joinToString("&", "?") { (name, value) -> name + "=" + encoded(value) }, action.app?.id.orEmpty(), extras)
+}
+
+/** Every contacts app lets the person pick the contact here, and then fills in what is new. Opening one contact directly fills in nothing in some, such as Fossify's. */
+private fun intoContact(form: ContactForm) = Link("android.intent.action.INSERT_OR_EDIT", extras = filled(form) - "name", type = "vnd.android.cursor.item/contact")
+
+private fun filled(form: ContactForm) = mapOf("name" to form.name, "phone" to form.number, "email" to form.email).filterValues(String::isNotEmpty)
+
+/** The link that every app for [kind] opens, to find out which there are. */
+internal fun sampleOf(kind: AppKind): Link = when (kind) {
+    AppKind.MAIL -> Link(SEND_TO, "mailto:")
+    AppKind.MAPS -> Link(VIEW, "geo:0,0")
+    AppKind.MUSIC -> Link(PLAY)
+    AppKind.BROWSER -> Link(VIEW, "https://example.com")
+    AppKind.NOTES -> Link(SEND, type = "text/plain")
 }
 
 private fun encoded(text: String) = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
 private const val VIEW = "android.intent.action.VIEW"
+private const val SEND = "android.intent.action.SEND"
+private const val SEND_TO = "android.intent.action.SENDTO"
+private const val PLAY = "android.media.action.MEDIA_PLAY_FROM_SEARCH"
+private const val EXTRA = "android.intent.extra."
+private const val TEXT = EXTRA + "TEXT"
 private const val ALARM = "android.intent.extra.alarm."
 private const val GOOGLE_MAPS = "com.google.android.apps.maps"

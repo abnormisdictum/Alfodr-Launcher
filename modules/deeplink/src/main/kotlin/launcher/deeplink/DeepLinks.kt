@@ -1,9 +1,11 @@
 package launcher.deeplink
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Process
 import android.provider.Settings
@@ -26,6 +28,9 @@ class DeepLinks(private val context: Context) {
 
     fun open(link: Link) = opening("An app for that") { context.startActivity(intent(link)) }
 
+    /** The apps that can open [link], as far as Android lets the launcher see them. */
+    fun appsFor(link: Link): List<App> = context.packageManager.run { queryIntentActivities(intent(link), PackageManager.MATCH_DEFAULT_ONLY).map { App(it.activityInfo.packageName, it.loadLabel(this).toString()) } }.filter { it.id != context.packageName }.distinctBy(App::id)
+
     /** Android's page about [app], where it can be removed. */
     fun about(app: App) = opening(app.label) { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.id, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
@@ -40,7 +45,13 @@ class DeepLinks(private val context: Context) {
     }
 
     private fun intent(link: Link): Intent = Intent(link.action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
-        if (link.address.isNotEmpty()) data = Uri.parse(link.address)
+        setDataAndType(link.address.ifEmpty { null }?.let(Uri::parse), link.type.ifEmpty { null })
+        if (link.file.isNotEmpty()) {
+            putExtra(Intent.EXTRA_STREAM, Uri.parse(link.file))
+            // Android passes on the right to read the file only for what is in here.
+            clipData = ClipData.newRawUri(null, Uri.parse(link.file))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         if (link.app.isNotEmpty()) setPackage(link.app)
         link.extras.forEach { (name, value) -> putValue(name, value) }
     }
@@ -48,7 +59,7 @@ class DeepLinks(private val context: Context) {
     private fun Intent.putValue(name: String, value: Any) = when (value) {
         is Int -> putExtra(name, value)
         is Boolean -> putExtra(name, value)
-        is List<*> -> putIntegerArrayListExtra(name, ArrayList(value.filterIsInstance<Int>()))
+        is List<*> -> if (value.firstOrNull() is Int) putIntegerArrayListExtra(name, ArrayList(value.filterIsInstance<Int>())) else putExtra(name, value.filterIsInstance<String>().toTypedArray())
         else -> putExtra(name, value.toString())
     }
 }

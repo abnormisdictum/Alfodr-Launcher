@@ -49,6 +49,7 @@ class Notifications(private val context: Context) {
     private fun alert(shown: StatusBarNotification) = Alert(
         from = shown.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
         key = shown.key, app = labelOf(shown.packageName), text = words(shown.notification.extras).take(MOST_LETTERS), at = shown.postTime, canReply = replyBox(shown) != null,
+        mail = shown.notification.category == Notification.CATEGORY_EMAIL,
     )
 
     private fun words(extras: Bundle): String = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty().trim()
