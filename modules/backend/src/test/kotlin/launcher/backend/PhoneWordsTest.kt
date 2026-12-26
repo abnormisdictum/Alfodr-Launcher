@@ -13,7 +13,7 @@ class PhoneWordsTest {
 
     @Test fun `tells an agent what the phone can do`() {
         val briefing = phoneBriefing(listOf(Domain.PHONE, Domain.CLOCK), "Be brief.")
-        assertTrue("- phone: calls\n- clock: alarms and timers" in briefing)
+        assertTrue("- phone: calls\n- clock: alarms, timers and reminders" in briefing)
         assertTrue("Be brief." in briefing && briefing.endsWith("The user says:\n"))
         assertEquals("search_phone_tools", phoneCall(briefing)?.tool)
     }

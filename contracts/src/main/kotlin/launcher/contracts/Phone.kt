@@ -156,6 +156,9 @@ sealed interface Action {
     data class AnswerInvitation(val id: String, val going: Going, val old: Appointment? = null) : Action
     data object NextAlarm : Action
 
+    /** Tells what the person lately had done by quick commands, which no AI hears of. */
+    data object RecentCommands : Action
+
     /** Ends the alarm at [time] or called [label], or else the next one. */
     data class DismissAlarm(val time: LocalTime? = null, val label: String = "") : Action
     data class SnoozeAlarm(val minutes: Int? = null) : Action

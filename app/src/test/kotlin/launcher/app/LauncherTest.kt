@@ -328,6 +328,33 @@ class LauncherTest {
         waitFor("the log") { "is told how" in view.log && "wants nothing from the phone" in view.log }
     }
 
+    @Test fun `an agent finds a timer that was set without it, and the next alarm`() {
+        choices = choices.copy(agent = helper)
+        val alarms = app.getSystemService(android.app.AlarmManager::class.java)
+        val tap = android.app.PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE)
+        alarms.setAlarmClock(android.app.AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 3_600_000, tap), tap)
+        open()
+        type("Set a timer for 12 minutes")
+        answered("12 minutes, starting now")
+        fake.agentReplies += listOf("""PHONE {"tool":"next_alarm","values":{}}""", """PHONE {"tool":"recent_commands","values":{}}""", "Your timer runs.")
+        type("I wonder what I just set")
+        asked("Give this to your agent?")
+        assertTrue("The next alarm rings To" in fake.agentWasTold()[1])
+        app.orchestrator.on(Event.Answer(true))
+        answered("Your timer runs.")
+        assertTrue("the user said: Set a timer for 12 minutes" in fake.agentWasTold()[2])
+    }
+
+    @Test fun `a fault in one tool is told to the agent, and the request goes on`() {
+        choices = choices.copy(agent = helper)
+        open()
+        app.modules.clock.make = { throw IllegalStateException("broken on purpose") }
+        fake.agentReplies += listOf("""PHONE {"tool":"next_alarm","values":{}}""", "I can't see it.")
+        type("I wonder when I have to get up")
+        answered("I can't see it.")
+        assertTrue("not done." in fake.agentWasTold()[1])
+    }
+
     @Test fun `without the server, an agent says so`() {
         choices = choices.copy(agent = helper)
         open()

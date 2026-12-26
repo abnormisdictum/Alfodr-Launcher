@@ -30,7 +30,7 @@ fun phoneBriefing(domains: List<Domain>, wishes: String): String = """
 """.trimMargin()
 
 /** What an agent is told before each later words of the person: a long chat may have lost what was said at its start. */
-fun phoneReminder(): String = "(You can use the phone now, whatever was said before. To do so, answer with nothing but a line such as $EXAMPLE)\n\n"
+fun phoneReminder(): String = "(You can use the phone now, whatever was said before. To do so, answer with nothing but a line such as $EXAMPLE Nothing is set, sent or done on the phone until a result says so.)\n\n"
 
 /** What an agent is told when it [askedWrongly]. */
 fun phoneCorrection(): String = "Nothing reached the phone. Its tools are not among your own. To use one, answer with nothing but one line like this, with valid JSON: $EXAMPLE"

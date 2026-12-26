@@ -7,7 +7,7 @@ enum class Domain(val about: String) {
     EMAIL("emails and mail apps"),
     CONTACTS("people in the contacts"),
     CALENDAR("the calendar"),
-    CLOCK("alarms and timers"),
+    CLOCK("alarms, timers and reminders"),
     NOTIFICATIONS("notifications of all apps"),
     APPS("the installed apps"),
     MEDIA("music and media"),
