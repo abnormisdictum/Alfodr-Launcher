@@ -22,7 +22,7 @@ import launcher.contracts.Problem
  * One of the engine's services, which runs in a process of its own so that a crash or a full memory
  * there never closes the home screen. It starts when it is needed and ends after some quiet minutes.
  */
-internal class Remote<S>(private val context: Context, private val service: Class<out Service>, private val named: String, private val asInterface: (IBinder) -> S) {
+internal class Remote<S>(private val context: Context, private val service: Class<out Service>, private val named: String, private val onStart: (String) -> Unit, private val asInterface: (IBinder) -> S) {
     private val oneAtATime = Mutex()
     private var line: Line? = null
     private var ending: Job? = null
@@ -44,6 +44,7 @@ internal class Remote<S>(private val context: Context, private val service: Clas
     }
 
     private fun open(): Line {
+        onStart("$named on this phone starts, and takes memory until it was quiet for a while")
         val opened = Line().also { line = it }
         if (!context.bindService(Intent(context, service), opened, Context.BIND_AUTO_CREATE)) throw Problem("$named on this phone can't start.")
         return opened
@@ -61,6 +62,7 @@ internal class Remote<S>(private val context: Context, private val service: Clas
     }
 
     private companion object {
-        const val QUIET_MS = 5 * 60_000L
+        /** Long enough for a conversation. Its memory is worth more to the rest of the phone after that. */
+        const val QUIET_MS = 2 * 60_000L
     }
 }

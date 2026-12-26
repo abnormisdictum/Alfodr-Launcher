@@ -51,6 +51,8 @@ data class Choices(
     val asks: Asks = Asks.ONCE_PER_PART,
     /** The answers that the person gave once and for always. */
     val habits: List<Habit> = emptyList(),
+    /** Whether answers have a bulb that shows how the AI got there. */
+    val showThinking: Boolean = false,
     /** Whether the debug log has every small step. */
     val verbose: Boolean = false,
 )

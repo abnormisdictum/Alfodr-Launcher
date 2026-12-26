@@ -53,6 +53,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         switches = Access.entries.filter { store.contains("may.$it") }.associateWith { store.getBoolean("may.$it", false) },
         asks = Asks.entries.find { it.name == text("asks") } ?: Choices().asks,
         habits = habits(),
+        showThinking = store.getBoolean("showThinking", false),
         verbose = store.getBoolean("verbose", false),
     )
 
@@ -91,6 +92,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         choices.switches.forEach { (access, on) -> putBoolean("may.$access", on) }
         putString("asks", choices.asks.name)
         putString("habits", JSONArray(choices.habits.map { JSONArray(listOf(it.key, it.about, it.id, it.label)) }).toString())
+        putBoolean("showThinking", choices.showThinking)
         putBoolean("verbose", choices.verbose)
         apply()
     }

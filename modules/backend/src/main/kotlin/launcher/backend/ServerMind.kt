@@ -6,6 +6,7 @@ import launcher.contracts.Message
 import launcher.contracts.Mind
 import launcher.contracts.Problem
 import launcher.contracts.Sound
+import launcher.contracts.Thought
 import launcher.contracts.Tool
 import launcher.contracts.WebRequest
 import launcher.contracts.Wire
@@ -19,9 +20,9 @@ class ServerMind(private val wire: Wire, private val models: () -> Models) : Min
     /** The voice models that can't send their sound while they make it. */
     private val slowVoices = ConcurrentHashMap.newKeySet<String>()
 
-    override suspend fun answer(messages: List<Message>, tools: List<Tool>, onWords: (String) -> Unit): Message {
+    override suspend fun answer(messages: List<Message>, tools: List<Tool>, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): Message {
         val request = chatRequest(chosen(models().chat, "chat"), messages, tools)
-        return wire.ask(WebRequest("POST", "/v1/chat/completions", request.toString().toByteArray(), patienceMs = THINKING_MS)) { readReply(it, onWords) }
+        return wire.ask(WebRequest("POST", "/v1/chat/completions", request.toString().toByteArray(), patienceMs = THINKING_MS)) { readReply(it, onThoughts, onWords) }
     }
 
     override suspend fun hear(speech: Sound): Heard {

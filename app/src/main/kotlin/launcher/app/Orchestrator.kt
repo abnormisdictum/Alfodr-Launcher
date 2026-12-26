@@ -288,7 +288,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Ends the request. The screen is free at once, also when an engine needs a moment to stop. */
     private fun stop() {
         request?.cancel()
-        view.update { it.copy(doing = "", writing = "") }
+        view.update { it.copy(doing = "", writing = "", thinking = emptyList()) }
     }
 
     /** Runs [work] as the one request, in place of any other. */
@@ -296,7 +296,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         request?.cancelAndJoin()
         request = run {
             view.update { it.copy(page = Page.HOME, notice = "", doing = "One moment") }
-            try { work() } finally { view.update { it.copy(doing = "", writing = "") } }
+            try { work() } finally { view.update { it.copy(doing = "", writing = "", thinking = emptyList()) } }
         }
     }
 

@@ -113,9 +113,9 @@ private fun Talk(lines: List<Line>, writing: String) {
 
 /** The person's own words are smaller and softer; a short answer is set large, to be read at a glance. */
 @Composable
-private fun Said(line: Line) = SelectionContainer {
+private fun Said(line: Line) = WithThoughts(line.thoughts, "Thought for ${seconds(line.thoughtMs)}") {
     val style = if (!line.mine && line.text.length <= GLANCE) Type.answer else Type.body
-    Text(line.text, Modifier.fillMaxWidth(), style = style, color = if (line.mine) LocalPalette.current.soft else LocalPalette.current.ink)
+    SelectionContainer { Text(line.text, Modifier.fillMaxWidth(), style = style, color = if (line.mine) LocalPalette.current.soft else LocalPalette.current.ink) }
 }
 
 /** What the launcher is doing, what went wrong, and which parts are switched off. */
@@ -129,7 +129,9 @@ private fun Status(view: View, on: (Event) -> Unit) {
         }
     }
     if (view.notice.isNotEmpty()) Text(view.notice, Modifier.semantics { liveRegion = LiveRegionMode.Polite }.clickable { on(Event.ReadNotice) }, style = Type.body, color = colours.accent)
-    if (view.doing.isNotEmpty()) Text(view.doing, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.small, color = colours.soft)
+    if (view.doing.isNotEmpty()) WithThoughts(view.thinking, "Thinking now", live = true) {
+        Text(view.doing, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.small, color = colours.soft)
+    }
 }
 
 /** Typing, and the button to speak, send or stop. */

@@ -22,8 +22,8 @@ interface Mind {
     /** Whether this is the phone itself: its models are small, so they get fewer tools and shorter instructions. */
     val onPhone: Boolean get() = false
 
-    /** The model's reply to [messages]; [onWords] hears its text so far while it is written. */
-    suspend fun answer(messages: List<Message>, tools: List<Tool>, onWords: (String) -> Unit = {}): Message
+    /** The model's reply to [messages]; [onWords] hears its text so far while it is written, and [onThoughts] what it thought so far. */
+    suspend fun answer(messages: List<Message>, tools: List<Tool>, onThoughts: (List<Thought>) -> Unit = {}, onWords: (String) -> Unit = {}): Message
 
     suspend fun hear(speech: Sound): Heard
 

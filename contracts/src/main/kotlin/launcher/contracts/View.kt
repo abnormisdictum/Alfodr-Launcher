@@ -20,6 +20,8 @@ data class View(
     val lines: List<Line> = emptyList(),
     val writing: String = "",
     val doing: String = "",
+    /** What the AI has thought so far about the request going on, if the person wants to see that. */
+    val thinking: List<Thought> = emptyList(),
     val listening: Boolean = false,
     val loudness: Float = 0f,
     val notice: String = "",

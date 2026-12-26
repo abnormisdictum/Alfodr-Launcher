@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import launcher.contracts.Agent
 import launcher.contracts.Attachment
 import launcher.contracts.Problem
+import launcher.contracts.Thought
 import launcher.contracts.Refused
 import launcher.contracts.WebRequest
 import launcher.contracts.Wire
@@ -66,10 +67,12 @@ class AgentsTest {
     }
 
     @Test fun `hears the answer while it is written, anew after each tool`() = runBlocking {
-        answers["GET /api/chats/c1/events"] = listOf(""""kind":"text","text":"Let me """", """"kind":"text","text":"look."""", """"kind":"tool_start","tool":{"name":"web"}""", """"kind":"reasoning","text":"Hm"""", """"kind":"text","text":"Yes, at noon."""", """"kind":"turn_end"""")
+        answers["GET /api/chats/c1/events"] = listOf(""""kind":"text","text":"Let me """", """"kind":"text","text":"look."""", """"kind":"tool_start","tool":{"name":"web","summary":"rain tomorrow"}""", """"kind":"reasoning","text":"Hm,"""", """"kind":"reasoning","text":" noon."""", """"kind":"text","text":"Yes, at noon."""", """"kind":"turn_end"""")
             .joinToString("") { "event: x\ndata: {$it}\n\n" }
         val heard = mutableListOf<String>()
-        assertEquals("Yes, at noon.", agents.ask("c1", "Rain?") { synchronized(heard) { heard += it } })
+        var thoughts = emptyList<Thought>()
+        assertEquals("Yes, at noon.", agents.ask("c1", "Rain?", onThoughts = { thoughts = it }) { synchronized(heard) { heard += it } })
+        assertEquals(listOf(Thought("rain tomorrow", "web"), Thought("Hm, noon.")), thoughts)
         assertEquals(listOf("Let me ", "Let me look.", "", "Yes, at noon."), heard)
     }
 

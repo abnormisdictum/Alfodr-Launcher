@@ -2,6 +2,7 @@ package launcher.chats
 
 import launcher.contracts.Line
 import launcher.contracts.ServerChat
+import launcher.contracts.Thought
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
@@ -46,6 +47,11 @@ class ChatsTest {
         assertTrue(chats.toCopy(later).isEmpty())
         chats.forgetServer()
         assertNull(chats.onServer())
+    }
+
+    @Test fun `keeps what led to an answer`() {
+        val chat = chats.add(chats.current(0), Line(false, "Four.", 1_000, thoughts = listOf(Thought("sums", "read_file"), Thought("Two and two.")), thoughtMs = 900))
+        assertEquals(chat, chats.current(2_000))
     }
 
     @Test fun `a broken file doesn't stop the others`() {
