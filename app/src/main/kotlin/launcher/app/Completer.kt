@@ -39,6 +39,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         is Action.SendMail -> if (action.answers.isEmpty()) newMail(action, aloud) else mailReply(action)
         is Action.MoveMail -> { phone.need(Access.MAILDROID); shelf.get<Mail>(action.id).let { mail -> action.copy(mail = mail, folder = folder(mail, action.folderSaid, aloud)) } }
         is Action.DeleteMail -> { phone.need(Access.MAILDROID); action.copy(mail = shelf.get<Mail>(action.id)) }
+        is Action.ReadWholeMail -> reading.wholeMail(action)
         is Action.GiveFile -> action.copy(file = pick(action.kind))
         is Action.Navigate -> route(action, aloud)
         is Action.PreferApp -> app(action.kind, action.appSaid, aloud)?.let { Action.Keep(Habit("app:${action.kind.name}", "Your app for ${action.kind.label}", it.id, it.label)) } ?: throw Problem("There is no app for ${action.kind.label} on this phone.")

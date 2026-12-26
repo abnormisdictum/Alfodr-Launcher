@@ -459,6 +459,54 @@ class LauncherTest {
         assertTrue("not done. OK, no file then." in fake.agentWasTold().last())
     }
 
+    @Test fun `an agent gets pictures of a mail that is only a web page, once that is switched on`() {
+        choices = choices.copy(agent = helper, switches = choices.switches + (Access.MAILDROID to true))
+        val mail = """{"id":"m1","account":"w","from":"Shop","fromAddress":"shop@example.org","subject":"Sale","at":1}"""
+        val door = FakeMaildroid("""{"accounts":[],"mails":[$mail],"text":"Sale","htmlOnly":true}""")
+        installMaildroid(app, door)
+        open()
+        val search = """PHONE {"tool":"search_mail","values":{"words":"sale"}}"""
+        val read = """PHONE {"tool":"read_mail","values":{"id":"mail 1"}}"""
+        fake.agentReplies += listOf(search, read, "A sale.", read, "No picture.", read, "Shoes for 20 euros.")
+        type("I wonder what the shop wants")
+        asked("Give this to your agent?")
+        app.orchestrator.on(Event.Answer(true))
+        answered("A sale.")
+        assertTrue("off in the launcher", door.asked.none { it.first == "picture" })
+        app.orchestrator.on(Event.Allow(Access.MAIL_PICTURES))
+        waitFor("the switch") { Access.MAIL_PICTURES in view.granted }
+        type("Have another look at it")
+        answered("No picture.")
+        assertTrue("isn't switched on in Maildroid" in fake.agentWasTold().last())
+        door.pictures = listOf("top", "bottom").map { File(app.cacheDir, it).apply { writeText("JPEG $it") } }
+        app.orchestrator.on(Event.Choose(view.choices.copy(asks = Asks.EVERY_TIME)))
+        waitFor("the choice") { view.choices.asks == Asks.EVERY_TIME }
+        type("And how does it look now, I wonder")
+        asked("Give this to your agent?")
+        assertEquals("Pictures" to "2, of the email", (view.card as Card.Confirm).details.first())
+        picture("mail-pictures")
+        app.orchestrator.on(Event.Answer(true))
+        answered("Shoes for 20 euros.")
+        val sent = fake.asked.last { it.first == "POST /api/chats/helped/messages" }.second
+        assertTrue(listOf("mail-1.jpg", "JPEG top", "mail-2.jpg", "JPEG bottom", "image/jpeg").all { it in sent })
+    }
+
+    @Test fun `no picture is asked for of a mail with a login code`() {
+        choices = choices.copy(agent = helper, switches = choices.switches + (Access.MAILDROID to true) + (Access.MAIL_PICTURES to true))
+        val mail = """{"id":"m1","account":"w","from":"Bank","fromAddress":"bank@example.org","subject":"Sign in","at":1}"""
+        val door = FakeMaildroid("""{"accounts":[],"mails":[$mail],"text":"Your login code is 481516","htmlOnly":true}""")
+        door.pictures = listOf(File(app.cacheDir, "code").apply { writeText("JPEG code") })
+        installMaildroid(app, door)
+        open()
+        fake.agentReplies += listOf("""PHONE {"tool":"search_mail","values":{"words":"bank"}}""", """PHONE {"tool":"read_mail","values":{"id":"mail 1"}}""", "It has a code.")
+        type("I wonder what the bank wants")
+        asked("Give this to your agent?")
+        app.orchestrator.on(Event.Answer(true))
+        answered("It has a code.")
+        assertTrue(door.asked.any { it.first == "read" } && door.asked.none { it.first == "picture" })
+        assertTrue(fake.agentWasTold().none { "481516" in it })
+    }
+
     @Test fun `an email goes out through Maildroid once, after a yes that names both sides`() {
         choices = choices.copy(agent = helper, switches = choices.switches + (Access.MAILDROID to true))
         val door = FakeMaildroid("""{"accounts":[{"id":"w","name":"Work","address":"me@work.example"}],"note":""}""")

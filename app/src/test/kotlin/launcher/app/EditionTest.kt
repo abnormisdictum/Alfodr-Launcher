@@ -18,14 +18,14 @@ import org.robolectric.annotation.Config
 class EditionTest {
     private val app = RuntimeEnvironment.getApplication()
 
-    @Test fun `the whole edition offers everything, but Maildroid only while it is switched on there`() = assertEquals(Access.entries.toSet() - Access.MAILDROID, AndroidPhone(app).offered)
+    @Test fun `the whole edition offers everything, but Maildroid only while it is switched on there`() = assertEquals(Access.entries.toSet() - Access.MAILDROID - Access.MAIL_PICTURES, AndroidPhone(app).offered)
 
     @Test fun `an edition built without reading texts and notifications says so and offers the rest`() {
         val built = shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName)
         built.requestedPermissions = built.requestedPermissions!!.filter { it != Manifest.permission.READ_SMS }.toTypedArray()
         built.services = null
         val phone = AndroidPhone(app)
-        assertEquals(Access.entries - Access.READ_TEXTS - Access.NOTIFICATIONS - Access.MAILDROID, phone.offered.toList())
+        assertEquals(Access.entries - Access.READ_TEXTS - Access.NOTIFICATIONS - Access.MAILDROID - Access.MAIL_PICTURES, phone.offered.toList())
         assertThrows(Problem::class.java) { runBlocking { phone.allow(Access.READ_TEXTS) } }
         assertThrows(Problem::class.java) { runBlocking { phone.allow(Access.NOTIFICATIONS) } }
     }

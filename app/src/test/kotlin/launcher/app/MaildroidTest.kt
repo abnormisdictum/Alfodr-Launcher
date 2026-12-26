@@ -5,6 +5,8 @@ import android.content.pm.PackageInfo
 import android.content.pm.ProviderInfo
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import java.io.File
 import launcher.contracts.MailSearch
 import launcher.contracts.NewMail
 import launcher.contracts.Problem
@@ -28,8 +30,15 @@ import org.robolectric.shadows.ShadowContentResolver
 class FakeMaildroid(var answer: String?) : EmptyProvider() {
     val asked = mutableListOf<Pair<String, JSONObject>>()
 
+    /** The files that it gives as pictures of a mail; null while that is switched off there. */
+    var pictures: List<File>? = null
+
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         asked += method to JSONObject(extras!!.getString("request")!!)
+        if (method == "picture") return Bundle().apply {
+            putString("answer", if (pictures == null) """{"error":"off"}""" else """{"count":${pictures!!.size}}""")
+            putParcelableArrayList("pictures", ArrayList(pictures.orEmpty().map { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }))
+        }
         return answer?.let { Bundle().apply { putString("answer", it) } }
     }
 }

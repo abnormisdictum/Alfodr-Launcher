@@ -39,7 +39,7 @@ class AndroidPhone(private val context: Context) : Phone {
     private var answer: CompletableDeferred<Boolean>? = null
 
     /** What this edition asks Android for: some are built with less. */
-    override val offered: Set<Access> get() = if (maildroidIsOn()) declared else declared - Access.MAILDROID
+    override val offered: Set<Access> get() = if (maildroidIsOn()) declared else declared - IN_MAILDROID
 
     private val declared: Set<Access> by lazy {
         val permissions = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
@@ -63,7 +63,7 @@ class AndroidPhone(private val context: Context) : Phone {
 
     override suspend fun allow(access: Access): Boolean {
         if (has(access)) return true
-        if (access == Access.MAILDROID) throw Problem("The launcher isn't switched on in Maildroid. You can do that in Maildroid's settings.")
+        if (access in IN_MAILDROID) throw Problem("The launcher isn't switched on in Maildroid. You can do that in Maildroid's settings.")
         if (access !in offered) throw Problem("This edition of the launcher was built without that, so that Play Protect lets you install it.")
         when (access) {
             Access.BRIGHTNESS -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
@@ -111,7 +111,7 @@ class AndroidPhone(private val context: Context) : Phone {
         // An approximate place is a place too.
         Access.LOCATION -> permissions(access).any { context.checkSelfPermission(it) == PERMISSION_GRANTED }
         Access.BUBBLE -> Settings.canDrawOverlays(context)
-        Access.MAILDROID -> maildroidIsOn()
+        in IN_MAILDROID -> maildroidIsOn()
         Access.NOTIFICATIONS -> listener?.let(context.getSystemService(NotificationManager::class.java)::isNotificationListenerAccessGranted) == true
         else -> permissions(access).all { context.checkSelfPermission(it) == PERMISSION_GRANTED }
     }
@@ -135,7 +135,7 @@ class AndroidPhone(private val context: Context) : Phone {
         Access.SEND_TEXTS -> listOf(Manifest.permission.SEND_SMS)
         Access.READ_TEXTS -> listOf(Manifest.permission.READ_SMS)
         Access.HOME_NETWORK -> if (Build.VERSION.SDK_INT >= 37) listOf(Manifest.permission.ACCESS_LOCAL_NETWORK) else emptyList()
-        Access.BRIGHTNESS, Access.NOTIFICATIONS, Access.BUBBLE, Access.MAILDROID -> emptyList()
+        Access.BRIGHTNESS, Access.NOTIFICATIONS, Access.BUBBLE, Access.MAILDROID, Access.MAIL_PICTURES -> emptyList()
     }
 
     /** Opens one of Android's own questions and waits until it is closed. Without a screen there is nobody to ask. */
@@ -152,5 +152,8 @@ class AndroidPhone(private val context: Context) : Phone {
 
     private companion object {
         const val ANSWER = 1
+
+        /** What only works while the launcher is switched on in Maildroid. */
+        val IN_MAILDROID = setOf(Access.MAILDROID, Access.MAIL_PICTURES)
     }
 }

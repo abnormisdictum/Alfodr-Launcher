@@ -16,6 +16,7 @@ enum class Access(val label: String, val why: String) {
     READ_TEXTS("Read texts", "Tell you what people wrote by SMS"),
     NOTIFICATIONS("Read notifications", "Tell you what waits, reply after your yes, and see what music plays"),
     MAILDROID("Email in Maildroid", "Search, read and sort your mail, and send it after your yes. Maildroid has a switch for each of these too"),
+    MAIL_PICTURES("Pictures of emails", "Give your agent pictures of an email that has no plain text. They stay in the chat's files on your server. Maildroid has a switch for this too"),
     LOCATION("Location", "Tell where you are, only when you ask and after your yes"),
     QUIET_MODE("Do not disturb", "Turn its own quiet mode on and off, and silence the phone"),
     BRIGHTNESS("Screen settings", "Change the brightness, rotation and how long the screen stays on"),

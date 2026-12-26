@@ -173,7 +173,8 @@ sealed interface Action {
     data class CopyText(val text: String) : Action
     data class SaveText(val name: String, val text: String) : Action
     data class SearchMail(val wanted: MailSearch, val accountSaid: String = "") : Action
-    data class ReadWholeMail(val id: String) : Action
+    /** Tells all of the mail [id]. What it says is [text], once it is known, with [pictures] of how it looks if it needs them. */
+    data class ReadWholeMail(val id: String, val text: String = "", val pictures: List<Attachment> = emptyList()) : Action
 
     /** Sends an email through Maildroid. With [answers], the name of a mail in this chat, it is a reply to whom that is from. [mail] is all of it, once it is known. */
     data class SendMail(val to: List<Person>, val cc: List<Person>, val bcc: List<Person>, val subject: String, val text: String, val accountSaid: String = "", val answers: String = "", val mail: NewMail? = null, val from: String = "") : Action
@@ -185,8 +186,8 @@ sealed interface Action {
     data class PreferApp(val kind: AppKind, val appSaid: String) : Action
     data class SearchKnowledge(val words: String) : Action
 
-    /** Gives [text] to the person's agent in its [chat] on the server, where it can search and use files. [about] is the part of the phone that [text] was read from, and [asks] how often the person is asked about that. [file] goes with it. */
-    data class AskAgent(val chat: String, val text: String, val about: Domain? = null, val asks: Asks = Asks.ONCE_PER_PART, val file: PickedFile? = null) : Action
+    /** Gives [text] to the person's agent in its [chat] on the server, where it can search and use files. [about] is the part of the phone that [text] was read from, and [asks] how often the person is asked about that. [file] and [pictures] go with it. */
+    data class AskAgent(val chat: String, val text: String, val about: Domain? = null, val asks: Asks = Asks.ONCE_PER_PART, val file: PickedFile? = null, val pictures: List<Attachment> = emptyList()) : Action
 
     /** Tells an AI which tools there are for one part of the phone. */
     data class SearchTools(val domain: Domain) : Action
