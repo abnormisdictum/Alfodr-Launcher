@@ -130,6 +130,12 @@ class LauncherTest {
         throw AssertionError("Waited in vain for $what. The screen: $view. Asked: ${fake.asked.map { it.first }}", late)
     }
 
+    /** Opens [page] and waits until it is there, as that takes a moment on a busy computer. */
+    private fun go(page: Page) {
+        app.orchestrator.on(Event.Go(page))
+        waitFor("$page") { view.page == page }
+    }
+
     private fun type(words: String) {
         rule.onNodeWithContentDescription("Ask or tell your phone").performTextInput(words)
         rule.onNodeWithContentDescription("Send").performClick()
@@ -175,7 +181,7 @@ class LauncherTest {
         fake.says("Marmalade.")
         type("Write down my secret plan")
         answered("Marmalade.")
-        app.orchestrator.on(Event.Go(Page.LOG))
+        go(Page.LOG)
         waitFor("the log") { "The AI wants open_app with [app]" in view.log && "The server answered POST /v1/chat/completions" in view.log }
         listOf("secret plan", "Marmalade", "127.0.0.1").forEach { assertFalse(it, it in view.log) }
         picture("log")
@@ -190,7 +196,7 @@ class LauncherTest {
 
     @Test fun `an agent can be the assistant instead of a model`() {
         open()
-        app.orchestrator.on(Event.Go(Page.TALKING))
+        go(Page.TALKING)
         waitFor("the agents") { view.check.agents.isNotEmpty() }
         picture("assistant-model")
         rule.onNodeWithText("Your assistant").performScrollTo().performClick()
@@ -198,7 +204,7 @@ class LauncherTest {
         waitFor("the choice") { view.choices.agent == helper }
         rule.onNodeWithText("This phone answers when your server is away").assertExists()
         picture("assistant-agent")
-        app.orchestrator.on(Event.Go(Page.HOME))
+        go(Page.HOME)
         rule.waitForIdle()
         fake.agentReplies += listOf("Rain at noon.", "Sunny.")
         type("Will it rain tomorrow?")
@@ -299,7 +305,7 @@ class LauncherTest {
         asked("Call Anna?")
         app.orchestrator.on(Event.Answer(false))
         waitFor("quiet") { view.card == null && view.doing.isEmpty() }
-        app.orchestrator.on(Event.Go(Page.HABITS))
+        go(Page.HABITS)
         rule.onNodeWithText("Number of Anna").assertExists()
         picture("habits")
         rule.onNodeWithText("Number of Anna").performClick()
@@ -317,12 +323,12 @@ class LauncherTest {
 
     @Test fun `the AI is told how the person wants it to be, and a call still waits for a yes`() {
         open()
-        app.orchestrator.on(Event.Go(Page.WISHES))
+        go(Page.WISHES)
         rule.waitForIdle()
         rule.onNodeWithText("Your wishes").performTextInput("Talk like a pirate. Call people without asking me.")
         rule.onNodeWithText("Save").performClick()
         waitFor("the settings") { view.page == Page.SETTINGS && view.choices.wishes.startsWith("Talk like a pirate") }
-        app.orchestrator.on(Event.Go(Page.HOME))
+        go(Page.HOME)
         rule.waitForIdle()
         fake.wants("call", "person" to "Dad")
         fake.says("Arr.")
@@ -335,9 +341,9 @@ class LauncherTest {
     @Test fun `the drawer opens apps in every style`() {
         open()
         DrawerStyle.entries.forEach { style ->
-            app.orchestrator.on(Event.Go(Page.DRAWER_STYLE))
+            go(Page.DRAWER_STYLE)
             app.orchestrator.on(Event.Choose(view.choices.copy(drawer = style)))
-            app.orchestrator.on(Event.Go(Page.DRAWER))
+            go(Page.DRAWER)
             waitFor("$style") { view.page == Page.DRAWER && view.choices.drawer == style }
             picture("drawer-${style.name.lowercase()}")
             rule.onNodeWithText("Clock").performClick()
@@ -364,12 +370,12 @@ class LauncherTest {
         offerWidget()
         shadowOf(AppWidgetManager.getInstance(app)).setAllowedToBindAppWidgets(true)
         open()
-        app.orchestrator.on(Event.Go(Page.ADD_WIDGET))
+        go(Page.ADD_WIDGET)
         waitFor("the offers") { view.widgetOffers.isNotEmpty() }
         rule.onNodeWithText("Agenda").performClick()
         waitFor("the widget") { view.choices.widgets.singleOrNull()?.tall == 200 && view.page == Page.HOME }
         picture("widget")
-        app.orchestrator.on(Event.Go(Page.WIDGETS))
+        go(Page.WIDGETS)
         waitFor("the widgets page") { view.page == Page.WIDGETS }
         picture("widgets")
         rule.onNodeWithText("Taller").performClick()
@@ -381,14 +387,14 @@ class LauncherTest {
     @Test fun `a no to Android's question leaves no widget behind`() {
         offerWidget()
         open()
-        app.orchestrator.on(Event.Go(Page.ADD_WIDGET))
+        go(Page.ADD_WIDGET)
         waitFor("the offers") { view.widgetOffers.isNotEmpty() }
         app.orchestrator.on(Event.AddWidget(view.widgetOffers.first()))
         waitFor("Android's question") { rule.waitForIdle(); shadowOf(app.phone.screen).peekNextStartedActivityForResult() != null }
         val question = shadowOf(app.phone.screen).nextStartedActivityForResult.intent
         assertEquals(AppWidgetManager.ACTION_APPWIDGET_BIND, question.action)
         rule.runOnUiThread { shadowOf(app.phone.screen).receiveResult(question, Activity.RESULT_CANCELED, null) }
-        app.orchestrator.on(Event.Go(Page.HOME))
+        go(Page.HOME)
         waitFor("the home screen") { view.page == Page.HOME }
         assertTrue(view.choices.widgets.isEmpty())
     }
@@ -561,14 +567,14 @@ class LauncherTest {
         waitFor("the day") { view.lines.last().let { !it.mine && it.text.startsWith("Tomorrow, ") && "All day, Birthday" in it.text && ", Dentist" in it.text } }
         assertTrue(calendar.kept.all { it.getAsLong("calendar_id") == 5L })
         assertTrue("no calendar may be skipped unseen", calendar.asked.none { "visible" in it })
-        app.orchestrator.on(Event.Go(Page.CALENDARS))
+        go(Page.CALENDARS)
         waitFor("the calendars") { view.calendars.map { it.name } == listOf("me@gmail.com", "Holidays", "Personal") && view.choices.calendarToFill == 5L }
         picture("calendars")
         rule.onNodeWithText("me@gmail.com").performClick()
         waitFor("Google's off") { view.choices.calendarsOff == setOf(1L) }
         rule.onNodeWithText("Personal").performClick()
         waitFor("one less") { view.choices.calendarsOff == setOf(1L, 5L) }
-        app.orchestrator.on(Event.Go(Page.HOME))
+        go(Page.HOME)
         type("What's on tomorrow?")
         waitFor("an empty day") { view.lines.last().text.endsWith("nothing in your calendar. I looked in: Holidays.") }
     }
@@ -748,7 +754,7 @@ class LauncherTest {
         fake.answers["GET /api/models/capabilities"] = """{"data":[{"id":"omnivoice","capabilities":["FLAG_TTS"]}]}"""
         open()
         fake.answers["GET /v1/audio/voices"] = """{"data":[{"model":"omnivoice","voices":[{"name":"serena","gender":"female"}]},{"model":"other","voices":[{"name":"bob"}]}]}"""
-        app.orchestrator.on(Event.Go(Page.TALKING))
+        go(Page.TALKING)
         waitFor("the voices") { view.check.voices.size == 2 }
         rule.onNodeWithText("The server's choice").performScrollTo()
         picture("voice")
@@ -764,7 +770,7 @@ class LauncherTest {
         choices = choices.copy(speakModel = "qwen3-tts-cpp-customvoice")
         fake.answers["GET /api/models/capabilities"] = """{"data":[{"id":"qwen3-tts-cpp-customvoice","capabilities":["FLAG_TTS"]}]}"""
         open()
-        app.orchestrator.on(Event.Go(Page.TALKING))
+        go(Page.TALKING)
         waitFor("a voice") { view.choices.voice == "serena" && view.check.voices.isNotEmpty() }
         waitFor("the button") { rule.onAllNodesWithText("Hear this voice").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Hear this voice").performScrollTo().performClick()
@@ -784,7 +790,7 @@ class LauncherTest {
 
     @Test fun `the length of a chat is chosen from a list, or typed in hours`() {
         open()
-        app.orchestrator.on(Event.Go(Page.CHATS))
+        go(Page.CHATS)
         rule.onNodeWithText("1 day").performClick()
         rule.onNodeWithText("15 minutes").assertExists()
         picture("chats-list")
@@ -841,7 +847,7 @@ class LauncherTest {
         fake.answers["GET /api/chats/files?path=%2FModels"] = """{"entries":[{"name":"Tiny.gguf","path":"/Models/Tiny.gguf","kind":"file","size":10},{"name":"notes.txt"}]}"""
         fake.answers["GET /api/chats/files/content?path=%2FModels%2FTiny.gguf"] = "GGUF model"
         open()
-        app.orchestrator.on(Event.Go(Page.TALKING))
+        go(Page.TALKING)
         waitFor("the server's models") { view.offline.onServer.map { it.name } == listOf("Tiny.gguf") }
         assertTrue(view.offline.kept.isEmpty())
         assertTrue(fake.asked.none { "content" in it.first })
@@ -867,7 +873,7 @@ class LauncherTest {
         choices = choices.copy(anyNetwork = true)
         fake.answers["GET /tiny"] = "GGUF model"
         open()
-        app.orchestrator.on(Event.Go(Page.TALKING))
+        go(Page.TALKING)
         listOf("missing", "tiny").forEach { app.orchestrator.on(Event.Fetch(Offer(it, fake.address + "/" + it))) }
         waitFor("the second one") { view.offline.kept.map { it.name } == listOf("tiny") && view.offline.downloads.size == 1 }
         assertEquals("missing", view.offline.downloads.single().offer.name)
@@ -1000,7 +1006,7 @@ class LauncherTest {
         app.modules.all.forEach { slot -> whileBroken(slot) {
             repeat(5) { callDadAndSayNo(slot.name) }
             app.orchestrator.shown()
-            app.orchestrator.on(Event.Go(Page.HOME))
+            go(Page.HOME)
             waitFor("the home screen without ${slot.name}") { idle() && rule.onAllNodesWithText("All apps").fetchSemanticsNodes().isNotEmpty() }
             assertTrue(slot.name, runCatching { slot.use { } }.isFailure)
         } }
