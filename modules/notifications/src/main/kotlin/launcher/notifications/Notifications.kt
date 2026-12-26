@@ -1,5 +1,6 @@
 package launcher.notifications
 
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.RemoteInput
@@ -7,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -24,14 +26,43 @@ class Notifications(private val context: Context) {
 
     /** Hands [text] to the app that showed [alert], through its own reply box. */
     suspend fun reply(alert: Alert, text: String) {
-        val shown = listener().activeNotifications.orEmpty().find { it.key == alert.key && alert(it).from == alert.from }
-        val action = shown?.let(::replyBox) ?: throw Problem("The message from ${alert.from} is gone, so there is nothing to reply to.")
+        val action = replyBox(shown(alert)) ?: throw Problem("The message from ${alert.from} can't be replied to.")
         val filled = Intent().also { RemoteInput.addResultsToIntent(action.remoteInputs, it, Bundle().apply { action.remoteInputs.filter(RemoteInput::getAllowFreeFormInput).forEach { box -> putCharSequence(box.resultKey, text) } }) }
-        try {
-            action.actionIntent.send(context, 0, filled)
-        } catch (gone: PendingIntent.CanceledException) {
-            throw Problem("${alert.app} didn't take the reply.", cause = gone)
-        }
+        send(alert) { action.actionIntent.send(context, 0, filled) }
+    }
+
+    /** Presses the [button] of [alert]. */
+    suspend fun press(alert: Alert, button: String) {
+        val action = buttons(shown(alert)).find { it.title.toString() == button } ?: throw Problem("The notification from ${alert.from} has no such button.")
+        send(alert) { action.actionIntent.send(context, 0, null, null, null, null, mayOpen()) }
+    }
+
+    /** Does what a tap on [alert] does. */
+    suspend fun open(alert: Alert) {
+        val tap = shown(alert).notification.contentIntent ?: throw Problem("The notification from ${alert.from} opens nothing.")
+        send(alert) { tap.send(context, 0, null, null, null, null, mayOpen()) }
+    }
+
+    suspend fun snooze(alert: Alert, minutes: Int) = listener().snoozeNotification(shown(alert).key, minutes * 60_000L)
+
+    /** [alert] as Android has it now. When a new message has changed it, a yes to the old one counts no more. */
+    private suspend fun shown(alert: Alert): StatusBarNotification = listener().activeNotifications.orEmpty().find { it.key == alert.key && alert(it).copy(at = 0) == alert.copy(at = 0) }
+        ?: throw Problem("The notification from ${alert.from} is gone, or something new has come. Look again.")
+
+    private fun send(alert: Alert, sending: () -> Unit) = try {
+        sending()
+    } catch (gone: PendingIntent.CanceledException) {
+        throw Problem("${alert.app} didn't take it.", cause = gone)
+    }
+
+    /** Android 14 lets another app's page open only when the sender says that it may. */
+    @Suppress("DEPRECATION") // the replacement is only in Android 16 and newer
+    private fun mayOpen(): Bundle? = if (Build.VERSION.SDK_INT < 34) null
+    else ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle()
+
+    /** The buttons without a reply box, but those that Android itself marks as deleting, or that ask for the lock screen's code. */
+    private fun buttons(shown: StatusBarNotification): List<Notification.Action> = shown.notification.actions.orEmpty().filter { button ->
+        button.remoteInputs.isNullOrEmpty() && button.semanticAction != Notification.Action.SEMANTIC_ACTION_DELETE && (Build.VERSION.SDK_INT < 31 || !button.isAuthenticationRequired)
     }
 
     /** Takes [alerts] away, as a swipe does. */
@@ -49,6 +80,8 @@ class Notifications(private val context: Context) {
     private fun alert(shown: StatusBarNotification) = Alert(
         from = shown.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
         key = shown.key, app = labelOf(shown.packageName), text = words(shown.notification.extras).take(MOST_LETTERS), at = shown.postTime, canReply = replyBox(shown) != null,
+        buttons = buttons(shown).map { it.title.toString() },
+        mail = shown.notification.category == Notification.CATEGORY_EMAIL,
     )
 
     private fun words(extras: Bundle): String = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty().trim()

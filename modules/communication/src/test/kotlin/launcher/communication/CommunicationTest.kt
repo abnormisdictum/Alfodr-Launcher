@@ -9,8 +9,10 @@ import java.util.Locale
 import launcher.contracts.Action
 import launcher.contracts.Appointment
 import launcher.contracts.Card
+import launcher.contracts.Choice
 import launcher.contracts.Days
 import launcher.contracts.Person
+import launcher.contracts.Sim
 import launcher.contracts.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,6 +70,18 @@ class CommunicationTest {
         assertNull(answer.await())
     }
 
+    @Test fun `a choice can hold from now on`() = runTest {
+        val answer = async { communication.choose(Card.Choose("Which SIM?", listOf("Work", "Home"), canKeep = true)) }
+        runCurrent()
+        communication.hear("always the second one")
+        assertEquals(Choice(1, always = true), answer.await())
+    }
+
+    @Test fun `names the SIM card before the yes`() {
+        val card = question(Action.Call(Person("Anna", "0147"), sim = Sim(2, "Work", roaming = true)))
+        assertEquals(listOf("Anna" to "0147", "SIM card" to "Work, abroad now: it may cost more"), card.details)
+    }
+
     @Test fun `shows both languages of a translated message`() {
         val card = question(Action.SendText(Person("Lucía", "0118"), "Llego tarde.", "Spanish", "I'm late."))
         assertEquals(listOf("Lucía" to "Text message, 0118", "Will be sent, in Spanish" to "Llego tarde.", "What it says" to "I'm late."), card.details)
@@ -77,6 +91,12 @@ class CommunicationTest {
         assertEquals("1 hour 30 minutes", length(5400))
         assertEquals("1 second", length(1))
         assertEquals(listOf("By 14 February.", "See the contract!", "Milk"), sentences("**By 14 February.** See [the contract](http://x)!\n\n- Milk\n---"))
+    }
+
+    @Test fun `gives the voice a short first piece`() {
+        assertEquals(listOf("Tomorrow will be mostly sunny,", "with some rain, late in the evening.", "Take a coat, maybe."), spokenPieces("Tomorrow will be mostly sunny, with some rain, late in the evening. Take a coat, maybe."))
+        assertEquals(listOf("Yes, it is open.", "Until 10:30."), spokenPieces("Yes, it is open. Until 10:30."))
+        assertEquals(emptyList<String>(), spokenPieces(""))
     }
 
     @Test fun `tells what is on`() {

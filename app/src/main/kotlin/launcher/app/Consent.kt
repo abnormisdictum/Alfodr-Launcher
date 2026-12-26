@@ -5,6 +5,7 @@ import kotlinx.coroutines.launch
 import launcher.communication.question
 import launcher.contracts.Action
 import launcher.contracts.Card
+import launcher.contracts.Choice
 import launcher.contracts.Problem
 
 /** Gets the person's answer to a question: by a tap, or by voice when they are talking. The first answer counts, and silence is never a yes. */
@@ -16,8 +17,8 @@ class Consent(private val modules: Modules, private val voice: Voice) {
         return hearing(if (aloud) "$words Say yes or no." else null) { modules.communication.use { it.confirm(card) } }
     }
 
-    suspend fun choose(title: String, options: List<String>, aloud: Boolean): Int? =
-        hearing(if (aloud) title + options.withIndex().joinToString(" ", " ") { "${it.index + 1}: ${it.value}." } else null) { modules.communication.use { it.choose(Card.Choose(title, options)) } }
+    suspend fun choose(title: String, options: List<String>, aloud: Boolean, canKeep: Boolean = false): Choice? =
+        hearing(if (aloud) title + options.withIndex().joinToString(" ", " ") { "${it.index + 1}: ${it.value}." } else null) { modules.communication.use { it.choose(Card.Choose(title, options, canKeep)) } }
 
     /** Listens once for the answer to the question on the screen; false when it was not understood. */
     suspend fun listen(): Boolean = voice.listen()?.let { heard -> modules.communication.use { it.hear(heard) } } ?: false

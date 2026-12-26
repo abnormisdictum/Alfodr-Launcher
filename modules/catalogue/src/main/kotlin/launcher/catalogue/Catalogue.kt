@@ -1,20 +1,33 @@
 package launcher.catalogue
 
 import java.time.LocalDate
+import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.App
+import launcher.contracts.AppKind
+import launcher.contracts.Domain
 import launcher.contracts.Link
 import launcher.contracts.Shortcut
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 
 /** Everything the launcher can be asked to do, and which of it fits what someone said. It only knows the actions; others do them. */
-class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = LocalDate::now, private val agent: () -> String = { "" }, private val shortcuts: () -> List<Shortcut>) {
+class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = LocalDate::now, private val shortcuts: () -> List<Shortcut>) {
     private val commands = Commands(apps, today)
     private val offers = Tools(apps, shortcuts, today)
 
-    /** What the AI model may ask for: less when it is a [small] one, and the person's agent when there is one. */
-    fun tools(small: Boolean): List<Tool> = (if (small) offers.few else offers.all) + listOfNotNull(agent().ifEmpty { null }?.let(::agentTool))
+    /** What an AI model may ask for with the access that is [allowed]: less when it is a [small] one, and more in the domains it has [found]. */
+    fun tools(small: Boolean, allowed: Set<Access>, found: Set<Domain> = emptySet()): List<Tool> =
+        if (small) offers.few(allowed) else (found.flatMap { offers.of(it, allowed) } + offers.basic(allowed)).distinctBy(Tool::name)
+
+    /** What there is for one part of the phone. */
+    fun tools(domain: Domain, allowed: Set<Access>): List<Tool> = offers.of(domain, allowed)
+
+    /** The parts of the phone that have any tool. */
+    fun domains(allowed: Set<Access>): List<Domain> = Domain.entries.filter { offers.of(it, allowed).isNotEmpty() }
+
+    /** The part of the phone that [call] is about, if any. */
+    fun domainOf(call: ToolCall): Domain? = offers.domainOf(call.tool)
 
     /** The action a simple command asks for, or null when it takes an AI to understand it. */
     fun command(said: String): Action? = commands.read(said)
@@ -24,11 +37,20 @@ class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = Loca
 
     fun link(action: Action): Link? = linkFor(action, apps())
 
+    /** The link that every app for [kind] opens. */
+    fun sample(kind: AppKind): Link = sampleOf(kind)
+
     /** The app actions that fit [words] best, one per line with the id to run it by. */
     fun find(words: String): String {
         val wanted = plain(words).split(' ').toSet()
         val fitting = shortcuts().map { it to fit(it, wanted) }.filter { it.second > 0 }.sortedByDescending { it.second }.take(MOST_FOUND)
         return if (fitting.isEmpty()) "No app action fits. You can still open an app." else fitting.joinToString("\n") { (shortcut, _) -> "${idOf(shortcut)}: ${shortcut.label} (${shortcut.app.label})" }
+    }
+
+    /** The installed apps with [words] in their name. */
+    fun findApp(words: String): String {
+        val wanted = plain(words)
+        return apps().map(App::label).filter { wanted in plain(it) }.distinct().take(MOST_FOUND).joinToString("\n").ifEmpty { "No installed app has that in its name." }
     }
 
     /** How many of the [wanted] words are in the shortcut's name or its app's. */

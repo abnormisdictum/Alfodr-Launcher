@@ -5,6 +5,7 @@ import launcher.contracts.App
 import launcher.contracts.AppMenu
 import launcher.contracts.Chat
 import launcher.contracts.Choices
+import launcher.contracts.Habit
 import launcher.contracts.Model
 import launcher.contracts.PhoneUse
 import launcher.contracts.Problem
@@ -32,6 +33,9 @@ class Upkeep(private val modules: Modules) {
         show { it.copy(choices = choices) }
         return choices
     }
+
+    /** Keeps [habit] from now on, in place of what was kept for the same thing. */
+    fun keep(habit: Habit) = choose { it.copy(habits = it.habits.filter { old -> old.key != habit.key } + habit) }
 
     /** Reads the list of apps, then what each offers. The list shows as soon as it is there. */
     fun scanApps() {
@@ -146,7 +150,7 @@ class Upkeep(private val modules: Modules) {
     /** Copies [chat] into the chat on the server it belongs to. LocalAI can't add to a chat, so a longer one takes its place. */
     private suspend fun copy(chat: Chat) {
         val choices = modules.settings.use { it.read() }
-        val lines = chat.lines.filter { choices.saveCommands || !it.command }
+        val lines = chat.lines.filter { !it.onServer && (choices.saveCommands || !it.command) }
         if (lines.isNotEmpty()) {
             val before = modules.chats.use { chats -> chats.onServer()?.takeIf { chats.belong(lines, it, choices.chatMinutes) } }?.takeIf { there -> modules.library.use { it.isUntouched(there.id) } }
             val all = before?.lines.orEmpty() + lines

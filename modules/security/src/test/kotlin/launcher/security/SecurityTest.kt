@@ -23,7 +23,7 @@ class SecurityTest {
     }
 
     @Test fun `always asks before reaching someone or keeping something`() {
-        listOf(Action.Call(dad), Action.SendText(dad, "Hi"), Action.WriteWhatsApp(dad, "Hi"), Action.Reply(Alert("Anna"), "Hi"), Action.Remember("x"), Action.AddAppointment(Appointment("x", LocalDateTime.MIN, LocalDateTime.MIN))).forEach { assertEquals(Verdict.Ask, check(it)) }
+        listOf(Action.Call(dad), Action.SendText(dad, "Hi"), Action.WriteInApp(dad, null, "Hi"), Action.Reply(Alert("Anna"), "Hi"), Action.Remember("x"), Action.AddAppointment(Appointment("x", LocalDateTime.MIN, LocalDateTime.MIN))).forEach { assertEquals(Verdict.Ask, check(it)) }
     }
 
     @Test fun `does nothing on a locked phone`() {
@@ -37,9 +37,10 @@ class SecurityTest {
     }
 
     @Test fun `asks before an agent gets private words, and before its words lead anywhere`() {
-        assertEquals(Verdict.Ask, check(Action.AskAgent("secret"), words = Whose.PRIVATE))
-        assertEquals(Verdict.Go, check(Action.AskAgent("And tomorrow?"), words = security.wordsOf(Action.AskAgent("Will it rain?"))))
+        assertEquals(Verdict.Ask, check(Action.AskAgent("c", "secret"), words = Whose.PRIVATE))
+        assertEquals(Verdict.Go, check(Action.AskAgent("c", "And tomorrow?"), words = security.wordsOf(Action.AskAgent("c", "Will it rain?"))))
         assertEquals(Verdict.Ask, check(Action.SearchWeb("secret"), words = Whose.STRANGE))
+        assertEquals(Verdict.Ask, check(Action.ClearNotifications(), words = Whose.STRANGE))
     }
 
     @Test fun `hides login codes`() {

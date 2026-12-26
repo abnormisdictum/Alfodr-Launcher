@@ -9,12 +9,15 @@ import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
+import android.net.Uri
+import android.provider.CalendarContract
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.captureToImage
@@ -32,6 +35,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import java.io.File
 import java.io.InputStream
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -39,6 +44,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import launcher.contracts.Access
+import launcher.contracts.Agent
+import launcher.contracts.Asks
 import launcher.contracts.Card
 import launcher.contracts.Chat
 import launcher.contracts.Choices
@@ -83,6 +91,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.shadows.ShadowNetworkInfo
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.annotation.GraphicsMode
@@ -90,7 +99,7 @@ import org.robolectric.util.ReflectionHelpers
 
 /** The whole launcher on a simulated phone, with a LocalAI server on this computer. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi", shadows = [OpeningApps::class])
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi", shadows = [OpeningApps::class, SignedPackages::class])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LauncherTest {
     @get:Rule val rule = createEmptyComposeRule()
@@ -158,32 +167,120 @@ class LauncherTest {
         picture("answer")
     }
 
-    @Test fun `the chosen agent finds out what the AI can't, in one chat`() {
-        fake.answers["GET /api/chats/agents"] = """{"agents":[{"id":"a1","name":"Home helper"}]}"""
-        fake.answers["POST /api/chats"] = """{"id":"helped"}"""
-        fake.answers["GET /api/chats/helped"] = """{"running":false}"""
-        fake.answers["POST /api/chats/helped/messages"] = """{"started":true}"""
-        fake.answers["GET /api/chats/helped/messages?after=0&limit=1000"] = """{"messages":[{"seq":2,"role":"user","text":"x"}]}"""
-        fake.answers["GET /api/chats/helped/messages?after=2&limit=1000"] = """{"messages":[{"seq":3,"role":"assistant","text":"Rain at noon"}]}"""
+    @Test fun `a verbose log tells what happened, without the words, and can be shared`() {
+        choices = choices.copy(verbose = true)
+        open()
+        fake.wants("open_app", "app" to "Notes")
+        fake.says("Marmalade.")
+        type("Write down my secret plan")
+        answered("Marmalade.")
+        app.orchestrator.on(Event.Go(Page.LOG))
+        waitFor("the log") { "The AI wants open_app with [app]" in view.log && "The server answered POST /v1/chat/completions" in view.log }
+        listOf("secret plan", "Marmalade", "127.0.0.1").forEach { assertFalse(it, it in view.log) }
+        picture("log")
+        while (nextStarted() != null) Unit
+        rule.onNodeWithText("Share the log").performScrollTo().performClick()
+        waitFor("the choice of an app") { nextStarted()?.action == Intent.ACTION_CHOOSER }
+        rule.onNodeWithText("Clear it").performScrollTo().performClick()
+        waitFor("an empty log") { "open_app" !in view.log }
+    }
+
+    private val helper = Agent("a1", "Home helper")
+
+    @Test fun `an agent can be the assistant instead of a model`() {
         open()
         app.orchestrator.on(Event.Go(Page.TALKING))
         waitFor("the agents") { view.check.agents.isNotEmpty() }
-        rule.onNodeWithText("Agent on your server").performScrollTo().performClick()
-        rule.onNodeWithText("Home helper").performClick()
-        waitFor("the choice") { view.choices.agent?.id == "a1" }
-        rule.onNodeWithText("Agent on your server").performScrollTo()
-        picture("agent")
+        picture("assistant-model")
+        rule.onNodeWithText("Your assistant").performScrollTo().performClick()
+        rule.onNodeWithText("Home helper, your agent").performClick()
+        waitFor("the choice") { view.choices.agent == helper }
+        rule.onNodeWithText("This phone answers when your server is away").assertExists()
+        picture("assistant-agent")
         app.orchestrator.on(Event.Go(Page.HOME))
         rule.waitForIdle()
-        repeat(2) { time ->
-            fake.wants("ask_agent", "question" to "Will it rain in Uppsala tomorrow?")
-            fake.says("Rain at noon, $time.")
-            type("Will it rain tomorrow?")
-            answered("Rain at noon, $time.")
-        }
-        assertTrue("Rain at noon" in fake.lastMessages().toString())
+        fake.agentReplies += listOf("Rain at noon.", "Sunny.")
+        type("Will it rain tomorrow?")
+        answered("Rain at noon.")
+        type("And on Sunday?")
+        answered("Sunny.")
+        assertTrue("- messages: " in fake.agentWasTold()[0] && "send_sms" !in fake.agentWasTold()[0] && fake.agentWasTold()[0].endsWith("Will it rain tomorrow?"))
+        assertEquals("And on Sunday?", fake.agentWasTold()[1])
         assertEquals(1, fake.asked.count { it.first == "POST /api/chats" })
-        assertNull("nothing opens for a question", nextStarted())
+        assertTrue("no model stands between", fake.asked.none { it.first == "POST /v1/chat/completions" })
+        assertTrue(view.lines.all { it.onServer })
+        app.orchestrator.on(Event.NewChat)
+        waitFor("a new chat") { view.choices.agentChat.isEmpty() }
+    }
+
+    @Test fun `an agent uses the phone, and a call still waits for a yes`() {
+        choices = choices.copy(agent = helper)
+        open()
+        fake.agentReplies += listOf("""PHONE {"tool":"open_app","values":{"app":"Clock"}}""", "It is open.", """PHONE {"tool":"call","values":{"person":"Dad"}}""")
+        type("I need to see what time it is")
+        answered("It is open.")
+        assertTrue("org.clock" in OpeningApps.opened)
+        assertTrue(fake.agentWasTold()[1].startsWith("The phone's result:"))
+        type("I should talk to my father now")
+        asked("Call Dad?")
+        assertNull(nextStarted())
+    }
+
+    @Test fun `an agent gets private words only after a yes`() {
+        choices = choices.copy(agent = helper)
+        shadowOf(app as Application).grantPermissions(Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        keepCalendar()
+        open()
+        val calls = """PHONE {"tool":"recent_calls","values":{}}"""
+        fake.agentReplies += listOf(calls, "Nobody called.", calls, "Still nobody.", """PHONE {"tool":"read_calendar","values":{"days":"today"}}""")
+        type("I wonder who tried to reach me")
+        asked("Give this to your agent?")
+        assertEquals(1, fake.agentWasTold().size)
+        picture("agent-private")
+        app.orchestrator.on(Event.Answer(true))
+        answered("Nobody called.")
+        // One yes is enough for the calls of this chat, but not for anything else.
+        type("And has anybody rung since then?")
+        answered("Still nobody.")
+        type("I wonder if I am busy later")
+        asked("Give this to your agent?")
+        assertTrue((view.card as Card.Confirm).details.any { "the calendar" in it.second })
+    }
+
+    @Test fun `an agent finds its tools by domain, and the person picks the number once`() {
+        choices = choices.copy(agent = helper)
+        know("Anna" to "+46700000001", "Anna" to "+46700000002")
+        open()
+        val call = """PHONE {"tool":"call","values":{"person":"Anna"}}"""
+        fake.agentReplies += listOf("""PHONE {"tool":"search_phone_tools","values":{"domain":"phone"}}""", call, "Not called.", call)
+        type("I should talk to Anna now")
+        asked("Which Anna?")
+        assertTrue("- call: " in fake.agentWasTold()[1] && "recent_calls" in fake.agentWasTold()[1])
+        rule.onNodeWithText("Always").performClick()
+        picture("choose-always")
+        rule.onNodeWithText("ending 0002", substring = true).performClick()
+        asked("Call Anna?")
+        assertEquals("+46700000002", view.choices.habits.single().id)
+        app.orchestrator.on(Event.Answer(false))
+        answered("Not called.")
+        type("I still should talk to Anna")
+        asked("Call Anna?")
+        app.orchestrator.on(Event.Answer(false))
+        waitFor("quiet") { view.card == null && view.doing.isEmpty() }
+        app.orchestrator.on(Event.Go(Page.HABITS))
+        rule.onNodeWithText("Number of Anna").assertExists()
+        picture("habits")
+        rule.onNodeWithText("Number of Anna").performClick()
+        waitFor("it to be forgotten") { view.choices.habits.isEmpty() }
+    }
+
+    @Test fun `without the server, an agent says so`() {
+        choices = choices.copy(agent = helper)
+        open()
+        waitFor("the start") { !view.check.busy }
+        fake.close()
+        type("Will it rain tomorrow?")
+        waitFor("what is wrong") { "isn't answering" in view.notice }
     }
 
     @Test fun `the AI is told how the person wants it to be, and a call still waits for a yes`() {
@@ -272,6 +369,96 @@ class LauncherTest {
         waitFor("the service") { shadowOf(app as Application).peekNextStartedService()?.component?.shortClassName?.endsWith("StayingService") == true }
         app.orchestrator.on(Event.Choose(view.choices.copy(wake = Wake.NEVER)))
         waitFor("its end") { shadowOf(app as Application).nextStoppedService?.component?.shortClassName?.endsWith("StayingService") == true && view.choices.wake == Wake.NEVER }
+    }
+
+    @Test fun `an agent changes and deletes the event it was shown, after a yes to each`() {
+        choices = choices.copy(agent = helper, calendarToFill = 5, asks = Asks.ONCE_PER_CHAT)
+        shadowOf(app as Application).grantPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        val calendar = keepCalendar()
+        val nine = LocalDate.now().plusDays(1).atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        calendar.insert(CalendarContract.Events.CONTENT_URI, ContentValues().apply { put("title", "Dentist"); put("dtstart", nine); put("dtend", nine + 1_800_000); put("calendar_id", 5L); put("allDay", 0) })
+        open()
+        val change = """PHONE {"tool":"change_event","values":{"id":"event 1","time":"14:00"}}"""
+        val delete = """PHONE {"tool":"delete_event","values":{"id":"event 1"}}"""
+        fake.agentReplies += listOf("""PHONE {"tool":"find_event","values":{"words":"dentist"}}""", change, "Moved.", delete, "It has changed.", """PHONE {"tool":"find_event","values":{"words":"dentist"}}""", delete.replace("1", "2"), "Gone.")
+        type("The dentist wants me in the afternoon")
+        asked("Give this to your agent?")
+        app.orchestrator.on(Event.Answer(true))
+        asked("Change “Dentist”?")
+        assertTrue("[event 1]" in fake.agentWasTold()[1])
+        picture("calendar-change")
+        assertEquals(nine, calendar.kept.single().getAsLong("dtstart"))
+        app.orchestrator.on(Event.Answer(true))
+        answered("Moved.")
+        assertEquals(nine + 5 * 3_600_000, calendar.kept.single().getAsLong("dtstart"))
+        // The name stands for the event as it was, so it can't hit what is there now.
+        type("The dentist is off after all")
+        answered("It has changed.")
+        assertEquals(1, calendar.kept.size)
+        type("Then look for the dentist again and drop it")
+        asked("Delete “Dentist”?")
+        app.orchestrator.on(Event.Answer(true))
+        answered("Gone.")
+        assertTrue(calendar.kept.isEmpty())
+    }
+
+    @Test fun `an agent gets the file that was picked, and nothing when none was`() {
+        choices = choices.copy(agent = helper)
+        open()
+        val file = Uri.parse("content://papers/bill")
+        ShadowContentResolver.registerProviderInternal("papers", EmptyProvider())
+        shadowOf(app.contentResolver).registerInputStream(file, "Boiler: 120 euros".byteInputStream())
+        val pick = """PHONE {"tool":"pick_file","values":{}}"""
+        fake.agentReplies += listOf(pick, "It is 120 euros.", pick, "No file then.")
+        fun picked(result: Int, what: Intent?) {
+            waitFor("Android's picker") { rule.waitForIdle(); shadowOf(app.phone.screen).peekNextStartedActivityForResult() != null }
+            val question = shadowOf(app.phone.screen).nextStartedActivityForResult.intent
+            val before = fake.agentReplies.size
+            rule.runOnUiThread { shadowOf(app.phone.screen).receiveResult(question, result, what) }
+            waitFor("the agent to hear of it") { rule.waitForIdle(); fake.agentReplies.size < before }
+        }
+        type("I wonder what this bill is about")
+        picked(Activity.RESULT_OK, Intent().setData(file))
+        answered("It is 120 euros.")
+        assertTrue("Boiler: 120 euros" in fake.asked.last { it.first == "POST /api/chats/helped/messages" }.second)
+        type("And what about the other one, I wonder")
+        picked(Activity.RESULT_CANCELED, null)
+        answered("No file then.")
+        assertTrue("not done. OK, no file then." in fake.agentWasTold().last())
+    }
+
+    @Test fun `an email goes out through Maildroid once, after a yes that names both sides`() {
+        choices = choices.copy(agent = helper, switches = choices.switches + (Access.MAILDROID to true))
+        val door = FakeMaildroid("""{"accounts":[{"id":"w","name":"Work","address":"me@work.example"}],"note":""}""")
+        installMaildroid(app, door)
+        open()
+        fake.agentReplies += listOf("""PHONE {"tool":"search_phone_tools","values":{"domain":"email"}}""", """PHONE {"tool":"send_mail","values":{"to":"sam@example.org","subject":"Late","message":"I am late."}}""", "It is on its way.")
+        type("Let sam know by mail that I am late")
+        asked("Send this email?")
+        assertTrue("- send_mail: " in fake.agentWasTold()[1] && "Accounts in Maildroid: Work" in fake.agentWasTold()[1])
+        val shown = (view.card as Card.Confirm).details.toMap()
+        assertEquals(listOf("me@work.example", "sam@example.org", "Late", "I am late."), listOf("From", "To", "Subject", "Message").map(shown::get))
+        picture("mail-send")
+        assertTrue(door.asked.none { it.first == "send" })
+        app.orchestrator.on(Event.Answer(true))
+        answered("It is on its way.")
+        assertEquals("w", door.asked.single { it.first == "send" }.second.getString("account"))
+    }
+
+    @Test fun `a new contact is compared with those who are there`() {
+        choices = choices.copy(agent = helper)
+        know("Sam Frostberg Office" to "+46700000001")
+        open()
+        fake.agentReplies += listOf("""PHONE {"tool":"add_contact","values":{"name":"Sam Frostberg","number":"+46700000009"}}""", "Save it there.")
+        type("I met a man called Sam Frostberg, keep his number")
+        asked("Sam Frostberg Office is in your contacts already. Is that who you mean?")
+        picture("contact-alike")
+        rule.onNodeWithText("Add it to Sam Frostberg Office", substring = true).performClick()
+        asked("Add this to Sam Frostberg Office?")
+        assertNull(nextStarted())
+        app.orchestrator.on(Event.Answer(true))
+        answered("Save it there.")
+        nextStarted()!!.let { assertEquals("android.intent.action.INSERT_OR_EDIT +46700000009 null", "${it.action} ${it.getStringExtra("phone")} ${it.getStringExtra("name")}") }
     }
 
     @Test fun `adds to the calendar after a yes, and tells what is on`() {
@@ -363,6 +550,7 @@ class LauncherTest {
     }
 
     @Test fun `shows a translated message and what it says before it is sent`() {
+        install(app, "com.whatsapp" to "WhatsApp")
         open()
         fake.says("Llego diez minutos tarde.")
         type("WhatsApp Lucía in Spanish that I'm running ten minutes late")
@@ -498,6 +686,7 @@ class LauncherTest {
         open()
         app.orchestrator.on(Event.Go(Page.TALKING))
         waitFor("a voice") { view.choices.voice == "serena" && view.check.voices.isNotEmpty() }
+        waitFor("the button") { rule.onAllNodesWithText("Hear this voice").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Hear this voice").performScrollTo().performClick()
         waitFor("what is wrong") { "name of a voice" in view.notice }
         assertTrue(fake.asked.filter { it.first == "POST /v1/audio/speech" }.all { JSONObject(it.second).getString("voice") == "serena" })

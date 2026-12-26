@@ -15,17 +15,23 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import launcher.contracts.Access
+import launcher.contracts.FileKind
 import launcher.contracts.Problem
+import launcher.maildroid.Maildroid
 
 /** The phone as the open [screen] sees it. */
 class AndroidPhone(private val context: Context) : Phone {
@@ -33,10 +39,15 @@ class AndroidPhone(private val context: Context) : Phone {
     private var answer: CompletableDeferred<Boolean>? = null
 
     /** What this edition asks Android for: some are built with less. */
-    override val offered: Set<Access> by lazy {
-        val declared = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
-        Access.entries.filter { declared.toList().containsAll(permissions(it)) && (it != Access.NOTIFICATIONS || listener != null) }.toSet()
+    override val offered: Set<Access> get() = if (maildroidIsOn()) declared else declared - Access.MAILDROID
+
+    private val declared: Set<Access> by lazy {
+        val permissions = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        Access.entries.filter { permissions.toList().containsAll(permissions(it)) && (it != Access.NOTIFICATIONS || listener != null) }.toSet()
     }
+
+    /** Maildroid opens its door to the launcher only while the person has it switched on there. */
+    private fun maildroidIsOn() = context.packageManager.resolveContentProvider(Maildroid.AUTHORITY, 0) != null
 
     /** The part of the launcher that Android shows notifications to, if this edition has it. */
     private val listener: ComponentName? by lazy {
@@ -52,10 +63,12 @@ class AndroidPhone(private val context: Context) : Phone {
 
     override suspend fun allow(access: Access): Boolean {
         if (has(access)) return true
+        if (access == Access.MAILDROID) throw Problem("The launcher isn't switched on in Maildroid. You can do that in Maildroid's settings.")
         if (access !in offered) throw Problem("This edition of the launcher was built without that, so that Play Protect lets you install it.")
         when (access) {
             Access.BRIGHTNESS -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
             Access.NOTIFICATIONS -> ask(StartActivityForResult(), notificationPage())
+            Access.QUIET_MODE -> ask(StartActivityForResult(), Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             Access.BUBBLE -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)))
             else -> ask(RequestMultiplePermissions(), permissions(access).toTypedArray())
         }
@@ -82,11 +95,23 @@ class AndroidPhone(private val context: Context) : Phone {
 
     override suspend fun pickFile(): Picked? = ask(OpenDocument(), arrayOf("*/*"))?.let { file -> Picked(nameOf(file)) { context.contentResolver.openInputStream(file) ?: throw Problem("That file can't be opened.") } }
 
+    override suspend fun pick(kind: FileKind, place: Uri): Uri? = when (kind) {
+        FileKind.FILE -> ask(OpenDocument(), arrayOf("*/*"))
+        FileKind.PHOTO -> ask(PickVisualMedia(), PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+        FileKind.CAMERA -> if (ask(TakePicture(), place) == true) place else null
+    }
+
+    override suspend fun newFile(name: String): Uri? = ask(CreateDocument("text/plain"), name)
+
     private fun nameOf(file: Uri) = context.contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Model"
 
     private fun has(access: Access) = when (access) {
         Access.BRIGHTNESS -> Settings.System.canWrite(context)
+        Access.QUIET_MODE -> context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
+        // An approximate place is a place too.
+        Access.LOCATION -> permissions(access).any { context.checkSelfPermission(it) == PERMISSION_GRANTED }
         Access.BUBBLE -> Settings.canDrawOverlays(context)
+        Access.MAILDROID -> maildroidIsOn()
         Access.NOTIFICATIONS -> listener?.let(context.getSystemService(NotificationManager::class.java)::isNotificationListenerAccessGranted) == true
         else -> permissions(access).all { context.checkSelfPermission(it) == PERMISSION_GRANTED }
     }
@@ -99,13 +124,18 @@ class AndroidPhone(private val context: Context) : Phone {
         Access.MICROPHONE -> listOf(Manifest.permission.RECORD_AUDIO)
         Access.NOTIFY -> if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
         Access.CONTACTS -> listOf(Manifest.permission.READ_CONTACTS)
-        Access.CALENDAR -> listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        Access.CALENDAR -> listOf(Manifest.permission.READ_CALENDAR)
+        Access.CHANGE_CALENDAR -> listOf(Manifest.permission.WRITE_CALENDAR)
+        Access.ANSWER_CALLS -> listOf(Manifest.permission.ANSWER_PHONE_CALLS)
+        Access.LOCATION -> listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+        Access.QUIET_MODE -> listOf(Manifest.permission.ACCESS_NOTIFICATION_POLICY)
         Access.PHONE -> listOf(Manifest.permission.CALL_PHONE)
+        Access.SIM_CARDS -> listOf(Manifest.permission.READ_PHONE_STATE)
         Access.MISSED_CALLS -> listOf(Manifest.permission.READ_CALL_LOG)
         Access.SEND_TEXTS -> listOf(Manifest.permission.SEND_SMS)
         Access.READ_TEXTS -> listOf(Manifest.permission.READ_SMS)
         Access.HOME_NETWORK -> if (Build.VERSION.SDK_INT >= 37) listOf(Manifest.permission.ACCESS_LOCAL_NETWORK) else emptyList()
-        Access.BRIGHTNESS, Access.NOTIFICATIONS, Access.BUBBLE -> emptyList()
+        Access.BRIGHTNESS, Access.NOTIFICATIONS, Access.BUBBLE, Access.MAILDROID -> emptyList()
     }
 
     /** Opens one of Android's own questions and waits until it is closed. Without a screen there is nobody to ask. */

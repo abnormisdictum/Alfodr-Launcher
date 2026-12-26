@@ -1,12 +1,14 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HOME_APP }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
     /** [details] are label and value pairs, shown exactly as they will be used. */
     data class Confirm(val title: String, val details: List<Pair<String, String>>, val yes: String, val no: String) : Card
-    data class Choose(val title: String, val options: List<String>) : Card
+    
+    /** [canKeep] when the answer may hold from now on. */
+    data class Choose(val title: String, val options: List<String>, val canKeep: Boolean = false) : Card
 }
 
 /** How checking the server went, while its page is open. */
@@ -40,6 +42,8 @@ data class View(
     val broken: List<String> = emptyList(),
     val offline: Offline = Offline(),
     val calendars: List<OwnCalendar> = emptyList(),
+    /** The debug log, while its page is open. */
+    val log: String = "",
 )
 
 /** What a long press on an app's icon shows. */
@@ -52,7 +56,7 @@ sealed interface Event {
     data object DoneSpeaking : Event
     data object Stop : Event
     data class Answer(val yes: Boolean) : Event
-    data class Pick(val index: Int) : Event
+    data class Pick(val choice: Choice) : Event
     data class Go(val page: Page) : Event
     data object NewChat : Event
     data object CloseBubble : Event
@@ -71,12 +75,14 @@ sealed interface Event {
     data class Connect(val server: Server) : Event
     data class Choose(val choices: Choices) : Event
     data object TryVoice : Event
-    data class Allow(val access: Access) : Event
+    data class Allow(val access: Access, val on: Boolean = true) : Event
     data class OpenSettings(val page: SettingsPage) : Event
     data object BecomeHome : Event
     data class Fetch(val offer: Offer) : Event
     data class StopFetch(val offer: Offer) : Event
     data object PickModel : Event
     data class Drop(val use: Use) : Event
+    data object ShareLog : Event
+    data object ClearLog : Event
     data class TryAgain(val module: String) : Event
 }

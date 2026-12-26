@@ -2,9 +2,12 @@ package launcher.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import launcher.contracts.Access
 import launcher.contracts.Agent
+import launcher.contracts.Asks
 import launcher.contracts.Choices
 import launcher.contracts.DrawerStyle
+import launcher.contracts.Habit
 import launcher.contracts.Pause
 import launcher.contracts.PhoneUse
 import launcher.contracts.PlacedWidget
@@ -12,6 +15,7 @@ import launcher.contracts.Server
 import launcher.contracts.Theme
 import launcher.contracts.Use
 import launcher.contracts.Wake
+import org.json.JSONArray
 
 /** Keeps the person's choices on the phone, with the server's key encrypted by [lock] and read again by [open]. */
 class SettingsHandler internal constructor(private val store: SharedPreferences, private val lock: (String) -> String, private val open: (String) -> String) {
@@ -44,8 +48,12 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         calendarsOff = text("calendarsOff").split(' ').mapNotNull(String::toLongOrNull).toSet(),
         calendarToFill = text("calendarToFill").toLongOrNull(),
         agent = text("agent").ifEmpty { null }?.let { Agent(it, text("agentName"), text("agentProject")) },
-        agentChat = text("agentChat"),
+        agentChat = text("agentTalk"),
         agentChatAt = store.getLong("agentChatAt", 0),
+        switches = Access.entries.filter { store.contains("may.$it") }.associateWith { store.getBoolean("may.$it", false) },
+        asks = Asks.entries.find { it.name == text("asks") } ?: Choices().asks,
+        habits = habits(),
+        verbose = store.getBoolean("verbose", false),
     )
 
     fun write(choices: Choices) = store.edit().run {
@@ -78,8 +86,12 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putString("agent", choices.agent?.id)
         putString("agentName", choices.agent?.name)
         putString("agentProject", choices.agent?.project)
-        putString("agentChat", choices.agentChat)
+        putString("agentTalk", choices.agentChat)
         putLong("agentChatAt", choices.agentChatAt)
+        choices.switches.forEach { (access, on) -> putBoolean("may.$access", on) }
+        putString("asks", choices.asks.name)
+        putString("habits", JSONArray(choices.habits.map { JSONArray(listOf(it.key, it.about, it.id, it.label)) }).toString())
+        putBoolean("verbose", choices.verbose)
         apply()
     }
 
@@ -88,6 +100,8 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
 
     /** A widget from its line: number, height and name. */
     private fun widget(line: String): PlacedWidget? = line.split(' ', limit = 3).takeIf { it.size == 3 }?.let { (id, tall, name) -> PlacedWidget(id.toInt(), name, tall.toInt()) }
+
+    private fun habits(): List<Habit> = JSONArray(text("habits").ifEmpty { "[]" }).let { all -> (0 until all.length()).map(all::getJSONArray).map { Habit(it.getString(0), it.getString(1), it.getString(2), it.getString(3)) } }
 
     private fun server(): Server? = text("address").ifEmpty { null }?.let { Server(it, key(), store.getBoolean("plainAllowed", false)) }
 

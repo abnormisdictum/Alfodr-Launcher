@@ -2,7 +2,7 @@ package launcher.backend
 
 import java.io.ByteArrayOutputStream
 
-/** A multipart form, for sending a file. The names are the app's own, never someone else's words. */
+/** A multipart form, for sending a file. The names must hold no quotes or line breaks. */
 internal class Form(private val boundary: String = "----launcher" + System.nanoTime()) {
     private val out = ByteArrayOutputStream()
 

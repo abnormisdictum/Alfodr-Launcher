@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import launcher.contracts.Access
+import launcher.contracts.Asks
 import launcher.contracts.Event
 import launcher.contracts.Page
 import launcher.contracts.Server
@@ -36,7 +37,7 @@ import launcher.contracts.Wake
 @Composable
 internal fun SetupPage(view: View, on: (Event) -> Unit) = PageOf("Make this your home screen", { on(Event.Go(Page.HOME)) }) {
     SettingRow("Connect to LocalAI", view.choices.server?.address ?: "The only server this app talks to", { on(Event.Go(Page.SERVER)) }) { Done(view.check.models.isNotEmpty()) }
-    SETUP.forEach { access -> ACCESS.getValue(access).let { (name, why) -> SettingRow(name, why, { on(Event.Allow(access)) }) { Done(access in view.granted, "Allow") } } }
+    SETUP.forEach { access -> SettingRow(access.label, access.why, { on(Event.Allow(access)) }) { Done(access in view.granted, "Allow") } }
     SettingRow("How the AI treats you", "Optional: tell it how to talk and behave", { on(Event.Go(Page.WISHES)) }) { Done(view.choices.wishes.isNotEmpty(), "Write") }
     SettingRow("App drawer", nameOf(view.choices.drawer).first, { on(Event.Go(Page.DRAWER_STYLE)) }) { Done(false, "Choose") }
     SettingRow("Set as home app", "You can change back in Settings", { on(Event.BecomeHome) }) { Done(view.isHome) }
@@ -54,13 +55,15 @@ internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", 
     SettingRow("Wake word", if (view.choices.wake == Wake.NEVER) "Off" else "“${view.choices.wakeWords}”", { on(Event.Go(Page.WAKE)) })
     SettingRow("Chats on your server", "One chat for ${inWords(view.choices.chatMinutes)}", { on(Event.Go(Page.CHATS)) })
     SettingRow("How the AI treats you", view.choices.wishes.ifEmpty { "Tell it how to talk and behave" }.lineSequence().first(), { on(Event.Go(Page.WISHES)) })
-    SettingRow("Phone access", "Microphone, contacts, calls and texts", { on(Event.Go(Page.ACCESS)) })
+    SettingRow("Phone access", "One switch for each thing it may use", { on(Event.Go(Page.ACCESS)) })
     SettingRow("Calendars", "Which ones it reads, and where new events go", { on(Event.Go(Page.CALENDARS)) })
+    SettingRow("Remembered choices", "SIM cards, numbers and apps you chose for always", { on(Event.Go(Page.HABITS)) })
     SettingRow("Connections", "One server, nothing else", { on(Event.Go(Page.CONNECTIONS)) })
     SettingRow("Theme", nameOf(view.choices.theme).first, { on(Event.Go(Page.THEME)) })
     SettingRow("App drawer", nameOf(view.choices.drawer).first, { on(Event.Go(Page.DRAWER_STYLE)) })
     SettingRow("Widgets", if (view.choices.widgets.isEmpty()) "None on the home screen" else "${view.choices.widgets.size} on the home screen", { on(Event.Go(Page.WIDGETS)) })
     SettingRow("Home app and assistant", if (view.isHome) "This launcher is your home app" else "Not your home app yet", { on(Event.Go(Page.HOME_APP)) })
+    SettingRow("Debug log", if (view.choices.verbose) "Verbose: every step is noted" else "Share it when something fails", { on(Event.Go(Page.LOG)) })
 }
 
 @Composable
@@ -88,7 +91,9 @@ private fun PlainWarning(allowed: Boolean, onChange: (Boolean) -> Unit) {
 
 @Composable
 internal fun AccessPage(view: View, on: (Event) -> Unit) = PageOf("What it can use", { on(Event.Go(Page.SETTINGS)) }) {
-    ACCESS.filterKeys { it in view.offered }.forEach { (access, words) -> SettingRow(words.first, words.second, { on(Event.Allow(access)) }) { Text(if (access in view.granted) "Allowed" else "Allow", style = Type.button, color = if (access in view.granted) LocalPalette.current.soft else LocalPalette.current.accent) } }
+    Words("Each switch is for one thing. Android may ask about several at once, but the launcher never uses one that is off here.")
+    Access.entries.filter { it in view.offered }.forEach { access -> SwitchRow(access.label, access.why, access in view.granted) { on(Event.Allow(access, it)) } }
+    DropDown("Before your agent reads something private", nameOf(view.choices.asks), Asks.entries.map(::nameOf)) { on(Event.Choose(view.choices.copy(asks = Asks.entries[it]))) }
     Words("Calls, texts, replies and WhatsApp messages always wait for your yes. Login codes in your texts and notifications are hidden and never sent to your server.")
     Words("If Android refuses texts, calls, notifications or the bubble because the app wasn't installed from a store: open the app's page, tap the three dots, then “Allow restricted settings”.")
     WideButton("Open the app's page", Modifier.fillMaxWidth()) { on(Event.OpenSettings(SettingsPage.THIS_APP)) }
@@ -130,17 +135,8 @@ private fun nameOf(theme: Theme) = when (theme) {
 
 private val SETUP = listOf(Access.MICROPHONE, Access.CONTACTS)
 
-private val ACCESS = mapOf(
-    Access.MICROPHONE to ("Microphone" to "Only while you talk to it"),
-    Access.NOTIFY to ("Show notifications" to "Show how downloads go, and that it listens for the wake word in every app"),
-    Access.HOME_NETWORK to ("Home network" to "To reach a server at home, on Android 17 or newer"),
-    Access.CONTACTS to ("Contacts" to "So that “call Dad” works"),
-    Access.CALENDAR to ("Calendar" to "Tell you what is on, and add to it after your yes"),
-    Access.PHONE to ("Phone" to "Place calls, after your yes"),
-    Access.MISSED_CALLS to ("Missed calls" to "Tell you who called"),
-    Access.SEND_TEXTS to ("Send texts" to "After your yes"),
-    Access.READ_TEXTS to ("Read texts" to "Tell you what people wrote"),
-    Access.NOTIFICATIONS to ("Read notifications" to "Tell you what waits, and reply after your yes. Turn it on or off in Android's settings"),
-    Access.BUBBLE to ("Bubble over other apps" to "Stay with you when you open an app by voice. In Android's list, choose this launcher"),
-    Access.BRIGHTNESS to ("Brightness" to "Change how bright the screen is"),
-)
+private fun nameOf(asks: Asks) = when (asks) {
+    Asks.EVERY_TIME -> "Ask every time"
+    Asks.ONCE_PER_PART -> "Ask once per chat for each part, such as texts"
+    Asks.ONCE_PER_CHAT -> "Ask once per chat for everything"
+}

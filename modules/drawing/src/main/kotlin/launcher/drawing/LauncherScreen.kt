@@ -38,6 +38,7 @@ fun LauncherScreen(view: View, icons: (App) -> Drawable?, widgets: (PlacedWidget
 
 @Composable
 private fun PageOnScreen(view: View, on: (Event) -> Unit) = when (view.page) {
+    Page.LOG -> LogPage(view, on)
     Page.SETUP -> SetupPage(view, on)
     Page.HOME -> HomePage(view, on)
     Page.DRAWER -> DrawerPage(view, on)
@@ -54,6 +55,7 @@ private fun PageOnScreen(view: View, on: (Event) -> Unit) = when (view.page) {
     Page.CONNECTIONS -> ConnectionsPage(view, on)
     Page.CHATS -> ChatsPage(view, on)
     Page.CALENDARS -> CalendarsPage(view, on)
+    Page.HABITS -> HabitsPage(view, on)
     Page.HOME_APP -> HomeAppPage(view, on)
 }
 

@@ -11,6 +11,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -18,6 +22,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import launcher.contracts.Card
+import launcher.contracts.Choice
 import launcher.contracts.Event
 
 /** A question that waits for a tap or a spoken answer. */
@@ -56,7 +61,9 @@ private fun Confirm(card: Card.Confirm, on: (Event) -> Unit) {
 @Composable
 private fun Choose(card: Card.Choose, on: (Event) -> Unit) {
     Heading(card.title)
-    card.options.forEachIndexed { index, option -> WideButton("${index + 1}   $option", Modifier.fillMaxWidth()) { on(Event.Pick(index)) } }
+    var always by remember(card) { mutableStateOf(false) }
+    card.options.forEachIndexed { index, option -> WideButton("${index + 1}   $option", Modifier.fillMaxWidth()) { on(Event.Pick(Choice(index, always))) } }
+    if (card.canKeep) SwitchRow("Always", "Don't ask again. You can change it in Settings", always) { always = it }
     WideButton("None of these", Modifier.fillMaxWidth()) { on(Event.Answer(false)) }
 }
 

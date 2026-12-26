@@ -4,6 +4,7 @@ import java.time.LocalDate
 import launcher.contracts.Action
 import launcher.contracts.Alert
 import launcher.contracts.App
+import launcher.contracts.Messenger
 import launcher.contracts.Person
 import launcher.contracts.SettingsPage
 import launcher.contracts.Theme
@@ -33,7 +34,7 @@ internal class Commands(private val apps: () -> List<App>, private val today: ()
     private fun text(said: String): Action? {
         val (app, name, language, message) = TEXT.matchEntire(said)?.destructured ?: return null
         val words = message.trim().replaceFirstChar(Char::uppercase)
-        return if (app.equals("whatsapp", ignoreCase = true)) Action.WriteWhatsApp(Person(name), words, language) else Action.SendText(Person(name), words, language)
+        return if (app.equals("whatsapp", ignoreCase = true)) Action.WriteInApp(Person(name), Messenger.WHATSAPP, words, language) else Action.SendText(Person(name), words, language)
     }
 
     private fun call(said: String): Action? = single(said, "(?:call|phone|ring|dial) (.+)")?.let { Action.Call(Person(it)) }
@@ -54,7 +55,7 @@ internal class Commands(private val apps: () -> List<App>, private val today: ()
         return if (page.isEmpty()) Action.OpenSettings(SettingsPage.ALL) else PAGES[plain(page)]?.let(Action::OpenSettings)
     }
 
-    private fun missed(said: String): Action? = Action.MissedCalls.takeIf { Regex("(?i)^(who called|any missed calls|(show |read )?(me )?(my )?missed calls)( me)?$").matches(said) }
+    private fun missed(said: String): Action? = Action.RecentCalls().takeIf { Regex("(?i)^(who called|any missed calls|(show |read )?(me )?(my )?missed calls)( me)?$").matches(said) }
 
     private fun notifications(said: String): Action? = NOTIFICATIONS.matchEntire(said)?.let { Action.ReadNotifications(it.groupValues[1]) }
 

@@ -79,19 +79,21 @@ class FakeCalendar : ContentProvider() {
 
     override fun query(uri: Uri, columns: Array<String>?, where: String?, values: Array<String>?, order: String?) = MatrixCursor(columns!!).apply {
         asked += where.orEmpty()
-        if ("instances" in uri.path!!) kept.forEach { one -> addRow(columns.map { one.get(when (it) { "begin" -> "dtstart"; "end" -> "dtend"; else -> it }) }) }
+        if ("instances" in uri.path!!) kept.forEach { one -> addRow(columns.map { one.get(when (it) { "begin" -> "dtstart"; "end" -> "dtend"; "event_id" -> "_id"; else -> it }) }) }
         else calendars.forEach { one -> addRow(columns.map(one::get)) }
     }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri {
-        if ("events" in uri.path!!) kept += values!!
-        return ContentUris.withAppendedId(uri, 9)
+        if ("events" !in uri.path!!) return ContentUris.withAppendedId(uri, 9)
+        kept += values!!
+        values.put("_id", kept.size.toLong())
+        return ContentUris.withAppendedId(uri, kept.size.toLong())
     }
 
     override fun onCreate() = true
     override fun getType(uri: Uri): String? = null
-    override fun delete(uri: Uri, where: String?, values: Array<String>?) = 0
-    override fun update(uri: Uri, change: ContentValues?, where: String?, values: Array<String>?) = 0
+    override fun delete(uri: Uri, where: String?, values: Array<String>?) = if (kept.removeIf { it.getAsLong("_id") == ContentUris.parseId(uri) }) 1 else 0
+    override fun update(uri: Uri, change: ContentValues?, where: String?, values: Array<String>?) = kept.filter { it.getAsLong("_id") == ContentUris.parseId(uri) }.onEach { it.putAll(change) }.size
 }
 
 fun keepCalendar() = FakeCalendar().also { ShadowContentResolver.registerProviderInternal("com.android.calendar", it) }

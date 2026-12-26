@@ -15,16 +15,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 import launcher.contracts.Arrived
 import launcher.contracts.Person
 import launcher.contracts.Problem
+import launcher.contracts.Sim
 
 /** Reads and sends text messages (SMS). */
 class Texts(private val context: Context) {
 
-    /** Sends [text] to [person], and returns once the phone network has taken it. */
-    suspend fun send(person: Person, text: String) {
+    /** Sends [text] to [person], from [sim] if one is given, and returns once the phone network has taken it. */
+    suspend fun send(person: Person, text: String, sim: Sim?) {
         val sent = CompletableDeferred<Boolean>()
         // A name of its own for each message, so that no other message's result is taken for this one's.
         val action = "${context.packageName}.SENT.${UUID.randomUUID()}"
-        val manager = manager()
+        val manager = manager(sim)
         val parts = manager.divideMessage(text)
         val receiver = Results(parts.size, sent)
         listen(receiver, action)
@@ -38,15 +39,21 @@ class Texts(private val context: Context) {
         }
     }
 
+    /** How many messages the phone network makes of [text]: long ones cost more, and so do those with emoji. */
+    fun parts(text: String): Int = manager(null).divideMessage(text).size
+
     /** The latest texts that arrived since [since] (milliseconds), the newest first. [Arrived.from] is a number, or a company's name. */
     fun latest(since: Long): List<Arrived> = allowed("read texts") {
-        context.contentResolver.query(Sms.Inbox.CONTENT_URI, arrayOf(Sms.ADDRESS, Sms.BODY, Sms.DATE), "${Sms.DATE} > ?", arrayOf(since.toString()), "${Sms.DATE} DESC")?.use { row ->
-            generateSequence { if (row.moveToNext()) Arrived(row.getString(0).orEmpty(), row.getString(1).orEmpty(), row.getLong(2)) else null }.take(MOST).toList()
+        context.contentResolver.query(Sms.Inbox.CONTENT_URI, arrayOf(Sms.ADDRESS, Sms.BODY, Sms.DATE, Sms.SUBSCRIPTION_ID), "${Sms.DATE} > ?", arrayOf(since.toString()), "${Sms.DATE} DESC")?.use { row ->
+            generateSequence { if (row.moveToNext()) Arrived(row.getString(0).orEmpty(), row.getString(1).orEmpty(), row.getLong(2), row.getInt(3).takeIf { it >= 0 }) else null }.take(MOST).toList()
         }.orEmpty()
     }
 
-    @Suppress("DEPRECATION") // the replacement is only in Android 12 and newer
-    private fun manager(): SmsManager = (if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java) else SmsManager.getDefault()) ?: throw Problem("This device can't send texts.")
+    @Suppress("DEPRECATION") // the replacements are only in Android 12 and newer
+    private fun manager(sim: Sim?): SmsManager {
+        val usual = (if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java) else SmsManager.getDefault()) ?: throw Problem("This device can't send texts.")
+        return if (sim == null) usual else if (Build.VERSION.SDK_INT >= 31) usual.createForSubscriptionId(sim.id) else SmsManager.getSmsManagerForSubscriptionId(sim.id)
+    }
 
     private fun listen(receiver: BroadcastReceiver, action: String) {
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, IntentFilter(action), Context.RECEIVER_NOT_EXPORTED)
@@ -68,7 +75,7 @@ class Texts(private val context: Context) {
     }
 
     private companion object {
-        const val MOST = 100
+        const val MOST = 2000
         const val MOST_WAIT_MS = 30_000L
     }
 }

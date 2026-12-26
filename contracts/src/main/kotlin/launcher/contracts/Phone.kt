@@ -1,48 +1,141 @@
 package launcher.contracts
 
+import java.time.LocalTime
+
 /** An app that has an icon. */
 data class App(val id: String, val label: String)
 
 /** Something an app offers when its icon is pressed long. */
 data class Shortcut(val app: App, val id: String, val label: String)
 
-/** Someone to call or write to. An empty [number] is still to be found in the contacts. */
-data class Person(val name: String, val number: String = "", val kind: String = "")
+/** Someone to call or write to. An empty [number] is still to be found in the contacts. [usual] when Android has it as the number to use for them. */
+data class Person(val name: String, val number: String = "", val kind: String = "", val usual: Boolean = false)
 
-/** A text message or missed call that arrived. */
-data class Arrived(val from: String, val text: String, val at: Long)
+/** A SIM card, by Android's number for it. */
+data class Sim(val id: Int, val name: String, val roaming: Boolean = false)
 
-/** An address or command that another app opens; [app] is the only app that may answer, or "" for any. */
-data class Link(val action: String, val address: String = "", val app: String = "", val extras: Map<String, Any> = emptyMap())
+/** An app that takes a message to a phone number, with the words filled in. */
+enum class Messenger(val label: String, val app: String) { WHATSAPP("WhatsApp", "com.whatsapp"), WHATSAPP_BUSINESS("WhatsApp Business", "com.whatsapp.w4b"), TELEGRAM("Telegram", "org.telegram.messenger"), SIGNAL("Signal", "org.thoughtcrime.securesms") }
+
+/** Which calls to list. */
+enum class CallKind { MISSED, RECEIVED, MADE, ALL }
+
+/** A text message or call, and the number of the SIM card it came to when that is known. */
+data class Arrived(val from: String, val text: String, val at: Long, val sim: Int? = null)
+
+/** An address or command that another app opens; [app] is the only app that may answer, or "" for any. [type] is the kind of content, and [file] the address of a file that goes with it. */
+data class Link(val action: String, val address: String = "", val app: String = "", val extras: Map<String, Any> = emptyMap(), val type: String = "", val file: String = "")
+
+/** A way to call [person] in [app], as that app put it into the contacts under [row]. [type] tells Android the kind of call. */
+data class AppCall(val person: String, val app: App, val row: Long, val type: String, val video: Boolean)
+
+/** What the contacts have about one person, in lines to read. */
+data class About(val name: String, val lines: List<String>)
+
+/** Someone who is in the contacts already and may be the same person. [has] is the number or address that they share, if any. */
+data class Alike(val name: String, val has: String = "")
+
+/** A file that the person picked or made. */
+data class PickedFile(val name: String, val address: String, val type: String, val size: Long)
+
+/** What to pick, or to make with the camera. */
+enum class FileKind { FILE, PHOTO, CAMERA }
+
+/** What a person can choose an app of their own for. */
+enum class AppKind(val label: String) { MAIL("mail"), CLOCK("alarms and timers"), MAPS("maps"), MUSIC("music"), BROWSER("web pages"), NOTES("notes") }
+
+/** What can be remembered for one person. */
+enum class Preference { NUMBER, SIM_FOR_CALLS, SIM_FOR_TEXTS, APP }
+
+/** What goes into a form of the contacts app. */
+data class ContactForm(val name: String, val number: String = "", val email: String = "")
+
+/** A file that goes to the server together with a message. */
+class Attachment(val name: String, val type: String, val content: ByteArray)
+
+/** How to get to a place. */
+enum class Way { DRIVE, WALK, CYCLE }
+
+/** The keys of a headset. */
+enum class MediaKey { PLAY, PAUSE, STOP, NEXT, PREVIOUS, FORWARD, BACK }
+
+/** What has a volume of its own. */
+enum class Loudness { MEDIA, RING, ALARM, CALL }
+
+enum class RingMode { SOUND, VIBRATE, SILENT }
 
 /** The pages of Android's settings the launcher can open. */
-enum class SettingsPage { WIFI, BLUETOOTH, MOBILE_DATA, LOCATION, FLIGHT_MODE, DISPLAY, SOUND, BATTERY, APPS, HOME, ASSISTANT, THIS_APP, ALL }
+enum class SettingsPage { WIFI, BLUETOOTH, MOBILE_DATA, HOTSPOT, SIM_CARDS, VPN, NFC, LOCATION, FLIGHT_MODE, DISPLAY, SOUND, BATTERY, STORAGE, SECURITY, PRIVACY, ACCESSIBILITY, LANGUAGE, DATE, APPS, HOME, ASSISTANT, THIS_APP, ALL }
 
 /** Everything the launcher can be asked to do. Whatever isn't here can't be done, whoever asks. */
 sealed interface Action {
     data class OpenApp(val app: App) : Action
     data class OpenShortcut(val shortcut: Shortcut) : Action
-    data class Call(val to: Person) : Action
 
-    /** Sends a text message. [text] is what will be sent; [original] is what it says when that was translated into [language]. */
-    data class SendText(val to: Person, val text: String, val language: String = "", val original: String = "") : Action
+    /** Places a call. [warning] is what may keep it from working. [simSaid] is the SIM card as the person named it, and [sim] the one that was found; none leaves it to Android. */
+    data class Call(val to: Person, val simSaid: String = "", val speaker: Boolean = false, val sim: Sim? = null, val warning: String = "") : Action
 
-    /** Fills in a WhatsApp message; the person presses Send there. */
-    data class WriteWhatsApp(val to: Person, val text: String, val language: String = "", val original: String = "") : Action
+    /** Calls through an app such as WhatsApp or Signal. [appSaid] is the app as the person named it, and [way] what was found. */
+    data class CallInApp(val to: Person, val appSaid: String = "", val video: Boolean = false, val way: AppCall? = null) : Action
+    data object AnswerCall : Action
+    data object EndCall : Action
+    data class CallVoicemail(val simSaid: String = "", val sim: Sim? = null) : Action
+
+    /** Sends a text message, which the network counts as [parts]. [text] is what will be sent; [original] is what it says when that was translated into [language]. The SIM cards are as in [Call]. */
+    data class SendText(val to: Person, val text: String, val language: String = "", val original: String = "", val simSaid: String = "", val sim: Sim? = null, val parts: Int = 1) : Action
+
+    /** Fills in a message in another app; the person presses Send there. [app] is still to be chosen when there is none. */
+    data class WriteInApp(val to: Person, val app: Messenger?, val text: String, val language: String = "", val original: String = "") : Action
+
+    /** Opens the messages app with several people and the words filled in. */
+    data class WriteGroup(val to: List<Person>, val text: String) : Action
+
+    /** Hands a file that the person picks to another app, where they choose who gets it. */
+    data class SendFile(val kind: FileKind, val app: App, val text: String = "", val file: PickedFile? = null) : Action
+
+    /** Fills in an email in a mail app; the person presses Send there. [appSaid] is the app as the person named it, and [app] the one that was found. */
+    data class WriteEmail(val to: List<Person>, val cc: List<Person>, val bcc: List<Person>, val subject: String, val text: String, val appSaid: String = "", val app: App? = null, val withFile: Boolean = false, val file: PickedFile? = null) : Action
+    data class ReadMail(val from: String = "") : Action
+    data class OpenMail(val appSaid: String = "", val app: App? = null) : Action
+    data class FindContact(val name: String) : Action
+
+    /** Opens the contacts app with [form] filled in. [into] is the contact that it is added to, or none for a new one. */
+    data class AddContact(val form: ContactForm, val into: String = "") : Action
+    data class ChangeContact(val form: ContactForm) : Action
+
+    /** Remembers [value] for a person: it becomes a [Keep] once it is known what that is. */
+    data class Prefer(val person: Person, val what: Preference, val value: String) : Action
+    data class Keep(val habit: Habit) : Action
     data class Timer(val seconds: Int, val label: String = "") : Action
-    data class Alarm(val hour: Int, val minute: Int, val label: String = "") : Action
-    data class Navigate(val place: String) : Action
+    
+    /** Rings once, or every week on [days]: 1 is Monday. */
+    data class Alarm(val hour: Int, val minute: Int, val label: String = "", val days: List<Int> = emptyList()) : Action
+
+    /** Shows the way to [place], or to where [person] lives. [appSaid] is the maps app as the person named it, and [app] the one that was found. */
+    data class Navigate(val place: String, val way: Way = Way.DRIVE, val person: String = "", val appSaid: String = "", val app: App? = null) : Action
+    data class ShowPlace(val place: String) : Action
+    data object WhereAmI : Action
     data class Play(val what: String, val app: App? = null) : Action
     data class SearchWeb(val words: String) : Action
-    data class Volume(val percent: Int) : Action
+    data class PressMedia(val key: MediaKey) : Action
+    data object NowPlaying : Action
+    data object ChooseOutput : Action
+    data class Volume(val percent: Int, val of: Loudness = Loudness.MEDIA) : Action
+    data class Ring(val mode: RingMode) : Action
+
+    /** Turns the launcher's own quiet mode on, for some [minutes] or until it is turned off, or off again. */
+    data class Quiet(val on: Boolean, val minutes: Int? = null) : Action
+    data class Rotation(val auto: Boolean) : Action
+    data class ScreenTimeout(val seconds: Int) : Action
+    data object PhoneStatus : Action
     data class Brightness(val percent: Int) : Action
     data class Torch(val on: Boolean) : Action
     data class OpenSettings(val page: SettingsPage) : Action
     data class UseTheme(val theme: Theme) : Action
     data class Translate(val text: String, val language: String) : Action
     data class Remember(val note: String) : Action
-    data class ReadTexts(val from: String = "") : Action
-    data object MissedCalls : Action
+    data class ReadTexts(val from: String = "", val words: String = "", val days: Int = 2) : Action
+    data class RecentCalls(val kind: CallKind = CallKind.MISSED) : Action
     data class ReadNotifications(val from: String = "") : Action
     data class ClearNotifications(val from: String = "") : Action
 
@@ -50,12 +143,54 @@ sealed interface Action {
     data class Reply(val to: Alert, val text: String, val language: String = "", val original: String = "") : Action
     data class ReadCalendar(val days: Days) : Action
 
-    /** [calendar] is the one it goes to, once that is known. */
-    data class AddAppointment(val what: Appointment, val calendar: OwnCalendar? = null) : Action
+    data object ListCalendars : Action
+
+    /** [said] is the calendar as the person named it, and [calendar] the one it goes to, once that is known. */
+    data class AddAppointment(val what: Appointment, val said: String = "", val calendar: OwnCalendar? = null, val overlaps: List<Appointment> = emptyList()) : Action
+    data class FindAppointment(val words: String, val days: Days) : Action
+    data class FindFreeTime(val gap: Gap) : Action
+
+    /** Changes the appointment that has the name [id] in this chat. [old], [new] and how many [guests] may hear of it are found out before the yes, and so is [which] of a series. */
+    data class ChangeAppointment(val id: String, val edit: Edit, val which: Which? = null, val old: Appointment? = null, val new: Appointment? = null, val guests: Int = 0, val overlaps: List<Appointment> = emptyList()) : Action
+    data class DeleteAppointment(val id: String, val which: Which? = null, val old: Appointment? = null, val guests: Int = 0) : Action
+    data class AnswerInvitation(val id: String, val going: Going, val old: Appointment? = null) : Action
+    data object NextAlarm : Action
+
+    /** Ends the alarm at [time] or called [label], or else the next one. */
+    data class DismissAlarm(val time: LocalTime? = null, val label: String = "") : Action
+    data class SnoozeAlarm(val minutes: Int? = null) : Action
+    data object StopTimer : Action
+    data class ShowClock(val timers: Boolean) : Action
+
+    /** Presses [button] on the notification [of], which is its name in this chat or whom it is from. */
+    data class PressButton(val of: String, val button: String, val alert: Alert? = null) : Action
+    data class OpenNotification(val of: String, val alert: Alert? = null) : Action
+    data class SnoozeNotification(val of: String, val minutes: Int, val alert: Alert? = null) : Action
+
+    /** Lets the person give the AI one file or photo. Picking it is their yes. */
+    data class GiveFile(val kind: FileKind, val file: PickedFile? = null) : Action
+    data class OpenCamera(val video: Boolean) : Action
+    data class CopyText(val text: String) : Action
+    data class SaveText(val name: String, val text: String) : Action
+    data class SearchMail(val wanted: MailSearch, val accountSaid: String = "") : Action
+    data class ReadWholeMail(val id: String) : Action
+
+    /** Sends an email through Maildroid. With [answers], the name of a mail in this chat, it is a reply to whom that is from. [mail] is all of it, once it is known. */
+    data class SendMail(val to: List<Person>, val cc: List<Person>, val bcc: List<Person>, val subject: String, val text: String, val accountSaid: String = "", val answers: String = "", val mail: NewMail? = null, val from: String = "") : Action
+    data class MoveMail(val id: String, val folderSaid: String, val mail: Mail? = null, val folder: MailFolder? = null) : Action
+    data class DeleteMail(val id: String, val alsoOnServer: Boolean = false, val mail: Mail? = null) : Action
+    data class ShareText(val text: String, val app: App? = null) : Action
+    data class OpenPage(val address: String) : Action
+    data class AboutApp(val app: App) : Action
+    data class PreferApp(val kind: AppKind, val appSaid: String) : Action
     data class SearchKnowledge(val words: String) : Action
 
-    /** Asks the person's agent on the server, which can search and use files there. */
-    data class AskAgent(val question: String) : Action
+    /** Gives [text] to the person's agent in its [chat] on the server, where it can search and use files. [about] is the part of the phone that [text] was read from, and [asks] how often the person is asked about that. [file] goes with it. */
+    data class AskAgent(val chat: String, val text: String, val about: Domain? = null, val asks: Asks = Asks.ONCE_PER_PART, val file: PickedFile? = null) : Action
+
+    /** Tells an AI which tools there are for one part of the phone. */
+    data class SearchTools(val domain: Domain) : Action
+    data class FindApp(val words: String, val kind: AppKind? = null) : Action
     data class FindAppActions(val words: String) : Action
 }
 
@@ -71,5 +206,5 @@ sealed interface Verdict {
 /** Whose words a chat has taken in: only the person's own, a stranger's from the web, or private ones from this phone. */
 enum class Whose { OWN, STRANGE, PRIVATE }
 
-/** The access Android asks the person about, for one feature each. */
-enum class Access { MICROPHONE, CONTACTS, PHONE, MISSED_CALLS, SEND_TEXTS, READ_TEXTS, BRIGHTNESS, HOME_NETWORK, NOTIFY, CALENDAR, NOTIFICATIONS, BUBBLE }
+/** Where the phone is: degrees, how many [metres] that may be off, and when that was. */
+data class Position(val latitude: Double, val longitude: Double, val metres: Int, val at: Long)

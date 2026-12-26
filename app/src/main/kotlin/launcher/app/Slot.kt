@@ -1,7 +1,8 @@
 package launcher.app
 
-import android.util.Log
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import launcher.contracts.Problem
 import launcher.contracts.Refused
 
@@ -9,7 +10,7 @@ import launcher.contracts.Refused
  * Holds one module and keeps its faults away from the rest. After a fault the module is made afresh
  * the next time it is used, three times at most; then it stays off until the person tries again.
  */
-class Slot<M : Any>(val name: String, private val onChange: () -> Unit, internal var make: () -> M) {
+class Slot<M : Any>(val name: String, private val onChange: () -> Unit, private val note: (String, Throwable) -> Unit, internal var make: () -> M) {
     private var module: M? = null
     private var faults = 0
 
@@ -40,9 +41,9 @@ class Slot<M : Any>(val name: String, private val onChange: () -> Unit, internal
     /** What to throw for [fault]: what can happen in normal use passes through, anything else counts against the module. */
     @PublishedApi @Synchronized internal fun seen(fault: Throwable): Throwable {
         if (fault is Problem || fault is Refused || fault is CancellationException) return fault
-        Log.w("Launcher", "$name stopped working", fault)
         module = null
         faults++
+        note("$name stopped working", fault)
         if (broken) onChange()
         return Problem("“$name” stopped working. Please try again.", cause = fault)
     }
@@ -51,3 +52,6 @@ class Slot<M : Any>(val name: String, private val onChange: () -> Unit, internal
         const val MOST_RESTARTS = 3
     }
 }
+
+/** As [Slot.use], for a [job] that can take minutes: meanwhile the launcher goes on with everything else. */
+suspend fun <M : Any, T> Slot<M>.useAside(job: (M) -> T): T = withContext(Dispatchers.IO) { use(job) }
