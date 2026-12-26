@@ -4,7 +4,7 @@ package launcher.contracts
 enum class Domain(val about: String) {
     PHONE("calls"),
     MESSAGES("text messages and messenger apps"),
-    EMAIL("mail apps"),
+    EMAIL("emails and mail apps"),
     CONTACTS("people in the contacts"),
     CALENDAR("the calendar"),
     CLOCK("alarms and timers"),
