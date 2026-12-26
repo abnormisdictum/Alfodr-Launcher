@@ -41,7 +41,7 @@ Other GGUF models, Moonshine and Whisper models and Supertonic voices work too: 
 
 ### Not there yet
 
-Changing or deleting appointments, changing contacts, answering calls, pressing Send in other apps, two-person translation.
+Pressing Send in other apps, two-person translation.
 
 ## Security
 
