@@ -30,6 +30,12 @@ class PhoneWordsTest {
         listOf("Your PHONE is fine.", "PHONE {broken", "").forEach { assertNull(it, phoneCall(it)) }
     }
 
+    @Test fun `notices an agent that wants the phone but asks in another way`() {
+        listOf("PHONE {broken", "I tried to use a tool that is not available (read_mail). Please try again.", "The model called a tool that is not available (search_phone_tools).").forEach { assertTrue(it, askedWrongly(it)) }
+        listOf(call, "Your PHONE is fine.", "It rains.", "").forEach { assertTrue(it, !askedWrongly(it)) }
+        listOf(phoneReminder(), phoneCorrection()).forEach { assertTrue(it, """PHONE {"tool":"search_phone_tools"""" in it) }
+    }
+
     @Test fun `never shows such a line, also while it is written`() {
         val answer = "Sure.\n$call"
         (6..answer.length).forEach { assertEquals("Sure.", withoutPhoneCall(answer.take(it))) }

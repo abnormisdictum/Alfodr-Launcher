@@ -212,7 +212,7 @@ class LauncherTest {
         type("And on Sunday?")
         answered("Sunny.")
         assertTrue("- messages: " in fake.agentWasTold()[0] && "send_sms" !in fake.agentWasTold()[0] && fake.agentWasTold()[0].endsWith("Will it rain tomorrow?"))
-        assertEquals("And on Sunday?", fake.agentWasTold()[1])
+        assertTrue(fake.agentWasTold()[1].startsWith("(You can use the phone now") && fake.agentWasTold()[1].endsWith("And on Sunday?"))
         assertEquals(1, fake.asked.count { it.first == "POST /api/chats" })
         assertTrue("no model stands between", fake.asked.none { it.first == "POST /v1/chat/completions" })
         assertTrue(view.lines.all { it.onServer })
@@ -310,6 +310,22 @@ class LauncherTest {
         picture("habits")
         rule.onNodeWithText("Number of Anna").performClick()
         waitFor("it to be forgotten") { view.choices.habits.isEmpty() }
+    }
+
+    @Test fun `an agent that takes the phone's tools for its own is told how to ask`() {
+        choices = choices.copy(agent = helper, verbose = true)
+        open()
+        val refused = "I tried to use a tool that is not available (search_phone_tools). Please try again."
+        fake.agentReplies += listOf(refused, """PHONE {"tool":"search_phone_tools","values":{"domain":"email"}}""", "It works.", refused, refused)
+        type("I wonder what is in my mail")
+        answered("It works.")
+        assertTrue(fake.agentWasTold()[1].startsWith("Nothing reached the phone."))
+        assertTrue("- open_mail_app: " in fake.agentWasTold()[2])
+        type("I wonder about it once more")
+        answered(refused)
+        assertEquals("told only once for each request", 5, fake.agentWasTold().size)
+        go(Page.LOG)
+        waitFor("the log") { "is told how" in view.log && "wants nothing from the phone" in view.log }
     }
 
     @Test fun `without the server, an agent says so`() {

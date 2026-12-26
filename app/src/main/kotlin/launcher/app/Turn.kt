@@ -3,8 +3,11 @@ package launcher.app
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import launcher.backend.askedWrongly
 import launcher.backend.phoneBriefing
 import launcher.backend.phoneCall
+import launcher.backend.phoneCorrection
+import launcher.backend.phoneReminder
 import launcher.backend.withoutPhoneCall
 import launcher.contracts.Action
 import launcher.contracts.Asks
@@ -89,16 +92,26 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         modules.detail("A request for the agent")
         // Anything the agent read may be behind its answers, and they stay in the chat that a model gets to see too.
         takenIn = maxOf(takenIn, Whose.STRANGE)
-        var message = Outcome((if (talk.begun) briefing() else "") + words)
+        var message = Outcome((if (talk.begun) briefing() else phoneReminder()) + words)
         var about: Domain? = null
+        var corrected = false
         val asks = modules.settings.use { it.read() }.asks
         repeat(MOST_STEPS) {
-            val outcome = doer.perform(Action.AskAgent(talk.id, message.text, about, asks, message.file, message.pictures), aloud, if (mayHave(about, asks)) Whose.STRANGE else message.words, { thinking?.hears(it) }, writing(reader))
+            val outcome = doer.perform(Action.AskAgent(talk.id, message.text, about, asks, message.file, message.pictures), aloud, if (mayHave(about, asks)) Whose.STRANGE else message.words, thinks(), writing(reader))
             if (!outcome.agreed) return outcome.text
             if (message.words == Whose.PRIVATE) shared = shared + setOfNotNull(about)
             val answer = outcome.text
             showWriting("")
-            val call = phoneCall(answer) ?: return answer.ifBlank { throw Problem("The agent gave no answer. Please try again.") }
+            if (!corrected && askedWrongly(answer)) {
+                modules.detail("The agent asked the phone in a way that it doesn't understand, and is told how")
+                corrected = true
+                message = Outcome(phoneCorrection())
+                about = null
+                return@repeat
+            }
+            val call = phoneCall(answer)
+            if (call == null) modules.detail("The agent answered with ${answer.length} letters, and wants nothing from the phone")
+            if (call == null) return answer.ifBlank { throw Problem("The agent gave no answer. Please try again.") }
             // As below: all is said before anything is done.
             reader?.finish(withoutPhoneCall(answer))
             message = onPhone(call, aloud)
@@ -112,6 +125,17 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         Asks.EVERY_TIME -> false
         Asks.ONCE_PER_PART -> about in shared
         Asks.ONCE_PER_CHAT -> shared.isNotEmpty()
+    }
+
+    /** Shows what the agent thinks, and notes which of its own tools it uses. */
+    private fun thinks(): (List<Thought>) -> Unit {
+        var noted = 0
+        return { thoughts ->
+            val used = thoughts.filter { it.tool.isNotEmpty() }
+            used.drop(noted).forEach { modules.detail("The agent uses its own tool ${it.tool}") }
+            noted = used.size
+            thinking?.hears(thoughts)
+        }
     }
 
     /** Shows and reads what the agent writes. No words yet means that it begins anew. */

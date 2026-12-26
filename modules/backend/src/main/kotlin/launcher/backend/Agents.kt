@@ -81,7 +81,7 @@ class Agents(private val wire: Wire) {
             val state = state(id)
             if (state.optJSONObject("host_consent") != null) throw Problem("The agent wants to run a command that needs your yes in LocalAI, so it was stopped.")
             val last = if (state.optBoolean("running")) null else lines(id, before).lastOrNull { it.text("role") in setOf("assistant", "failure") }
-            if (last != null) return if (last.text("role") == "failure") throw Problem("The agent couldn't finish: ${last.text("text")}") else withoutThoughts(last.text("text")).take(MOST_LETTERS)
+            if (last != null) return if (last.text("role") == "failure" && !askedWrongly(last.text("text"))) throw Problem("The agent couldn't finish: ${last.text("text")}") else withoutThoughts(last.text("text")).take(MOST_LETTERS)
             withTimeoutOrNull(LOOK_MS) { ended.receive() }
         }
     }
