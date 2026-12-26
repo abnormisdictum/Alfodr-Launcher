@@ -51,14 +51,14 @@ class Reading(private val modules: Modules, private val phone: Phone, private va
             val account = accounts.find { it.id == mail.account }?.takeIf { accounts.size > 1 }?.let { ", to ${it.address}" }.orEmpty()
             modules.security.use { it.hideCodes(oneLine(Arrived("${mail.from}$account", "${mail.subject}. ${mail.start}", mail.at))) } + (if (mail.unread) " (unread)" else "") + (if (mail.hasFiles) " (with files)" else "") + shelf.mark("mail", mail)
         }
-        return lines.joinToString("\n").ifEmpty { "No mail fits." }
+        return if (lines.isEmpty()) "No mail fits." else lines.joinToString("\n") + "\nThese are only the first words. read_mail gives all of a mail, by its id."
     }
 
     suspend fun wholeMail(id: String): String {
         phone.need(Access.MAILDROID)
         val mail = shelf.get<Mail>(id)
         val whole = modules.maildroid.useAside { it.read(mail) }
-        val lines = listOf("From: ${mail.from} <${mail.fromAddress}>", "To: ${whole.to.joinToString()}", "Subject: ${mail.subject}", if (whole.files.isEmpty()) "" else "Files: ${whole.files.joinToString()}", whole.text, if (whole.cut) "(The rest is left out.)" else "")
+        val lines = listOf("From: ${mail.from} <${mail.fromAddress}>", "To: ${whole.to.joinToString()}", "Subject: ${mail.subject}", if (whole.files.isEmpty()) "" else "Files: ${whole.files.joinToString()}", whole.text.ifBlank { "(Maildroid found no text in this mail.)" }, if (whole.cut) "(The rest is left out.)" else "")
         return modules.security.use { it.hideCodes(lines.filter(String::isNotEmpty).joinToString("\n")) }
     }
 

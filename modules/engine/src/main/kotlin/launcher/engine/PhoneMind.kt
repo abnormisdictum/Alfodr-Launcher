@@ -16,6 +16,7 @@ import launcher.contracts.Mind
 import launcher.contracts.Problem
 import launcher.contracts.Role
 import launcher.contracts.Sound
+import launcher.contracts.Thought
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 import launcher.contracts.Use
@@ -24,14 +25,15 @@ import launcher.contracts.readValues
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The phone thinking, listening and speaking by itself, with the models that [model] finds. */
-class PhoneMind(private val context: Context, private val model: (Use) -> File?) : Mind {
-    private val thinker = Remote(context, ThinkerService::class.java, "The AI", IThinker.Stub::asInterface)
-    private val speech = Remote(context, SpeechService::class.java, "Speech", ISpeech.Stub::asInterface)
+/** The phone thinking, listening and speaking by itself, with the models that [model] finds. Nothing is loaded before it is asked something, and [onStart] is told when that happens. */
+class PhoneMind(private val context: Context, onStart: (String) -> Unit, private val model: (Use) -> File?) : Mind {
+    private val thinker = Remote(context, ThinkerService::class.java, "The AI", onStart, IThinker.Stub::asInterface)
+    private val speech = Remote(context, SpeechService::class.java, "Speech", onStart, ISpeech.Stub::asInterface)
 
     override val onPhone get() = true
 
-    override suspend fun answer(messages: List<Message>, tools: List<Tool>, onWords: (String) -> Unit): Message {
+    /** Its models are told not to think aloud, as that takes a phone too long: there are no thoughts to hear. */
+    override suspend fun answer(messages: List<Message>, tools: List<Tool>, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): Message {
         val file = chosen(Use.CHAT).also(::checkFits)
         val listener = object : IWords.Stub() {
             override fun words(text: ByteArray) { text.decodeToString().let { if (!it.startsWith("{")) onWords(it) } }

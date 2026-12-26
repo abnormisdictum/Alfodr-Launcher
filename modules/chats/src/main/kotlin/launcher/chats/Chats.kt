@@ -5,6 +5,7 @@ import java.util.UUID
 import launcher.contracts.Chat
 import launcher.contracts.Line
 import launcher.contracts.ServerChat
+import launcher.contracts.Thought
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -63,13 +64,19 @@ class Chats(private val folder: File) {
 
     private fun json(chat: ServerChat) = JSONObject().put("id", chat.id).put("replaces", chat.replaces).put("placed", chat.placed).put("lines", json(chat.lines))
 
-    private fun json(lines: List<Line>) = JSONArray(lines.map { JSONObject().put("mine", it.mine).put("text", it.text).put("at", it.at).put("command", it.command).put("onServer", it.onServer) })
+    private fun json(lines: List<Line>): JSONArray = JSONArray(lines.map { JSONObject().put("mine", it.mine).put("text", it.text).put("at", it.at).put("command", it.command).put("onServer", it.onServer).put("thoughts", JSONArray(it.thoughts.map(::json))).put("thoughtMs", it.thoughtMs) })
+
+    private fun json(thought: Thought): JSONObject = JSONObject().put("text", thought.text).put("tool", thought.tool)
 
     private fun chat(json: JSONObject) = Chat(json.getString("id"), lines(json.getJSONArray("lines")), json.getBoolean("copied"))
 
     private fun serverChat(json: JSONObject) = ServerChat(json.getString("id"), lines(json.getJSONArray("lines")), json.getString("replaces"), json.getBoolean("placed"))
 
-    private fun lines(json: JSONArray) = (0 until json.length()).map(json::getJSONObject).map { Line(it.getBoolean("mine"), it.getString("text"), it.getLong("at"), it.optBoolean("command"), it.optBoolean("onServer")) }
+    private fun lines(json: JSONArray) = objects(json).map { Line(it.getBoolean("mine"), it.getString("text"), it.getLong("at"), it.optBoolean("command"), it.optBoolean("onServer"), objects(it.optJSONArray("thoughts")).map(::thought), it.optLong("thoughtMs")) }
+
+    private fun thought(json: JSONObject) = Thought(json.getString("text"), json.getString("tool"))
+
+    private fun objects(json: JSONArray?) = json?.let { (0 until it.length()).map(it::getJSONObject) }.orEmpty()
 
     companion object {
         const val QUIET_MS = 10 * 60_000L

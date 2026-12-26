@@ -4,6 +4,7 @@ import java.io.InputStream
 import launcher.contracts.Message
 import launcher.contracts.Problem
 import launcher.contracts.Role
+import launcher.contracts.Thought
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 import launcher.contracts.json
@@ -18,9 +19,10 @@ internal fun chatRequest(model: String, messages: List<Message>, tools: List<Too
     return request
 }
 
-/** Reads a streamed reply to its end; [onWords] hears the text so far each time there is more. */
-internal fun readReply(answer: InputStream, onWords: (String) -> Unit): Message {
+/** Reads a streamed reply to its end; [onWords] hears the text so far each time there is more, and [onThoughts] the thoughts. */
+internal fun readReply(answer: InputStream, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): Message {
     val words = StringBuilder()
+    val reasons = StringBuilder()
     val calls = sortedMapOf<Int, PartialCall>()
     var finished = false
     for (event in events(answer)) {
@@ -29,7 +31,12 @@ internal fun readReply(answer: InputStream, onWords: (String) -> Unit): Message 
         finished = finished || choice.text("finish_reason").isNotEmpty()
         val piece = choice.optJSONObject("delta") ?: continue
         piece.optJSONArray("tool_calls").objects().forEach { calls.getOrPut(it.optInt("index")) { PartialCall() }.add(it) }
-        if (piece.text("content").isNotEmpty()) onWords(withoutThoughts(words.append(piece.text("content")).toString()))
+        val content = piece.text("content")
+        val reason = piece.text("reasoning").ifEmpty { piece.text("reasoning_content") }
+        if (reason.isNotEmpty()) reasons.append(reason)
+        if (content.isNotEmpty()) onWords(withoutThoughts(words.append(content).toString()))
+        val thoughts = (reasons.toString() + thoughtsIn(words.toString())).trim()
+        if (thoughts.isNotEmpty() && (reason.isNotEmpty() || content.isNotEmpty())) onThoughts(listOf(Thought(thoughts)))
     }
     if (!finished) throw Problem("The connection to your server dropped.", unreachable = true)
     return Message(Role.ASSISTANT, withoutThoughts(words.toString()), calls.map { (index, call) -> call.whole(index) })
@@ -41,7 +48,11 @@ internal fun events(answer: InputStream): Sequence<JSONObject> = answer.buffered
     .takeWhile { it != "[DONE]" }.filter(String::isNotEmpty).map(::JSONObject)
 
 /** Some models write what they think between these marks; that is not part of the answer. */
-internal fun withoutThoughts(text: String) = text.replace(Regex("(?s)<think>.*?(</think>|\\z)"), "").trimStart()
+private val THOUGHTS = Regex("(?s)<think>(.*?)(</think>|\\z)")
+
+internal fun withoutThoughts(text: String) = text.replace(THOUGHTS, "").trimStart()
+
+internal fun thoughtsIn(text: String) = THOUGHTS.findAll(text).joinToString("\n") { it.groupValues[1].trim() }
 
 /** A tool call that arrives bit by bit: its id and name once, its arguments in pieces. */
 private class PartialCall {

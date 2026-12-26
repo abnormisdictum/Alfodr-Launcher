@@ -33,6 +33,7 @@ internal fun TalkingPage(view: View, on: (Event) -> Unit) = PageOf("Models and v
     Assistant(view) { choose(choices.copy(agent = it)) }
     if (choices.agent == null) Who(view, Use.CHAT, choices.chatModel, { choose(choices.copy(chatModel = it)) }, on)
     else StepsIn(view, on)
+    SwitchRow("Show thinking", "Puts a bulb beside answers. Tap it to read how the AI got there", choices.showThinking) { choose(choices.copy(showThinking = it)) }
 
     Title("Listening")
     Who(view, Use.HEAR, choices.hearModel, { choose(choices.copy(hearModel = it)) }, on)

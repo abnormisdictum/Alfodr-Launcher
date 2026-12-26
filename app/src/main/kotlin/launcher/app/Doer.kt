@@ -11,6 +11,7 @@ import launcher.contracts.Messenger
 import launcher.contracts.PickedFile
 import launcher.contracts.Problem
 import launcher.contracts.RingMode
+import launcher.contracts.Thought
 import launcher.contracts.Verdict
 import launcher.contracts.Whose
 
@@ -23,13 +24,13 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     private val reading = Reading(modules, phone, shelf)
     private val completer = Completer(modules, phone, Decider(modules, consent, upkeep), reading, upkeep, shelf)
 
-    /** [aloud] when the person is talking rather than typing; [words] is whose words are behind the wish. [onWords] hears what comes of it as far as it is written, when it is written slowly. */
-    suspend fun perform(wish: Action, aloud: Boolean, words: Whose, onWords: (String) -> Unit = {}): Outcome {
+    /** [aloud] when the person is talking rather than typing; [words] is whose words are behind the wish. [onWords] hears what comes of it as far as it is written, when it is written slowly, and [onThoughts] what an agent thinks meanwhile. */
+    suspend fun perform(wish: Action, aloud: Boolean, words: Whose, onThoughts: (List<Thought>) -> Unit = {}, onWords: (String) -> Unit = {}): Outcome {
         // Before anything is read or asked: a locked phone may be in anyone's hands.
         check(wish, words)
         val action = completer.complete(wish, aloud)
         if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !modules.settings.use { it.read() }.tapOnly)) return Outcome("OK, I won't.", agreed = false)
-        return Outcome(act(action, aloud, onWords), modules.security.use { it.wordsOf(action) }, file = (action as? Action.GiveFile)?.file)
+        return Outcome(act(action, aloud, onThoughts, onWords), modules.security.use { it.wordsOf(action) }, file = (action as? Action.GiveFile)?.file)
     }
 
     /** Another chat begins, where nothing was read yet. */
@@ -38,7 +39,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     private fun check(action: Action, words: Whose): Verdict = modules.security.use { it.check(action, phone.isLocked, words) }.also { if (it is Verdict.No) throw Problem(it.why) }
 
     /** Does [action] and tells what came of it. */
-    private suspend fun act(action: Action, aloud: Boolean, onWords: (String) -> Unit): String {
+    private suspend fun act(action: Action, aloud: Boolean, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): String {
         when (action) {
             is Action.OpenApp -> modules.links.use { it.open(action.app) }
             is Action.OpenShortcut -> modules.links.use { it.open(action.shortcut) }
@@ -104,7 +105,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.AddAppointment -> modules.calendar.use { it.add(action.what, requireNotNull(action.calendar)) }
             is Action.RecentCalls -> return reading.calls(action.kind)
             is Action.SearchKnowledge -> return knowledge(action.words)
-            is Action.AskAgent -> return askAgent(action, onWords)
+            is Action.AskAgent -> return askAgent(action, onThoughts, onWords)
             is Action.FindAppActions -> return modules.catalogue.use { it.find(action.words) }
             is Action.FindApp -> return if (action.kind == null) modules.catalogue.use { it.findApp(action.words) } else appsFor(action.kind!!).filter { it.contains(action.words, ignoreCase = true) }.joinToString("\n").ifEmpty { "There is no such app on this phone." }
             is Action.SearchTools -> return toolsInWords(modules.catalogue.use { it.tools(action.domain, phone.offered) }, choices(action.domain))
@@ -131,9 +132,9 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
 
     private fun appsFor(kind: AppKind): List<String> = modules.links.use { it.appsFor(modules.catalogue.use { all -> all.sample(kind) }) }.map { it.label }
 
-    private suspend fun askAgent(action: Action.AskAgent, onWords: (String) -> Unit): String {
+    private suspend fun askAgent(action: Action.AskAgent, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): String {
         modules.communication.use { talk -> talk.show { it.copy(doing = doing(action)) } }
-        return modules.agents.use { it.ask(action.chat, action.text, action.file?.let(::attached), onWords) }
+        return modules.agents.use { it.ask(action.chat, action.text, action.file?.let(::attached), onThoughts, onWords) }
     }
 
     private fun attached(file: PickedFile): Attachment {

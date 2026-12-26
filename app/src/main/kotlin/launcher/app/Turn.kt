@@ -16,6 +16,7 @@ import launcher.contracts.Mind
 import launcher.contracts.PickedFile
 import launcher.contracts.Problem
 import launcher.contracts.Role
+import launcher.contracts.Thought
 import launcher.contracts.ToolCall
 import launcher.contracts.Use
 import launcher.contracts.Whose
@@ -33,6 +34,9 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
 
     /** The parts of the phone that the model asked for the tools of in this chat. */
     private var found = emptySet<Domain>()
+
+    /** What the AI thinks about this request; null when the person doesn't want to see that. */
+    private var thinking: Thinking? = null
 
     /** Shows the conversation going on, or none after ten quiet minutes. */
     fun show() {
@@ -52,10 +56,11 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         val command = action != null
         modules.detail(if (action != null) "A simple command: ${action.javaClass.simpleName}" else "A request for the AI")
         add(mine = true, words, command)
+        thinking = if (modules.settings.use { it.read() }.showThinking) Thinking(::showThoughts) else null
         val talk = if (action == null) agent.open() else null
         if (talk != null) markOnServer()
         val answer = if (action != null) Shelf.unmarked(perform(action, aloud, theirs = true)) else if (talk != null) askAgent(talk, words, aloud, reader) else think(aloud, reader)
-        add(mine = false, answer, command, onServer = talk != null)
+        add(mine = false, answer, command, onServer = talk != null, thinking)
         return answer
     }
 
@@ -88,7 +93,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         var about: Domain? = null
         val asks = modules.settings.use { it.read() }.asks
         repeat(MOST_STEPS) {
-            val outcome = doer.perform(Action.AskAgent(talk.id, message.text, about, asks, message.file), aloud, if (mayHave(about, asks)) Whose.STRANGE else message.words, writing(reader))
+            val outcome = doer.perform(Action.AskAgent(talk.id, message.text, about, asks, message.file), aloud, if (mayHave(about, asks)) Whose.STRANGE else message.words, { thinking?.hears(it) }, writing(reader))
             if (!outcome.agreed) return outcome.text
             if (message.words == Whose.PRIVATE) shared = shared + setOfNotNull(about)
             val answer = outcome.text
@@ -124,6 +129,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     /** What the agent is told came of its [call]: strangers may be behind it, as it reads the web and documents. */
     private suspend fun onPhone(call: ToolCall, aloud: Boolean): Outcome = try {
         modules.detail("The agent wants ${call.tool} with ${call.values.keys}")
+        thinking?.does(stepOf(call))
         doer.perform(modules.catalogue.use { it.action(call) }, aloud, Whose.STRANGE).let { Outcome("The phone's result: ${it.text}", it.words, file = it.file) }
     } catch (wrong: Problem) {
         modules.detail("${call.tool} wasn't done: ${wrong.message}")
@@ -138,7 +144,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         val steps = mutableListOf<Message>()
         repeat(MOST_STEPS) {
             val began = modules.stopwatch("First words of the answer")
-            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> modules.detail("Thinking on the ${if (mind.onPhone) "phone" else "server"}"); showWho(mind); reader?.startOver(); mind.answer(prompt(mind) + steps, tools(mind)) { began(); showWriting(it); reader?.read(it) } } }
+            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> modules.detail("Thinking on the ${if (mind.onPhone) "phone" else "server"}"); showWho(mind); reader?.startOver(); mind.answer(prompt(mind) + steps, tools(mind), { thinking?.hears(it) }) { began(); showWriting(it); reader?.read(it) } } }
             showWriting("")
             if (reply.calls.isEmpty()) return reply.text.ifBlank { throw Problem("The AI gave no answer. Please try again.") }
             // All is said before anything is done: a question may follow, and the launcher must not hear itself answer it.
@@ -152,6 +158,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     /** What the AI is told came of its [call]. What goes wrong is told too, so that it can say so or try another way. */
     private suspend fun result(call: ToolCall, aloud: Boolean): String = try {
         modules.detail("The AI wants ${call.tool} with ${call.values.keys}")
+        thinking?.does(stepOf(call))
         val action = modules.catalogue.use { it.action(call) }
         if (action is Action.SearchTools) found = found + action.domain
         perform(action, aloud)
@@ -188,8 +195,12 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
 
     private fun showWriting(words: String) = modules.communication.use { talk -> talk.show { it.copy(writing = words) } }
 
-    private fun add(mine: Boolean, text: String, command: Boolean = false, onServer: Boolean = false) {
-        val line = Line(mine, text, System.currentTimeMillis(), command, onServer)
+    private fun showThoughts(thoughts: List<Thought>) = modules.communication.use { talk -> talk.show { it.copy(thinking = thoughts) } }
+
+    private fun stepOf(call: ToolCall) = Thought(call.values.values.joinToString(), call.tool)
+
+    private fun add(mine: Boolean, text: String, command: Boolean = false, onServer: Boolean = false, thinking: Thinking? = null) {
+        val line = Line(mine, text, System.currentTimeMillis(), command, onServer, thinking?.thoughts.orEmpty(), thinking?.ms ?: 0)
         keep(modules.chats.use { chats -> chats.add(chat ?: chats.new(), line) })
     }
 
@@ -202,7 +213,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     private fun keep(now: Chat) {
         if (now.id != chat?.id) { takenIn = Whose.OWN; shared = emptySet(); found = emptySet(); doer.forget() }
         chat = now
-        modules.communication.use { talk -> talk.show { it.copy(lines = now.lines, writing = "") } }
+        modules.communication.use { talk -> talk.show { it.copy(lines = now.lines, writing = "", thinking = emptyList()) } }
     }
 
     private companion object {

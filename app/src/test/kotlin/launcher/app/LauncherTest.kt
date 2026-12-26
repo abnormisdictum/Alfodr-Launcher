@@ -60,6 +60,7 @@ import launcher.contracts.Offer
 import launcher.contracts.Problem
 import launcher.contracts.Role
 import launcher.contracts.Sound
+import launcher.contracts.Thought
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 import launcher.contracts.WebRequest
@@ -211,6 +212,37 @@ class LauncherTest {
         assertTrue(view.lines.all { it.onServer })
         app.orchestrator.on(Event.NewChat)
         waitFor("a new chat") { view.choices.agentChat.isEmpty() }
+    }
+
+    @Test fun `a bulb shows how the agent got to its answer, only when that is on`() {
+        choices = choices.copy(agent = helper, switches = choices.switches + (Access.MAILDROID to true))
+        val mail = """{"id":"m1","account":"w","from":"Sam","fromAddress":"sam@example.org","subject":"Washing machine","at":1}"""
+        installMaildroid(app, FakeMaildroid("""{"accounts":[{"id":"w","name":"Work","address":"me@work.example"}],"mails":[$mail],"text":"The warranty ends on 14 March 2027."}"""))
+        fake.answers["GET /api/chats/helped/events"] = "data: {\"kind\":\"tool_start\",\"tool\":{\"name\":\"search_collection\",\"summary\":\"washing machine warranty\"}}\n\ndata: {\"kind\":\"reasoning\",\"text\":\"The receipt should be in a mail.\"}\n\n"
+        val search = """PHONE {"tool":"search_mail","values":{"words":"washing machine"}}"""
+        open()
+        fake.agentReplies += listOf("It ends in March.", search, """PHONE {"tool":"read_mail","values":{"id":"mail 1"}}""", "It ends on 14 March 2027.")
+        type("When does the warranty of my washing machine end?")
+        answered("It ends in March.")
+        rule.onNodeWithContentDescription("Show thinking").assertDoesNotExist()
+        app.orchestrator.on(Event.Choose(view.choices.copy(showThinking = true, asks = Asks.ONCE_PER_CHAT)))
+        waitFor("the choice") { view.choices.showThinking }
+        type("Which day exactly?")
+        asked("Give this to your agent?")
+        assertTrue("read_mail gives all of a mail" in (view.card as Card.Confirm).details.first().second)
+        rule.onNodeWithContentDescription("Show thinking").performClick()
+        rule.onNodeWithText("Thinking now").assertExists()
+        app.orchestrator.on(Event.Answer(true))
+        answered("It ends on 14 March 2027.")
+        assertTrue("The warranty ends on 14 March 2027." in fake.agentWasTold().last())
+        assertTrue(view.thinking.isEmpty())
+        rule.onNodeWithContentDescription("Show thinking").performClick()
+        rule.onNodeWithText("Read a mail").assertExists()
+        rule.onNodeWithText("Thought for", substring = true).assertExists()
+        picture("thinking-open")
+        rule.onNodeWithContentDescription("Show thinking").performClick()
+        rule.onNodeWithText("Read a mail").assertDoesNotExist()
+        picture("thinking-closed")
     }
 
     @Test fun `an agent uses the phone, and a call still waits for a yes`() {
@@ -736,7 +768,7 @@ class LauncherTest {
     private class SmallMind(val replies: MutableList<Message>) : Mind {
         val asked = mutableListOf<Pair<List<Message>, List<Tool>>>()
         override val onPhone get() = true
-        override suspend fun answer(messages: List<Message>, tools: List<Tool>, onWords: (String) -> Unit): Message { asked += messages to tools; return replies.removeAt(0) }
+        override suspend fun answer(messages: List<Message>, tools: List<Tool>, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): Message { asked += messages to tools; return replies.removeAt(0) }
         override suspend fun hear(speech: Sound) = error("not asked")
         override suspend fun speak(text: String, onSound: (Sound) -> Unit) = error("not asked")
     }
@@ -900,7 +932,7 @@ class LauncherTest {
         open()
         val busy = CountDownLatch(1)
         val stubborn = object : Mind by ServerMind(object : Wire { override suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T = error("not used") }, { Models("", "", "") }) {
-            override suspend fun answer(messages: List<Message>, tools: List<Tool>, onWords: (String) -> Unit): Message = withContext(Dispatchers.IO) { busy.await(); Message(Role.ASSISTANT, "Too late") }
+            override suspend fun answer(messages: List<Message>, tools: List<Tool>, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): Message = withContext(Dispatchers.IO) { busy.await(); Message(Role.ASSISTANT, "Too late") }
         }
         app.modules.router.make = { DataRouter(stubborn, { null }) { PhoneUse.NEVER } }
         app.modules.router.use { }

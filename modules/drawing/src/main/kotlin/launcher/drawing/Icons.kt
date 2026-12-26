@@ -22,6 +22,9 @@ internal object Icons {
     val expand = icon("M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7")
     val wave = icon("M2 12h2q2-9 4 0t4 0t4 0t4 0h2")
 
+    val bulb = icon("M9 18h6M10 21h4M8.6 14.6A6 6 0 1 1 15.4 14.6C14.6 15.2 14.5 15.7 14.5 16h-5c0-.3-.1-.8-.9-1.4z")
+    val step = icon("M7 3h7l4 4v14H7zM14 3v4h4")
+
     private fun icon(path: String, width: Float = 1.8f) = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
         .addPath(addPathNodes(path), stroke = SolidColor(Color.Black), strokeLineWidth = width, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()
 }

@@ -11,6 +11,7 @@ import launcher.contracts.Refused
 import launcher.contracts.Role
 import launcher.contracts.ServerVoice
 import launcher.contracts.Sound
+import launcher.contracts.Thought
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 import launcher.contracts.Use
@@ -46,7 +47,7 @@ class BackendTest {
     @Test fun `puts a streamed answer together`() = runBlocking {
         val heard = mutableListOf<String>()
         val wire = wire("POST /v1/chat/completions" to stream("""{"content":"Hel"}""", """{"content":"lo"}"""))
-        assertEquals(Message(Role.ASSISTANT, "Hello"), ServerMind(wire, models).answer(listOf(Message(Role.USER, "Hi")), emptyList(), heard::add))
+        assertEquals(Message(Role.ASSISTANT, "Hello"), ServerMind(wire, models).answer(listOf(Message(Role.USER, "Hi")), emptyList(), onWords = heard::add))
         assertEquals(listOf("Hel", "Hello"), heard)
         assertEquals("llama", JSONObject(wire.sent.single().second).getString("model"))
     }
@@ -75,6 +76,14 @@ class BackendTest {
     @Test fun `leaves out what a model thinks`() {
         assertEquals("Yes.", withoutThoughts("<think>hm</think>\n\nYes."))
         assertEquals("", withoutThoughts("<think>still thinking"))
+    }
+
+    @Test fun `tells what a model thinks, apart from its answer`() = runBlocking {
+        for (answer in listOf(stream("""{"reasoning":"Two and "}""", """{"reasoning":"two."}""", """{"content":"Four."}"""), stream("""{"content":"<think>Two and two."}""", """{"content":"</think>Four."}"""))) {
+            val thoughts = mutableListOf<List<Thought>>()
+            assertEquals("Four.", ServerMind(wire("POST /v1/chat/completions" to answer), models).answer(emptyList(), emptyList(), thoughts::add).text)
+            assertEquals(listOf(Thought("Two and two.")), thoughts.last())
+        }
     }
 
     @Test fun `sends speech as a WAV file and reads the language`() = runBlocking {

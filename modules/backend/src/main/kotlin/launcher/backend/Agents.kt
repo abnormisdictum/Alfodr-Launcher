@@ -13,6 +13,7 @@ import launcher.contracts.Agent
 import launcher.contracts.Attachment
 import launcher.contracts.Problem
 import launcher.contracts.Refused
+import launcher.contracts.Thought
 import launcher.contracts.WebRequest
 import launcher.contracts.Wire
 import org.json.JSONObject
@@ -36,12 +37,13 @@ class Agents(private val wire: Wire) {
 
     /**
      * Gives [text] to the agent in the chat [id] and waits for its answer. [onWords] hears it as far as it is
-     * written, and nothing when the agent begins anew after using a tool. When nobody waits any more, the agent stops too.
+     * written, and nothing when the agent begins anew after using a tool; [onThoughts] hears what it thought and
+     * which tools it used so far. When nobody waits any more, the agent stops too.
      */
-    suspend fun ask(id: String, text: String, file: Attachment? = null, onWords: (String) -> Unit): String = coroutineScope {
+    suspend fun ask(id: String, text: String, file: Attachment? = null, onThoughts: (List<Thought>) -> Unit = {}, onWords: (String) -> Unit): String = coroutineScope {
         val before = lines(id, 0).lastOrNull()?.getLong("seq") ?: 0
         val ended = Channel<Unit>(Channel.CONFLATED)
-        val listening = listen(id, onWords) { ended.trySend(Unit) }
+        val listening = listen(id, onThoughts, onWords) { ended.trySend(Unit) }
         var answered = false
         try {
             if (file == null) wire.json("POST", "${path(id)}/messages", JSONObject().put("text", text)) else sendWith(file, id, text)
@@ -60,11 +62,11 @@ class Agents(private val wire: Wire) {
     }
 
     /** Follows the chat [id] from now on. It only shows the answer sooner, so nothing is said when it fails: the answer is asked for as well. */
-    private suspend fun CoroutineScope.listen(id: String, onWords: (String) -> Unit, onEnd: () -> Unit): Job {
+    private suspend fun CoroutineScope.listen(id: String, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit, onEnd: () -> Unit): Job {
         val open = CompletableDeferred<Unit>()
         val listening = launch {
             try {
-                wire.ask(WebRequest("GET", "${path(id)}/events")) { stream -> open.complete(Unit); readChat(events(stream), onWords, onEnd) }
+                wire.ask(WebRequest("GET", "${path(id)}/events")) { stream -> open.complete(Unit); readChat(events(stream), onThoughts, onWords, onEnd) }
             } catch (_: Problem) {
                 open.complete(Unit)
             }
@@ -108,12 +110,25 @@ class Agents(private val wire: Wire) {
     }
 }
 
-/** Reads what a chat tells while an agent works: its words in pieces, the tools it uses, and the end of each turn. */
-private fun readChat(events: Sequence<JSONObject>, onWords: (String) -> Unit, onEnd: () -> Unit) {
+/** Reads what a chat tells while an agent works: its words and thoughts in pieces, the tools it uses, and the end of each turn. */
+private fun readChat(events: Sequence<JSONObject>, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit, onEnd: () -> Unit) {
     val words = StringBuilder()
+    var thoughts = emptyList<Thought>()
     for (event in events) when (event.text("kind")) {
         "text" -> onWords(withoutThoughts(words.append(event.text("text")).toString()))
-        "turn_start", "tool_start" -> { words.clear(); onWords("") }
+        "reasoning" -> { thoughts = thoughts.and(event.text("text")); onThoughts(thoughts) }
+        "turn_start" -> { words.clear(); onWords("") }
+        "tool_start" -> {
+            words.clear()
+            onWords("")
+            event.optJSONObject("tool")?.let { thoughts = thoughts + Thought(it.text("summary"), it.text("name")); onThoughts(thoughts) }
+        }
         "turn_end" -> onEnd()
     }
+}
+
+/** These thoughts with [more] of the last one, or a new one after a tool. */
+private fun List<Thought>.and(more: String): List<Thought> {
+    val last = lastOrNull()?.takeIf { it.tool.isEmpty() } ?: return this + Thought(more.trimStart())
+    return dropLast(1) + Thought(last.text + more)
 }

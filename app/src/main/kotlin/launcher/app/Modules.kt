@@ -73,7 +73,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val library = slot("LocalAI") { Library(wire) }
     val agents = slot("Agent on your server") { Agents(wire) }
     val router = slot("Data router") { DataRouter(ServerMind(wire, ::models), ::phoneMind) { view.value.choices.phoneUse.getValue(it) } }
-    val phoneMind = slot("AI on the phone") { PhoneMind(context, ::modelFile) }
+    val phoneMind = slot("AI on the phone") { PhoneMind(context, ::note, ::modelFile) }
     val store = slot("Models on the phone") { ModelStore(File(context.filesDir, "models")) }
     val downloads = slot("Download manager") { Downloads(File(context.filesDir, "downloads.json")) { change -> view.update { it.copy(offline = it.offline.copy(downloads = change(it.offline.downloads))) } } }
     val communication = slot("Conversation") { Communication(view) }
