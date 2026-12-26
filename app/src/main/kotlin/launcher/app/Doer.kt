@@ -16,8 +16,9 @@ class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolea
 
 /** Takes an action from a wish to its end: has it completed and checked, asks for the yes, and hands it to the module that does it. */
 class Doer(private val modules: Modules, private val phone: Phone, private val consent: Consent, private val upkeep: Upkeep) {
-    private val reading = Reading(modules, phone)
-    private val completer = Completer(modules, phone, Decider(modules, consent, upkeep), reading, upkeep)
+    private val shelf = Shelf()
+    private val reading = Reading(modules, phone, shelf)
+    private val completer = Completer(modules, phone, Decider(modules, consent, upkeep), reading, upkeep, shelf)
 
     /** [aloud] when the person is talking rather than typing; [words] is whose words are behind the wish. [onWords] hears what comes of it as far as it is written, when it is written slowly. */
     suspend fun perform(wish: Action, aloud: Boolean, words: Whose, onWords: (String) -> Unit = {}): Outcome {
@@ -25,27 +26,40 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         check(wish, words)
         val action = completer.complete(wish, aloud)
         if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !modules.settings.use { it.read() }.tapOnly)) return Outcome("OK, I won't.", agreed = false)
-        return Outcome(act(action, onWords), modules.security.use { it.wordsOf(action) })
+        return Outcome(act(action, aloud, onWords), modules.security.use { it.wordsOf(action) })
     }
+
+    /** Another chat begins, where nothing was read yet. */
+    fun forget() = shelf.clear()
 
     private fun check(action: Action, words: Whose): Verdict = modules.security.use { it.check(action, phone.isLocked, words) }.also { if (it is Verdict.No) throw Problem(it.why) }
 
     /** Does [action] and tells what came of it. */
-    private suspend fun act(action: Action, onWords: (String) -> Unit): String {
+    private suspend fun act(action: Action, aloud: Boolean, onWords: (String) -> Unit): String {
         when (action) {
             is Action.OpenApp -> modules.links.use { it.open(action.app) }
             is Action.OpenShortcut -> modules.links.use { it.open(action.shortcut) }
             is Action.Call -> { phone.need(Access.PHONE); if (!modules.calls.use { it.call(action.to, action.sim, action.speaker) }) return "The number is in the phone app. Press the call button there." }
-            is Action.CallInApp -> { phone.need(Access.PHONE); openLink(action) }
+            is Action.CallInApp -> { phone.need(Access.PHONE); openLink(action, aloud) }
             is Action.CallVoicemail -> { phone.need(Access.PHONE); modules.calls.use { it.callVoicemail(action.sim) } }
             is Action.AnswerCall -> { phone.need(Access.ANSWER_CALLS); modules.calls.use { it.answer() } }
             is Action.EndCall -> { phone.need(Access.ANSWER_CALLS); modules.calls.use { it.end() } }
             is Action.SendText -> { phone.need(Access.SEND_TEXTS); modules.texts.use { it.send(action.to, action.text, action.sim) } }
-            is Action.WriteInApp -> { if (action.app == Messenger.SIGNAL) modules.files.use { it.copy(action.text) }; openLink(action) }
+            is Action.WriteInApp -> { if (action.app == Messenger.SIGNAL) modules.files.use { it.copy(action.text) }; openLink(action, aloud) }
             is Action.OpenMail -> modules.links.use { it.open(requireNotNull(action.app)) }
             is Action.Prefer -> throw Problem("The launcher doesn't know what to remember.")
             is Action.Keep -> upkeep.keep(action.habit)
-            is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.AddContact, is Action.ChangeContact, is Action.Timer, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb -> openLink(action)
+            is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.AddContact, is Action.ChangeContact, is Action.Timer, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb,
+            is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.StopTimer, is Action.ShowClock -> openLink(action, aloud)
+            is Action.FindAppointment -> return reading.appointments(action.words, action.days)
+            is Action.FindFreeTime -> return reading.freeTimes(action.gap)
+            is Action.ChangeAppointment -> modules.calendar.use { it.change(requireNotNull(action.old), requireNotNull(action.new), requireNotNull(action.which)) }
+            is Action.DeleteAppointment -> modules.calendar.use { it.delete(requireNotNull(action.old), requireNotNull(action.which)) }
+            is Action.AnswerInvitation -> modules.calendar.use { it.answer(requireNotNull(action.old), action.going) }
+            is Action.NextAlarm -> return reading.nextAlarm()
+            is Action.PressButton -> modules.notifications.use { it.press(requireNotNull(action.alert), action.button) }
+            is Action.OpenNotification -> modules.notifications.use { it.open(requireNotNull(action.alert)) }
+            is Action.SnoozeNotification -> modules.notifications.use { it.snooze(requireNotNull(action.alert), action.minutes) }
             is Action.Volume -> modules.phoneSettings.use { it.volume(action.percent) }
             is Action.Brightness -> { phone.need(Access.BRIGHTNESS); modules.phoneSettings.use { it.brightness(action.percent) } }
             is Action.Torch -> modules.phoneSettings.use { it.torch(action.on) }
@@ -85,9 +99,19 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         return modules.agents.use { it.ask(action.chat, action.text, onWords) }
     }
 
-    private fun openLink(action: Action) {
+    private suspend fun openLink(action: Action, aloud: Boolean) {
         val link = modules.catalogue.use { it.link(action) } ?: throw Problem("The launcher doesn't know how to do that.")
-        modules.links.use { it.open(link) }
+        val kind = kindOf(action)
+        val app = if (link.app.isEmpty() && kind != null) completer.app(kind, "", aloud)?.id.orEmpty() else link.app
+        modules.links.use { it.open(link.copy(app = app)) }
+    }
+
+    /** The kind of app that does [action], when the person may have several of them and one of their own choice. */
+    private fun kindOf(action: Action): AppKind? = when (action) {
+        is Action.Timer, is Action.Alarm, is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.StopTimer, is Action.ShowClock -> AppKind.CLOCK
+        is Action.Navigate -> AppKind.MAPS
+        is Action.Play -> AppKind.MUSIC
+        else -> null
     }
 
     private suspend fun knowledge(words: String): String {

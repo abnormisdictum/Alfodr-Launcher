@@ -53,7 +53,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         add(mine = true, words, command)
         val talk = if (action == null) agent.open() else null
         if (talk != null) markOnServer()
-        val answer = if (action != null) perform(action, aloud, theirs = true) else if (talk != null) askAgent(talk, words, aloud, reader) else think(aloud, reader)
+        val answer = if (action != null) Shelf.unmarked(perform(action, aloud, theirs = true)) else if (talk != null) askAgent(talk, words, aloud, reader) else think(aloud, reader)
         add(mine = false, answer, command, onServer = talk != null)
         return answer
     }
@@ -62,7 +62,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     suspend fun answer(words: String, action: Action): String {
         show()
         add(mine = true, words)
-        return perform(action, aloud = false).also { add(mine = false, it) }
+        return Shelf.unmarked(perform(action, aloud = false)).also { add(mine = false, it) }
     }
 
     /** [theirs] when the person asked for exactly this: then nobody else's words can be behind it. */
@@ -193,7 +193,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     }
 
     private fun keep(now: Chat) {
-        if (now.id != chat?.id) { takenIn = Whose.OWN; shared = emptySet(); found = emptySet() }
+        if (now.id != chat?.id) { takenIn = Whose.OWN; shared = emptySet(); found = emptySet(); doer.forget() }
         chat = now
         modules.communication.use { talk -> talk.show { it.copy(lines = now.lines, writing = "") } }
     }

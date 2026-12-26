@@ -1,5 +1,7 @@
 package launcher.contracts
 
+import java.time.LocalTime
+
 /** An app that has an icon. */
 data class App(val id: String, val label: String)
 
@@ -40,7 +42,7 @@ data class PickedFile(val name: String, val address: String, val type: String, v
 enum class FileKind { FILE, PHOTO, CAMERA }
 
 /** What a person can choose an app of their own for. */
-enum class AppKind(val label: String) { MAIL("mail"), MAPS("maps"), MUSIC("music"), BROWSER("web pages"), NOTES("notes") }
+enum class AppKind(val label: String) { MAIL("mail"), CLOCK("alarms and timers"), MAPS("maps"), MUSIC("music"), BROWSER("web pages"), NOTES("notes") }
 
 /** What can be remembered for one person. */
 enum class Preference { NUMBER, SIM_FOR_CALLS, SIM_FOR_TEXTS, APP }
@@ -116,7 +118,26 @@ sealed interface Action {
     data object ListCalendars : Action
 
     /** [said] is the calendar as the person named it, and [calendar] the one it goes to, once that is known. */
-    data class AddAppointment(val what: Appointment, val said: String = "", val calendar: OwnCalendar? = null) : Action
+    data class AddAppointment(val what: Appointment, val said: String = "", val calendar: OwnCalendar? = null, val overlaps: List<Appointment> = emptyList()) : Action
+    data class FindAppointment(val words: String, val days: Days) : Action
+    data class FindFreeTime(val gap: Gap) : Action
+
+    /** Changes the appointment that has the name [id] in this chat. [old], [new] and how many [guests] may hear of it are found out before the yes, and so is [which] of a series. */
+    data class ChangeAppointment(val id: String, val edit: Edit, val which: Which? = null, val old: Appointment? = null, val new: Appointment? = null, val guests: Int = 0, val overlaps: List<Appointment> = emptyList()) : Action
+    data class DeleteAppointment(val id: String, val which: Which? = null, val old: Appointment? = null, val guests: Int = 0) : Action
+    data class AnswerInvitation(val id: String, val going: Going, val old: Appointment? = null) : Action
+    data object NextAlarm : Action
+
+    /** Ends the alarm at [time] or called [label], or else the next one. */
+    data class DismissAlarm(val time: LocalTime? = null, val label: String = "") : Action
+    data class SnoozeAlarm(val minutes: Int? = null) : Action
+    data object StopTimer : Action
+    data class ShowClock(val timers: Boolean) : Action
+
+    /** Presses [button] on the notification [of], which is its name in this chat or whom it is from. */
+    data class PressButton(val of: String, val button: String, val alert: Alert? = null) : Action
+    data class OpenNotification(val of: String, val alert: Alert? = null) : Action
+    data class SnoozeNotification(val of: String, val minutes: Int, val alert: Alert? = null) : Action
     data class SearchKnowledge(val words: String) : Action
 
     /** Gives [text] to the person's agent in its [chat] on the server, where it can search and use files. [about] is the part of the phone that [text] was read from, and [asks] how often the person is asked about that. */

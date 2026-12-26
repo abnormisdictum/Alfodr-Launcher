@@ -8,12 +8,16 @@ import launcher.contracts.Appointment
 import launcher.contracts.Days
 
 /** What is [on] in [days], in words: one line each, under its day when there are several. */
-fun agenda(on: List<Appointment>, days: Days, today: LocalDate): String {
+fun agenda(on: List<Appointment>, days: Days, today: LocalDate, named: (Appointment) -> String = { "" }): String {
     if (on.isEmpty()) return nameOf(days.first, today) + (if (days.first == days.last) "" else " to " + nameOf(days.last, today)) + ": nothing in your calendar."
-    return on.groupBy { maxOf(it.from.toLocalDate(), days.first) }.entries.joinToString("\n") { (day, some) -> nameOf(day, today) + ":\n" + some.joinToString("\n", transform = ::line) }
+    return on.groupBy { maxOf(it.from.toLocalDate(), days.first) }.entries.joinToString("\n") { (day, some) -> nameOf(day, today) + ":\n" + some.joinToString("\n") { line(it) + named(it) } }
 }
 
-private fun line(one: Appointment) = (if (one.allDay) "All day" else "${clock(one.from)} to ${clock(one.until)}") + ", ${one.title}" + if (one.place.isEmpty()) "" else ", ${one.place}"
+/** The [times] when nothing is on, in words. */
+fun freeTimes(times: List<Pair<LocalDateTime, LocalDateTime>>, today: LocalDate): String =
+    times.joinToString("\n") { (from, until) -> "${nameOf(from.toLocalDate(), today)}, ${clock(from)} to ${clock(until)}" }.ifEmpty { "There is no free time of that length then." }
+
+private fun line(one: Appointment) = (if (one.allDay) "All day" else "${clock(one.from)} to ${clock(one.until)}") + ", ${one.title}" + (if (one.place.isEmpty()) "" else ", ${one.place}") + if (one.series) ", repeats" else ""
 
 /** When [one] is, in full, for the person to check. */
 internal fun whenIs(one: Appointment, today: LocalDate = LocalDate.now()): String = "${nameOf(one.from.toLocalDate(), today)}, " + if (one.allDay) "all day" else "${clock(one.from)} to ${clock(one.until)}"

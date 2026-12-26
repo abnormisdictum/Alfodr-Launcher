@@ -41,7 +41,7 @@ internal class Wish(private val values: Map<String, String>, val apps: List<App>
     /** Seconds. A bare number is in seconds. */
     fun length(): Int = need("length").let { seconds(it) ?: it.toIntOrNull() }?.takeIf { it in 1..86_400 } ?: throw Problem("length must look like 12 minutes.")
 
-    fun time(): LocalTime = timeOfDay(need("time"))?.let { (hour, minute) -> LocalTime.of(hour, minute) } ?: throw Problem("time must look like 3:30 pm or 07:30.")
+    fun time(name: String = "time"): LocalTime = timeOfDay(need(name))?.let { (hour, minute) -> LocalTime.of(hour, minute) } ?: throw Problem("$name must look like 3:30 pm or 07:30.")
 
     /** One of the entries of [T], named as in a list of tools: in small letters. */
     inline fun <reified T : Enum<T>> oneOf(name: String, usual: T? = null): T =

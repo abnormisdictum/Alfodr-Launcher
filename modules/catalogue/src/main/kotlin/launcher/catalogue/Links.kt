@@ -14,6 +14,10 @@ import launcher.contracts.Problem
 internal fun linkFor(action: Action, apps: List<App>): Link? = when (action) {
     is Action.Timer -> Link("android.intent.action.SET_TIMER", extras = mapOf(ALARM + "LENGTH" to action.seconds, ALARM + "MESSAGE" to action.label, ALARM + "SKIP_UI" to true))
     is Action.Alarm -> Link("android.intent.action.SET_ALARM", extras = mapOf(ALARM + "HOUR" to action.hour, ALARM + "MINUTES" to action.minute, ALARM + "MESSAGE" to action.label, ALARM + "SKIP_UI" to true) + if (action.days.isEmpty()) emptyMap() else mapOf(ALARM + "DAYS" to action.days.map(::androidDay)))
+    is Action.DismissAlarm -> Link("android.intent.action.DISMISS_ALARM", extras = searched(action))
+    is Action.SnoozeAlarm -> Link("android.intent.action.SNOOZE_ALARM", extras = action.minutes?.let { mapOf(ALARM + "SNOOZE_DURATION" to it) }.orEmpty())
+    is Action.StopTimer -> Link("android.intent.action.DISMISS_TIMER")
+    is Action.ShowClock -> Link("android.intent.action.SHOW_" + if (action.timers) "TIMERS" else "ALARMS")
     is Action.Navigate -> route(action.place, apps)
     is Action.Play -> Link(PLAY, app = action.app?.id.orEmpty(), extras = mapOf("query" to action.what, "android.intent.extra.focus" to "vnd.android.cursor.item/*"))
     is Action.SearchWeb -> Link("android.intent.action.WEB_SEARCH", extras = mapOf("query" to action.words))
@@ -30,6 +34,16 @@ internal fun linkFor(action: Action, apps: List<App>): Link? = when (action) {
 /** Google Maps can start the route at once; any other maps app shows the place. */
 private fun route(place: String, apps: List<App>) =
     if (apps.any { it.id == GOOGLE_MAPS }) Link(VIEW, "google.navigation:q=" + encoded(place), GOOGLE_MAPS) else Link(VIEW, "geo:0,0?q=" + encoded(place))
+
+/** How the clock app finds the alarm that is meant. */
+private fun searched(action: Action.DismissAlarm): Map<String, Any> {
+    val time = action.time
+    return when {
+        time != null -> mapOf(SEARCHED to "android.time", ALARM + "HOUR" to time.hour, ALARM + "MINUTES" to time.minute)
+        action.label.isNotEmpty() -> mapOf(SEARCHED to "android.label", ALARM + "MESSAGE" to action.label)
+        else -> mapOf(SEARCHED to "android.next")
+    }
+}
 
 /** Android's week begins on Sunday, which is 1. */
 private fun androidDay(day: Int) = day % 7 + 1
@@ -64,6 +78,7 @@ private fun filled(form: ContactForm) = mapOf("name" to form.name, "phone" to fo
 /** The link that every app for [kind] opens, to find out which there are. */
 internal fun sampleOf(kind: AppKind): Link = when (kind) {
     AppKind.MAIL -> Link(SEND_TO, "mailto:")
+    AppKind.CLOCK -> Link("android.intent.action.SET_ALARM")
     AppKind.MAPS -> Link(VIEW, "geo:0,0")
     AppKind.MUSIC -> Link(PLAY)
     AppKind.BROWSER -> Link(VIEW, "https://example.com")
@@ -79,4 +94,5 @@ private const val PLAY = "android.media.action.MEDIA_PLAY_FROM_SEARCH"
 private const val EXTRA = "android.intent.extra."
 private const val TEXT = EXTRA + "TEXT"
 private const val ALARM = "android.intent.extra.alarm."
+private const val SEARCHED = "android.intent.extra.alarm.SEARCH_MODE"
 private const val GOOGLE_MAPS = "com.google.android.apps.maps"

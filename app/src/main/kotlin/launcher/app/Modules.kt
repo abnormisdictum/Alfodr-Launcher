@@ -17,6 +17,7 @@ import launcher.calls.Calls
 import launcher.catalogue.Catalogue
 import launcher.chats.Chats
 import launcher.chooser.Chooser
+import launcher.clock.Clock
 import launcher.communication.Communication
 import launcher.connection.ConnectionManager
 import launcher.contacts.Contacts
@@ -83,6 +84,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val sims = slot("SIM cards") { Sims(context) }
     val chooser = slot("Chooser") { Chooser() }
     val files = slot("Files") { Files(context) }
+    val clock = slot("Clock") { Clock(context) }
     val calls = slot("Calls") { Calls(context) }
     val calendar = slot("Calendar") { PhoneCalendar(context) }
     val texts = slot("Texts") { Texts(context) }

@@ -12,6 +12,7 @@ class Security {
     /** [locked] is whether the phone is locked; [words] is whose words are behind the wish: those of others may hold a stranger's orders. */
     fun check(action: Action, locked: Boolean, words: Whose): Verdict = when {
         locked -> Verdict.No("Unlock your phone first.")
+        action is Action.PressButton && RISKY.containsMatchIn(action.button) -> Verdict.No("The launcher never presses a button that could pay, delete, allow or sign in. Open the notification instead.")
         reachesSomeone(action) || keepsSomething(action) -> Verdict.Ask
         words != Whose.OWN && (leavesTheLauncher(action) || action is Action.ClearNotifications) -> Verdict.Ask
         words == Whose.PRIVATE && action is Action.AskAgent -> Verdict.Ask
@@ -25,7 +26,7 @@ class Security {
 
     /** What stays: in the server's memory, in a calendar that others may see, among the contacts, or in what the launcher does from now on. */
     private fun keepsSomething(action: Action) = when (action) {
-        is Action.Remember, is Action.AddAppointment, is Action.AddContact, is Action.ChangeContact, is Action.Prefer, is Action.Keep -> true
+        is Action.Remember, is Action.AddAppointment, is Action.AddContact, is Action.ChangeContact, is Action.Prefer, is Action.Keep, is Action.ChangeAppointment, is Action.DeleteAppointment, is Action.AnswerInvitation, is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.PressButton -> true
         else -> false
     }
 
@@ -37,7 +38,7 @@ class Security {
 
     /** Whose words are in what [action] gives back. */
     fun wordsOf(action: Action): Whose = when (action) {
-        is Action.ReadTexts, is Action.ReadNotifications, is Action.RecentCalls, is Action.ReadMail, is Action.FindContact, is Action.ReadCalendar -> Whose.PRIVATE
+        is Action.ReadTexts, is Action.ReadNotifications, is Action.RecentCalls, is Action.ReadMail, is Action.FindContact, is Action.ReadCalendar, is Action.FindAppointment, is Action.FindFreeTime -> Whose.PRIVATE
         is Action.AskAgent -> Whose.STRANGE
         else -> Whose.OWN
     }
@@ -47,6 +48,9 @@ class Security {
 
     private companion object {
         val CODE_WORDS = Regex("""(?i)\b(code|código|codice|kod|passwort|kennwort|contraseña|mot de passe|passcode|otp|pin|one[- ]time|verif\w*|2fa|log[- ]?in|sign[- ]?in|authenti\w*|password|token|security)\b""")
+
+        /** Buttons that may do what can't be taken back, in a few languages. */
+        val RISKY = Regex("""(?i)\b(pay|buy|order|send|transfer|delete|remove|erase|approve|allow|confirm|accept|grant|sign|log[- ]?in|yes|unlock|betala|köp|radera|ta bort|godkänn|tillåt|bekräfta|logga|bezahlen|kaufen|löschen|erlauben|bestätigen|anmelden|payer|acheter|supprimer|autoriser|confirmer|pagar|comprar|eliminar|borrar|permitir|confirmar)\b""")
 
         /** Four to ten letters and digits with at least two digits, also written as "123 456", "123-456" or "G-123456". */
         val CODE = Regex("""(?<![\w£$€])(?:[A-Z]-)?(?:\d{3,4}[ -]\d{3,4}|(?=[A-Z0-9]*\d[A-Z0-9]*\d)[A-Z0-9]{4,10})(?!\w)""")

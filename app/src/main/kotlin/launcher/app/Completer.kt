@@ -5,6 +5,7 @@ import launcher.contracts.Action
 import launcher.contracts.Alert
 import launcher.contracts.App
 import launcher.contracts.AppKind
+import launcher.contracts.Appointment
 import launcher.contracts.ContactForm
 import launcher.contracts.FileKind
 import launcher.contracts.Habit
@@ -17,9 +18,10 @@ import launcher.contracts.Preference
 import launcher.contracts.Problem
 import launcher.contracts.Sim
 import launcher.contracts.Use
+import launcher.contracts.Which
 
 /** Fills in what a wish leaves open: the number, the SIM card, the app, the calendar and the language. After that nothing about it changes any more, so a yes is to exactly that. */
-class Completer(private val modules: Modules, private val phone: Phone, private val decider: Decider, private val reading: Reading, private val upkeep: Upkeep) {
+class Completer(private val modules: Modules, private val phone: Phone, private val decider: Decider, private val reading: Reading, private val upkeep: Upkeep, private val shelf: Shelf) {
 
     suspend fun complete(action: Action, aloud: Boolean): Action = when (action) {
         is Action.Call -> person(action.to, aloud).let { to -> action.copy(to = to, sim = simForCall(to, action.simSaid, aloud), warning = modules.calls.use { it.warning() }) }
@@ -35,7 +37,13 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         is Action.Prefer -> preferred(action, aloud)
         is Action.WriteInApp -> person(action.to, aloud).let { to -> messenger(action.app, to, aloud).let { app -> translated(action.text, action.language).let { (text, original) -> action.copy(to = to, app = app, text = text, original = original) } } }
         is Action.Reply -> messageFrom(action.to).let { to -> translated(action.text, action.language).let { (text, original) -> action.copy(to = to, text = text, original = original) } }
-        is Action.AddAppointment -> action.copy(calendar = calendarToFill(action.said, aloud))
+        is Action.AddAppointment -> action.copy(calendar = calendarToFill(action.said, aloud), overlaps = reading.overlaps(action.what))
+        is Action.ChangeAppointment -> appointment(action.id).let { old -> modules.calendar.use { it.edited(old, action.edit) }.let { new -> action.copy(old = old, new = new, which = which(old, action.which, aloud), guests = modules.calendar.use { it.guests(old) }, overlaps = reading.overlaps(new)) } }
+        is Action.DeleteAppointment -> appointment(action.id).let { old -> action.copy(old = old, which = which(old, action.which, aloud), guests = modules.calendar.use { it.guests(old) }) }
+        is Action.AnswerInvitation -> action.copy(old = appointment(action.id))
+        is Action.PressButton -> alert(action.of).let { alert -> action.copy(alert = alert, button = alert.buttons.find { it.equals(action.button.trim(), ignoreCase = true) } ?: throw Problem("That notification has no such button. It has: ${alert.buttons.joinToString().ifEmpty { "none" }}.")) }
+        is Action.OpenNotification -> action.copy(alert = alert(action.of))
+        is Action.SnoozeNotification -> action.copy(alert = alert(action.of))
         else -> action
     }
 
@@ -88,10 +96,13 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         return found.first { it.number == address }
     }
 
-    private suspend fun mailApp(said: String, aloud: Boolean): App {
-        val apps = modules.links.use { it.appsFor(modules.catalogue.use { all -> all.sample(AppKind.MAIL) }) }
-        if (apps.isEmpty()) throw Problem("There is no mail app on this phone.")
-        return decider.one("Which mail app?", "app:MAIL", "Your app for ${AppKind.MAIL.label}", apps.map { Option(it.id, it.label) }, aloud, said).let { App(it.id, it.label) }
+    private suspend fun mailApp(said: String, aloud: Boolean): App = app(AppKind.MAIL, said, aloud) ?: throw Problem("There is no mail app on this phone.")
+
+    /** The app of this [kind] that is called [said], or that the person uses for it; null when there is none that shows itself. */
+    suspend fun app(kind: AppKind, said: String, aloud: Boolean): App? {
+        val apps = modules.links.use { it.appsFor(modules.catalogue.use { all -> all.sample(kind) }) }
+        if (apps.isEmpty()) return null
+        return decider.one("Which app for ${kind.label}?", "app:${kind.name}", "Your app for ${kind.label}", apps.map { Option(it.id, it.label) }, aloud, said).let { App(it.id, it.label) }
     }
 
     /** Someone who may be in the contacts already is shown first, so that there won't be two of them. */
@@ -168,8 +179,25 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         return Messenger.valueOf(decider.one("Which app for ${to.name}?", "messenger:${to.number}", "App for messages to ${to.name}", there.map { Option(it.name, it.label) }, aloud).id)
     }
 
+    /** The appointment that is called [id] in this chat, as long as nobody changed it since, in a calendar that can be written to. */
+    private suspend fun appointment(id: String): Appointment {
+        phone.need(Access.CALENDAR)
+        phone.need(Access.CHANGE_CALENDAR)
+        val old = shelf.get<Appointment>(id)
+        if (modules.calendar.use { it.again(old) } == null) throw Problem("“${old.title}” has changed since. Look it up again.")
+        val calendar = modules.calendar.use { it.all() }.find { it.id == old.calendar }
+        if (calendar?.writable != true) throw Problem("“${old.title}” is in ${calendar?.name ?: "a calendar"} that can only be read.")
+        return old
+    }
+
+    /** Which of the series that [old] is one of. */
+    private suspend fun which(old: Appointment, said: Which?, aloud: Boolean): Which = if (!old.series) Which.THIS else said ?: Which.valueOf(decider.one("“${old.title}” repeats. Which one?", "", "", Which.entries.map { Option(it.name, it.words) }, aloud).id)
+
+    /** The notification called [of] in this chat, or the newest one from the person or app with that name. */
+    private suspend fun alert(of: String): Alert = shelf.find(of) as? Alert ?: reading.alerts(of).firstOrNull() ?: throw Problem("No notification from $of is waiting.")
+
     /** The newest message from [person] that can be replied to. */
-    private suspend fun messageFrom(alert: Alert): Alert = (if (alert.mail) reading.mails(alert.from) else reading.alerts(alert.from)).find { it.canReply } ?: throw Problem("No message from ${alert.from} is waiting that can be replied to.")
+    private suspend fun messageFrom(alert: Alert): Alert = shelf.find(alert.from) as? Alert ?: (if (alert.mail) reading.mails(alert.from) else reading.alerts(alert.from)).find { it.canReply } ?: throw Problem("No message from ${alert.from} is waiting that can be replied to.")
 
     /** The calendar called [said], or else the one that new appointments go to: that is asked for once and kept. */
     private suspend fun calendarToFill(said: String, aloud: Boolean): OwnCalendar {

@@ -3,20 +3,23 @@ package launcher.app
 import android.text.format.DateUtils
 import java.time.LocalDate
 import launcher.communication.agenda
+import launcher.communication.freeTimes
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.Alert
 import launcher.contracts.App
 import launcher.contracts.AppKind
+import launcher.contracts.Appointment
 import launcher.contracts.Arrived
 import launcher.contracts.CallKind
 import launcher.contracts.Days
+import launcher.contracts.Gap
 import launcher.contracts.OwnCalendar
 import launcher.contracts.Person
 import launcher.contracts.Problem
 
 /** Reads what is on the phone, and tells it in words. Login codes are hidden here, before anything else sees them. */
-class Reading(private val modules: Modules, private val phone: Phone) {
+class Reading(private val modules: Modules, private val phone: Phone, private val shelf: Shelf) {
 
     suspend fun texts(asked: Action.ReadTexts): String {
         phone.need(Access.READ_TEXTS)
@@ -48,8 +51,8 @@ class Reading(private val modules: Modules, private val phone: Phone) {
     }
 
     private fun told(alerts: List<Alert>, none: String): String {
-        val lines = alerts.take(MOST).map { alert -> oneLine(Arrived(listOf(alert.app, alert.from).filter(String::isNotEmpty).joinToString(", "), alert.text, alert.at)) }
-        return if (lines.isEmpty()) none else lines.joinToString("\n") { line -> modules.security.use { it.hideCodes(line) } }
+        val lines = alerts.take(MOST).map { alert -> oneLine(Arrived(listOf(alert.app, alert.from).filter(String::isNotEmpty).joinToString(", "), alert.text, alert.at)) to shelf.mark("notification", alert) + if (alert.buttons.isEmpty()) "" else " (buttons: ${alert.buttons.joinToString()})" }
+        return if (lines.isEmpty()) none else lines.joinToString("\n") { (line, name) -> modules.security.use { it.hideCodes(line) } + name }
     }
 
     /** What waits from the person or app called [from], or from all when it is empty. */
@@ -69,8 +72,27 @@ class Reading(private val modules: Modules, private val phone: Phone) {
         val read = calendars()
         if (read.isEmpty()) throw Problem("The launcher finds no calendar on this phone to read. See Settings, Calendars.")
         val on = modules.calendar.use { it.on(days, without = calendarsOff()) }
-        return agenda(on, days, LocalDate.now()) + if (on.isEmpty()) " I looked in: ${read.joinToString { it.name }}." else ""
+        return agenda(on.take(MOST_EVENTS), days, LocalDate.now(), ::named) + if (on.isEmpty()) " I looked in: ${read.joinToString { it.name }}." else ""
     }
+
+    suspend fun appointments(words: String, days: Days): String {
+        phone.need(Access.CALENDAR)
+        val found = modules.calendar.use { it.find(words, days, without = calendarsOff()) }
+        return if (found.isEmpty()) "Nothing in the calendar fits “$words”." else agenda(found.take(MOST_EVENTS), days, LocalDate.now(), ::named)
+    }
+
+    suspend fun freeTimes(gap: Gap): String {
+        phone.need(Access.CALENDAR)
+        return freeTimes(modules.calendar.use { it.free(gap, without = calendarsOff()) }.take(MOST), LocalDate.now()) + "\nWhat lasts all day isn't counted."
+    }
+
+    /** What else is on while [one] is. */
+    fun overlaps(one: Appointment): List<Appointment> = if (one.allDay) emptyList() else modules.calendar.use { it.on(Days(one.from.toLocalDate(), one.until.toLocalDate()), without = calendarsOff()) }
+        .filter { !it.allDay && it.event != one.event && it.from < one.until && one.from < it.until }
+
+    private fun named(one: Appointment) = shelf.mark("event", one)
+
+    fun nextAlarm(): String = modules.clock.use { it.nextAlarm() }?.let { "The next alarm rings " + DateUtils.formatDateTime(null, it, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE) + ". Android doesn't show the others." } ?: "No alarm is set."
 
     suspend fun calendarNames(): String {
         phone.need(Access.CALENDAR)
@@ -100,6 +122,7 @@ class Reading(private val modules: Modules, private val phone: Phone) {
 
     private companion object {
         const val MOST = 15
+        const val MOST_EVENTS = 40
         const val COMPARED = 9
     }
 }

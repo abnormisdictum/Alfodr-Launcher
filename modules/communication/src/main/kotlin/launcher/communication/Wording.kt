@@ -7,11 +7,14 @@ import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.Asks
 import launcher.contracts.App
+import launcher.contracts.Appointment
 import launcher.contracts.Card
 import launcher.contracts.ContactForm
 import launcher.contracts.Messenger
 import launcher.contracts.Person
+import launcher.contracts.Repeat
 import launcher.contracts.Sim
+import launcher.contracts.Which
 
 /** The question to ask before [action]: exactly what will be done, so that the yes is to that. */
 fun question(action: Action): Card.Confirm = when (action) {
@@ -28,10 +31,26 @@ fun question(action: Action): Card.Confirm = when (action) {
     is Action.ChangeContact -> Card.Confirm("Add this to ${action.form.name}?", formOf(action.form) + ("Then" to "Pick ${action.form.name} in your contacts app, check it and press Save"), "Open contacts", "Don't add")
     is Action.Keep -> Card.Confirm("Remember this?", listOf(action.habit.about to action.habit.label), "Remember", "No")
     is Action.Remember -> Card.Confirm("Remember this?", listOf("In the Launcher project's memory" to action.note), "Remember", "No")
-    is Action.AddAppointment -> Card.Confirm("Add this to your calendar?", listOf("What" to action.what.title, "When" to whenIs(action.what), "Where" to action.what.place, "Calendar" to action.calendar?.name.orEmpty()).filter { it.second.isNotEmpty() }, "Add", "Don't add")
+    is Action.AddAppointment -> Card.Confirm("Add this to your calendar?", about(action.what) + optional("Repeats" to if (action.what.repeat == Repeat.NEVER) "" else action.what.repeat.words, "Reminder" to action.what.remind?.let { "$it minutes before" }.orEmpty(), "Calendar" to action.calendar?.name.orEmpty()) + overlap(action.overlaps), "Add", "Don't add")
+    is Action.ChangeAppointment -> Card.Confirm("Change “${action.old?.title}”?", listOf("Before" to action.old?.let(::whole).orEmpty(), "After" to action.new?.let(::whole).orEmpty()) + series(action.old, action.which) + overlap(action.overlaps) + guests(action.guests), "Change", "Don't change")
+    is Action.DeleteAppointment -> Card.Confirm("Delete “${action.old?.title}”?", listOf("What" to action.old?.let(::whole).orEmpty()) + series(action.old, action.which) + guests(action.guests), "Delete", "Don't delete")
+    is Action.AnswerInvitation -> Card.Confirm("${action.going.words} “${action.old?.title}”?", listOf("What" to action.old?.let(::whole).orEmpty(), "Then" to "Your calendar's server tells the one who invited you"), action.going.words, "Don't answer")
+    is Action.DismissAlarm -> Card.Confirm("Switch this alarm off?", listOf("Alarm" to (action.time?.toString() ?: action.label.ifEmpty { "The next one" })), "Switch off", "Leave it on")
+    is Action.SnoozeAlarm -> Card.Confirm("Snooze the alarm?", listOf("Again in" to (action.minutes?.let { "$it minutes" } ?: "As long as your clock app does")), "Snooze", "Don't")
+    is Action.PressButton -> Card.Confirm("Press “${action.button}”?", listOf(action.alert?.from.orEmpty() to action.alert?.text.orEmpty(), "App" to action.alert?.app.orEmpty()), "Press it", "Don't")
     is Action.AskAgent -> Card.Confirm("Give this to your agent?", listOf("On your server" to action.text) + fromNowOn(action), "Give it", "Don't")
     else -> Card.Confirm("Do this?", listOf("What" to doing(action)), "Yes", "No")
 }
+
+private fun about(one: Appointment) = optional("What" to one.title, "When" to whenIs(one), "Where" to one.place, "Notes" to one.notes)
+
+private fun whole(one: Appointment) = about(one).joinToString(", ") { it.second }
+
+private fun series(one: Appointment?, which: Which?) = if (one?.series == true) optional("Which" to which?.words.orEmpty()) else emptyList()
+
+private fun overlap(with: List<Appointment>) = optional("At the same time" to with.joinToString { "${it.title}, ${whenIs(it)}" })
+
+private fun guests(count: Int) = optional("Others" to when (count) { 0 -> ""; 1 -> "One other person may get a message about it"; else -> "$count others may get a message about it" })
 
 private fun optional(vararg details: Pair<String, String>) = details.filter { it.second.isNotEmpty() }
 
@@ -99,6 +118,18 @@ fun doing(action: Action): String = when (action) {
     is Action.Reply -> "Reply handed to ${action.to.app}"
     is Action.ReadCalendar -> "Looking at your calendar"
     is Action.AddAppointment -> "It's in your calendar"
+    is Action.FindAppointment, is Action.FindFreeTime -> "Looking through your calendar"
+    is Action.ChangeAppointment -> "Your calendar is changed"
+    is Action.DeleteAppointment -> "It's deleted from your calendar"
+    is Action.AnswerInvitation -> "Your answer is in the calendar"
+    is Action.NextAlarm -> "Looking at your alarms"
+    is Action.DismissAlarm -> "Asked your clock app to switch it off"
+    is Action.SnoozeAlarm -> "Asked your clock app to ring again later"
+    is Action.StopTimer -> "Asked your clock app to stop the timers that have run out"
+    is Action.ShowClock -> if (action.timers) "Opening your timers" else "Opening your alarms"
+    is Action.PressButton -> "Pressed ${action.button}"
+    is Action.OpenNotification -> "Opening the notification"
+    is Action.SnoozeNotification -> "It comes back in ${length(action.minutes * 60)}"
     is Action.RecentCalls -> "Looking at your calls"
     is Action.ListCalendars -> "Looking at your calendars"
     is Action.SearchTools -> "Looking at what the phone can do"

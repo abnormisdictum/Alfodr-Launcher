@@ -44,11 +44,16 @@ internal val MESSAGE_TOOLS = listOf(
     Offer(Tool("read_messages", "Read the latest text messages (SMS).", mapOf("person" to "Only those from this person"), setOf("person")), null, basic = true, needs = Access.READ_TEXTS) { Action.ReadTexts(maybe("person")) },
 )
 
+private const val NOTIFICATION = "Its id, such as notification 2, or whom it is from"
+
 internal val NOTIFICATION_TOOLS = listOf(
     Offer(Tool("read_notifications", "Read what came in from all apps, such as WhatsApp and mail.", mapOf("from" to "Only those from this person or app"), setOf("from")), Domain.NOTIFICATIONS, needs = Access.NOTIFICATIONS) { Action.ReadNotifications(maybe("from")) },
     Offer(Tool("read_notifications", "Read what came in from all apps, such as WhatsApp and mail."), null, basic = true, needs = Access.NOTIFICATIONS) { Action.ReadNotifications() },
     Offer(Tool("clear_notifications", "Clear the notifications that wait on the phone.", mapOf("from" to "Only those from this person or app"), setOf("from")), Domain.NOTIFICATIONS, basic = true, needs = Access.NOTIFICATIONS) { Action.ClearNotifications(maybe("from")) },
     Offer(Tool("reply_to_notification", "Reply to a message that read_notifications showed. The user is asked first.", mapOf("person" to "Who wrote it", "message" to WORDS, "language" to LANGUAGE), setOf("language")), Domain.NOTIFICATIONS, basic = true, needs = Access.NOTIFICATIONS) { Action.Reply(Alert(need("person")), need("message"), language()) },
+    Offer(Tool("press_notification_button", "Press a button that a notification has, such as Archive. The user is asked first.", mapOf("id" to NOTIFICATION, "button" to "The button's name, as read_notifications showed it")), Domain.NOTIFICATIONS, needs = Access.NOTIFICATIONS) { Action.PressButton(need("id"), need("button")) },
+    Offer(Tool("open_notification", "Open a notification in its app.", mapOf("id" to NOTIFICATION)), Domain.NOTIFICATIONS, needs = Access.NOTIFICATIONS) { Action.OpenNotification(need("id")) },
+    Offer(Tool("snooze_notification", "Hide a notification for a while.", mapOf("id" to NOTIFICATION, "minutes" to "How many minutes")), Domain.NOTIFICATIONS, needs = Access.NOTIFICATIONS) { Action.SnoozeNotification(need("id"), number("minutes", 1..10_080)) },
 )
 
 private val MAIL = mapOf("to" to "Names from the contacts or addresses, with commas between them", "subject" to "The subject", "message" to WORDS, "cc" to "As to", "bcc" to "As to", "app" to "The mail app, only when the user names one")
