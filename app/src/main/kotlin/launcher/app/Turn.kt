@@ -13,6 +13,7 @@ import launcher.contracts.Domain
 import launcher.contracts.Line
 import launcher.contracts.Message
 import launcher.contracts.Mind
+import launcher.contracts.PickedFile
 import launcher.contracts.Problem
 import launcher.contracts.Role
 import launcher.contracts.ToolCall
@@ -69,7 +70,13 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     private suspend fun perform(action: Action, aloud: Boolean, theirs: Boolean = false): String {
         val outcome = doer.perform(action, aloud, if (theirs) Whose.OWN else takenIn)
         takenIn = maxOf(takenIn, outcome.words)
-        return outcome.text
+        return outcome.file?.let(::textOf) ?: outcome.text
+    }
+
+    /** What is written in [file]. A model gets words only, while an agent gets the file itself. */
+    private fun textOf(file: PickedFile): String {
+        if (!file.type.startsWith("text/") && file.type != "application/json") throw Problem("Only an agent can look at ${file.name}. A model can read plain text files. You can choose an agent in Settings, Models and voice.")
+        return "The file ${file.name}:\n" + modules.files.use { it.open(file) }.bufferedReader().use { reader -> CharArray(MOST_LETTERS).let { String(it, 0, reader.read(it).coerceAtLeast(0)) } }
     }
 
     /** Gives [words] to the agent, and does what it asks the phone for in between, a few times at most. */
@@ -81,7 +88,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         var about: Domain? = null
         val asks = modules.settings.use { it.read() }.asks
         repeat(MOST_STEPS) {
-            val outcome = doer.perform(Action.AskAgent(talk.id, message.text, about, asks), aloud, if (mayHave(about, asks)) Whose.STRANGE else message.words, writing(reader))
+            val outcome = doer.perform(Action.AskAgent(talk.id, message.text, about, asks, message.file), aloud, if (mayHave(about, asks)) Whose.STRANGE else message.words, writing(reader))
             if (!outcome.agreed) return outcome.text
             if (message.words == Whose.PRIVATE) shared = shared + setOfNotNull(about)
             val answer = outcome.text
@@ -117,7 +124,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     /** What the agent is told came of its [call]: strangers may be behind it, as it reads the web and documents. */
     private suspend fun onPhone(call: ToolCall, aloud: Boolean): Outcome = try {
         modules.detail("The agent wants ${call.tool} with ${call.values.keys}")
-        doer.perform(modules.catalogue.use { it.action(call) }, aloud, Whose.STRANGE).let { Outcome("The phone's result: ${it.text}", it.words) }
+        doer.perform(modules.catalogue.use { it.action(call) }, aloud, Whose.STRANGE).let { Outcome("The phone's result: ${it.text}", it.words, file = it.file) }
     } catch (wrong: Problem) {
         modules.detail("${call.tool} wasn't done: ${wrong.message}")
         Outcome("The phone's result: not done. ${wrong.message}")
@@ -199,7 +206,8 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     }
 
     private companion object {
-        const val MOST_STEPS = 8
+        const val MOST_STEPS = 12
+        const val MOST_LETTERS = 20_000
         const val MOST_LINES = 20
         const val FEW_LINES = 5
         val SHORT_INSTRUCTIONS = """

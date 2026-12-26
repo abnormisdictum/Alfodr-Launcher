@@ -1,5 +1,6 @@
 package launcher.app
 
+import android.content.ComponentName
 import android.content.Context
 import android.os.SystemClock
 import java.io.File
@@ -38,11 +39,16 @@ import launcher.engine.PhoneMind
 import launcher.engine.SpeechDetector
 import launcher.engine.WakeWord
 import launcher.files.Files
+import launcher.location.Location
 import launcher.logbook.Logbook
+import launcher.maildroid.Maildroid
+import launcher.media.Media
 import launcher.memory.Memory
 import launcher.models.ModelStore
+import launcher.notifications.Listener
 import launcher.notifications.Notifications
 import launcher.phonesettings.PhoneSettings
+import launcher.phonesettings.Status
 import launcher.presence.Presence
 import launcher.router.DataRouter
 import launcher.scanner.AppScanner
@@ -85,6 +91,10 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val chooser = slot("Chooser") { Chooser() }
     val files = slot("Files") { Files(context) }
     val clock = slot("Clock") { Clock(context) }
+    val location = slot("Location") { Location(context) }
+    val media = slot("Music control") { Media(context, ComponentName(context, Listener::class.java)) }
+    val maildroid = slot("Maildroid") { Maildroid(context) }
+    val phoneStatus = slot("Phone status") { Status(context) }
     val calls = slot("Calls") { Calls(context) }
     val calendar = slot("Calendar") { PhoneCalendar(context) }
     val texts = slot("Texts") { Texts(context) }

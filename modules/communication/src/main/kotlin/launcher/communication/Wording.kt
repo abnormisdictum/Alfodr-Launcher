@@ -10,6 +10,7 @@ import launcher.contracts.App
 import launcher.contracts.Appointment
 import launcher.contracts.Card
 import launcher.contracts.ContactForm
+import launcher.contracts.Mail
 import launcher.contracts.Messenger
 import launcher.contracts.Person
 import launcher.contracts.Repeat
@@ -29,6 +30,12 @@ fun question(action: Action): Card.Confirm = when (action) {
     is Action.WriteEmail -> Card.Confirm("Open this in ${action.app?.label}?", optional("To" to all(action.to), "Cc" to all(action.cc), "Bcc" to all(action.bcc), "Subject" to action.subject, "Message" to action.text, "File" to action.file?.name.orEmpty()) + ("Then" to "Check the sender and press Send there"), "Open ${action.app?.label}", "Don't")
     is Action.AddContact -> if (action.into.isEmpty()) Card.Confirm("Add a new contact?", formOf(action.form) + ("Then" to "Check it in your contacts app and press Save"), "Open contacts", "Don't add") else question(Action.ChangeContact(action.form.copy(name = action.into)))
     is Action.ChangeContact -> Card.Confirm("Add this to ${action.form.name}?", formOf(action.form) + ("Then" to "Pick ${action.form.name} in your contacts app, check it and press Save"), "Open contacts", "Don't add")
+    is Action.SendMail -> Card.Confirm("Send this email?", optional("From" to action.from, "To" to action.mail?.to.orEmpty().joinToString(), "Cc" to action.mail?.cc.orEmpty().joinToString(), "Bcc" to action.mail?.bcc.orEmpty().joinToString(), "Subject" to action.mail?.subject.orEmpty(), "Message" to action.text), "Send", "Don't send")
+    is Action.MoveMail -> Card.Confirm("Move this email?", listOf("Email" to nameOf(action.mail), "To the folder" to action.folder?.name.orEmpty()), "Move", "Don't move")
+    is Action.DeleteMail -> Card.Confirm("Delete this email?", listOf("Email" to nameOf(action.mail), "Where" to if (action.alsoOnServer) "In MailDaemon and at your mail provider" else "Only in MailDaemon. It stays at your mail provider"), "Delete", "Don't delete")
+    is Action.WhereAmI -> Card.Confirm("Tell the AI where you are?", listOf("Location" to "Your position now, once"), "Tell it", "Don't")
+    is Action.ShareText -> Card.Confirm("Hand this to ${action.app?.label ?: "another app"}?", listOf("Text" to action.text), "Open it", "Don't")
+    is Action.OpenPage -> Card.Confirm("Open this web page?", listOf("Address" to action.address), "Open", "Don't open")
     is Action.Keep -> Card.Confirm("Remember this?", listOf(action.habit.about to action.habit.label), "Remember", "No")
     is Action.Remember -> Card.Confirm("Remember this?", listOf("In the Launcher project's memory" to action.note), "Remember", "No")
     is Action.AddAppointment -> Card.Confirm("Add this to your calendar?", about(action.what) + optional("Repeats" to if (action.what.repeat == Repeat.NEVER) "" else action.what.repeat.words, "Reminder" to action.what.remind?.let { "$it minutes before" }.orEmpty(), "Calendar" to action.calendar?.name.orEmpty()) + overlap(action.overlaps), "Add", "Don't add")
@@ -57,6 +64,8 @@ private fun optional(vararg details: Pair<String, String>) = details.filter { it
 private fun all(people: List<Person>) = people.joinToString { if (it.name == it.number) it.name else "${it.name} (${it.number})" }
 
 private fun formOf(form: ContactForm) = optional("Name" to form.name, "Number" to form.number, "Email" to form.email)
+
+private fun nameOf(mail: Mail?) = "${mail?.subject}, from ${mail?.from}"
 
 private fun nameOf(app: Messenger?) = app?.label ?: "a messenger app"
 
@@ -105,6 +114,28 @@ fun doing(action: Action): String = when (action) {
     is Action.Navigate -> "Opening the way to ${action.place}"
     is Action.Play -> "Asking ${action.app?.let(App::label) ?: "your music app"} for “${action.what}”"
     is Action.SearchWeb -> "Searching the web for “${action.words}”"
+    is Action.ShowPlace -> "Looking for ${action.place} on the map"
+    is Action.WhereAmI -> "Finding out where you are"
+    is Action.PressMedia -> "Told your music app: ${action.key.name.lowercase()}"
+    is Action.NowPlaying -> "Looking at what plays"
+    is Action.ChooseOutput -> "Choose the speaker or headphones there"
+    is Action.Ring -> "Ringer: ${action.mode.name.lowercase()}"
+    is Action.Quiet -> if (action.on) "Do not disturb is on" + (action.minutes?.let { " for ${length(it * 60)}" } ?: "") else "Do not disturb is off"
+    is Action.Rotation -> if (action.auto) "The screen turns with the phone" else "The screen stays upright"
+    is Action.ScreenTimeout -> "The screen goes off after ${length(action.seconds)}"
+    is Action.PhoneStatus -> "Looking at the phone"
+    is Action.GiveFile -> "Reading the file"
+    is Action.OpenCamera -> "Opening the camera"
+    is Action.CopyText -> "Copied"
+    is Action.SaveText -> "Saved as ${action.name}"
+    is Action.SearchMail, is Action.ReadWholeMail -> "Reading your mail"
+    is Action.SendMail -> "Email sent"
+    is Action.MoveMail -> "Moved to ${action.folder?.name}"
+    is Action.DeleteMail -> "Email deleted"
+    is Action.ShareText -> "Opening ${action.app?.label ?: "your app"}. Finish it there."
+    is Action.OpenPage -> "Opening the page"
+    is Action.AboutApp -> "Opening Android's page about ${action.app.label}"
+    is Action.PreferApp -> "I'll remember that"
     is Action.Volume -> "Volume at ${action.percent}%"
     is Action.Brightness -> "Brightness at ${action.percent}%"
     is Action.Torch -> if (action.on) "Torch on" else "Torch off"

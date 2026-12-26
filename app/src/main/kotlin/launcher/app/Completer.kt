@@ -9,7 +9,11 @@ import launcher.contracts.Appointment
 import launcher.contracts.ContactForm
 import launcher.contracts.FileKind
 import launcher.contracts.Habit
+import launcher.contracts.Mail
+import launcher.contracts.MailAccount
+import launcher.contracts.MailFolder
 import launcher.contracts.Messenger
+import launcher.contracts.NewMail
 import launcher.contracts.Option
 import launcher.contracts.OwnCalendar
 import launcher.contracts.Person
@@ -31,6 +35,13 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         is Action.WriteGroup -> action.copy(to = action.to.map { person(it, aloud) })
         is Action.SendFile -> action.copy(file = pick(action.kind))
         is Action.WriteEmail -> email(action, aloud)
+        is Action.SearchMail -> if (action.accountSaid.isEmpty()) action else action.copy(wanted = action.wanted.copy(account = mailAccount(action.accountSaid, aloud).id))
+        is Action.SendMail -> if (action.answers.isEmpty()) newMail(action, aloud) else mailReply(action)
+        is Action.MoveMail -> { phone.need(Access.MAILDROID); shelf.get<Mail>(action.id).let { mail -> action.copy(mail = mail, folder = folder(mail, action.folderSaid, aloud)) } }
+        is Action.DeleteMail -> { phone.need(Access.MAILDROID); action.copy(mail = shelf.get<Mail>(action.id)) }
+        is Action.GiveFile -> action.copy(file = pick(action.kind))
+        is Action.Navigate -> route(action, aloud)
+        is Action.PreferApp -> app(action.kind, action.appSaid, aloud)?.let { Action.Keep(Habit("app:${action.kind.name}", "Your app for ${action.kind.label}", it.id, it.label)) } ?: throw Problem("There is no app for ${action.kind.label} on this phone.")
         is Action.OpenMail -> action.copy(app = mailApp(action.appSaid, aloud))
         is Action.AddContact -> newContact(action.form, aloud)
         is Action.ChangeContact -> changedContact(action.form, aloud)
@@ -85,6 +96,49 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
     private suspend fun email(action: Action.WriteEmail, aloud: Boolean): Action {
         val whole = action.copy(to = action.to.map { address(it, aloud) }, cc = action.cc.map { address(it, aloud) }, bcc = action.bcc.map { address(it, aloud) }, app = mailApp(action.appSaid, aloud))
         return if (action.withFile) whole.copy(file = pick(FileKind.FILE)) else whole
+    }
+
+    private suspend fun mailAccount(said: String, aloud: Boolean): MailAccount {
+        phone.need(Access.MAILDROID)
+        val all = modules.maildroid.use { it.accounts() }
+        if (all.isEmpty()) throw Problem("Maildroid has no mail account yet.")
+        val id = decider.one("Which mail account?", "mail account", "Account for new emails", all.map { Option(it.id, "${it.name}, ${it.address}") }, aloud, said).id
+        return all.first { it.id == id }
+    }
+
+    private suspend fun newMail(action: Action.SendMail, aloud: Boolean): Action {
+        val from = mailAccount(action.accountSaid, aloud)
+        suspend fun all(people: List<Person>) = people.map { address(it, aloud).number }
+        return action.copy(mail = NewMail(from.id, all(action.to), all(action.cc), all(action.bcc), action.subject, action.text), from = from.address)
+    }
+
+    /** A reply goes out from the account that the mail came to. */
+    private suspend fun mailReply(action: Action.SendMail): Action {
+        phone.need(Access.MAILDROID)
+        val old = shelf.get<Mail>(action.answers)
+        val to = modules.maildroid.use { it.read(old) }.replyTo
+        val from = modules.maildroid.use { it.accounts() }.find { it.id == old.account }?.address.orEmpty()
+        val subject = if (old.subject.startsWith("Re:", ignoreCase = true)) old.subject else "Re: ${old.subject}"
+        return action.copy(mail = NewMail(old.account, listOf(to), emptyList(), emptyList(), subject, action.text, answers = old.id), from = from)
+    }
+
+    private suspend fun folder(mail: Mail, said: String, aloud: Boolean): MailFolder {
+        val all = modules.maildroid.use { it.folders(mail.account) }
+        val id = decider.one("Which folder?", "", "", all.map { Option(it.id, it.name) }, aloud, said).id
+        return all.first { it.id == id }
+    }
+
+    /** The whole address: "home" once the launcher knows where that is, or where the person lives who is meant. */
+    private suspend fun route(action: Action.Navigate, aloud: Boolean): Action {
+        val place = if (action.person.isEmpty()) modules.settings.use { it.read() }.habits.find { it.key == "place:${action.place.lowercase().trim()}" }?.id ?: action.place else home(realName(action.person), aloud)
+        return action.copy(place = place, app = app(AppKind.MAPS, action.appSaid, aloud))
+    }
+
+    private suspend fun home(name: String, aloud: Boolean): String {
+        phone.need(Access.CONTACTS)
+        val homes = modules.contacts.use { it.homes(name) }
+        if (homes.isEmpty()) throw Problem("There is no address for $name in your contacts.")
+        return decider.one("Which address of $name?", "home:${name.lowercase()}", "Address of $name", homes.map { Option(it.number, "${it.name}, ${it.number}") }, aloud).id
     }
 
     private suspend fun address(said: Person, aloud: Boolean): Person {

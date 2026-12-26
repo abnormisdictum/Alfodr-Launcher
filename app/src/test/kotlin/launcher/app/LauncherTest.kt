@@ -9,12 +9,14 @@ import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
+import android.provider.CalendarContract
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.captureToImage
@@ -32,6 +34,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import java.io.File
 import java.io.InputStream
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -40,6 +44,7 @@ import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import launcher.contracts.Agent
+import launcher.contracts.Asks
 import launcher.contracts.Card
 import launcher.contracts.Chat
 import launcher.contracts.Choices
@@ -361,6 +366,53 @@ class LauncherTest {
         waitFor("the service") { shadowOf(app as Application).peekNextStartedService()?.component?.shortClassName?.endsWith("StayingService") == true }
         app.orchestrator.on(Event.Choose(view.choices.copy(wake = Wake.NEVER)))
         waitFor("its end") { shadowOf(app as Application).nextStoppedService?.component?.shortClassName?.endsWith("StayingService") == true && view.choices.wake == Wake.NEVER }
+    }
+
+    @Test fun `an agent changes and deletes the event it was shown, after a yes to each`() {
+        choices = choices.copy(agent = helper, calendarToFill = 5, asks = Asks.ONCE_PER_CHAT)
+        shadowOf(app as Application).grantPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        val calendar = keepCalendar()
+        val nine = LocalDate.now().plusDays(1).atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        calendar.insert(CalendarContract.Events.CONTENT_URI, ContentValues().apply { put("title", "Dentist"); put("dtstart", nine); put("dtend", nine + 1_800_000); put("calendar_id", 5L); put("allDay", 0) })
+        open()
+        val change = """PHONE {"tool":"change_event","values":{"id":"event 1","time":"14:00"}}"""
+        val delete = """PHONE {"tool":"delete_event","values":{"id":"event 1"}}"""
+        fake.agentReplies += listOf("""PHONE {"tool":"find_event","values":{"words":"dentist"}}""", change, "Moved.", delete, "It has changed.", """PHONE {"tool":"find_event","values":{"words":"dentist"}}""", delete.replace("1", "2"), "Gone.")
+        type("The dentist wants me in the afternoon")
+        asked("Give this to your agent?")
+        app.orchestrator.on(Event.Answer(true))
+        asked("Change “Dentist”?")
+        assertTrue("[event 1]" in fake.agentWasTold()[1])
+        picture("calendar-change")
+        assertEquals(nine, calendar.kept.single().getAsLong("dtstart"))
+        app.orchestrator.on(Event.Answer(true))
+        answered("Moved.")
+        assertEquals(nine + 5 * 3_600_000, calendar.kept.single().getAsLong("dtstart"))
+        // The name stands for the event as it was, so it can't hit what is there now.
+        type("The dentist is off after all")
+        answered("It has changed.")
+        assertEquals(1, calendar.kept.size)
+        type("Then look for the dentist again and drop it")
+        asked("Delete “Dentist”?")
+        app.orchestrator.on(Event.Answer(true))
+        answered("Gone.")
+        assertTrue(calendar.kept.isEmpty())
+    }
+
+    @Test fun `a new contact is compared with those who are there`() {
+        choices = choices.copy(agent = helper)
+        know("Sam Frostberg Office" to "+46700000001")
+        open()
+        fake.agentReplies += listOf("""PHONE {"tool":"add_contact","values":{"name":"Sam Frostberg","number":"+46700000009"}}""", "Save it there.")
+        type("I met a man called Sam Frostberg, keep his number")
+        asked("Sam Frostberg Office is in your contacts already. Is that who you mean?")
+        picture("contact-alike")
+        rule.onNodeWithText("Add it to Sam Frostberg Office", substring = true).performClick()
+        asked("Add this to Sam Frostberg Office?")
+        assertNull(nextStarted())
+        app.orchestrator.on(Event.Answer(true))
+        answered("Save it there.")
+        nextStarted()!!.let { assertEquals("android.intent.action.INSERT_OR_EDIT +46700000009 null", "${it.action} ${it.getStringExtra("phone")} ${it.getStringExtra("name")}") }
     }
 
     @Test fun `adds to the calendar after a yes, and tells what is on`() {

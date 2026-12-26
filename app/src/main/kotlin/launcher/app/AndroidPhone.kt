@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 import launcher.contracts.Access
 import launcher.contracts.FileKind
 import launcher.contracts.Problem
+import launcher.maildroid.Maildroid
 
 /** The phone as the open [screen] sees it. */
 class AndroidPhone(private val context: Context) : Phone {
@@ -38,10 +39,15 @@ class AndroidPhone(private val context: Context) : Phone {
     private var answer: CompletableDeferred<Boolean>? = null
 
     /** What this edition asks Android for: some are built with less. */
-    override val offered: Set<Access> by lazy {
-        val declared = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
-        Access.entries.filter { declared.toList().containsAll(permissions(it)) && (it != Access.NOTIFICATIONS || listener != null) }.toSet()
+    override val offered: Set<Access> get() = if (maildroidIsOn()) declared else declared - Access.MAILDROID
+
+    private val declared: Set<Access> by lazy {
+        val permissions = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        Access.entries.filter { permissions.toList().containsAll(permissions(it)) && (it != Access.NOTIFICATIONS || listener != null) }.toSet()
     }
+
+    /** Maildroid opens its door to the launcher only while the person has it switched on there. */
+    private fun maildroidIsOn() = context.packageManager.resolveContentProvider(Maildroid.AUTHORITY, 0) != null
 
     /** The part of the launcher that Android shows notifications to, if this edition has it. */
     private val listener: ComponentName? by lazy {
@@ -62,6 +68,7 @@ class AndroidPhone(private val context: Context) : Phone {
             Access.BRIGHTNESS -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
             Access.NOTIFICATIONS -> ask(StartActivityForResult(), notificationPage())
             Access.QUIET_MODE -> ask(StartActivityForResult(), Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            Access.MAILDROID -> Unit
             Access.BUBBLE -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)))
             else -> ask(RequestMultiplePermissions(), permissions(access).toTypedArray())
         }
@@ -104,6 +111,7 @@ class AndroidPhone(private val context: Context) : Phone {
         // An approximate place is a place too.
         Access.LOCATION -> permissions(access).any { context.checkSelfPermission(it) == PERMISSION_GRANTED }
         Access.BUBBLE -> Settings.canDrawOverlays(context)
+        Access.MAILDROID -> maildroidIsOn()
         Access.NOTIFICATIONS -> listener?.let(context.getSystemService(NotificationManager::class.java)::isNotificationListenerAccessGranted) == true
         else -> permissions(access).all { context.checkSelfPermission(it) == PERMISSION_GRANTED }
     }
@@ -127,7 +135,7 @@ class AndroidPhone(private val context: Context) : Phone {
         Access.SEND_TEXTS -> listOf(Manifest.permission.SEND_SMS)
         Access.READ_TEXTS -> listOf(Manifest.permission.READ_SMS)
         Access.HOME_NETWORK -> if (Build.VERSION.SDK_INT >= 37) listOf(Manifest.permission.ACCESS_LOCAL_NETWORK) else emptyList()
-        Access.BRIGHTNESS, Access.NOTIFICATIONS, Access.BUBBLE -> emptyList()
+        Access.BRIGHTNESS, Access.NOTIFICATIONS, Access.BUBBLE, Access.MAILDROID -> emptyList()
     }
 
     /** Opens one of Android's own questions and waits until it is closed. Without a screen there is nobody to ask. */

@@ -5,14 +5,17 @@ import launcher.communication.doing
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.AppKind
+import launcher.contracts.Attachment
 import launcher.contracts.Domain
 import launcher.contracts.Messenger
+import launcher.contracts.PickedFile
 import launcher.contracts.Problem
+import launcher.contracts.RingMode
 import launcher.contracts.Verdict
 import launcher.contracts.Whose
 
-/** What came of an action, in words. [words] is whose words are in it; [agreed] is false when the person said no. */
-class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolean = true)
+/** What came of an action, in words. [words] is whose words are in it; [agreed] is false when the person said no. [file] is one that the person gave. */
+class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolean = true, val file: PickedFile? = null)
 
 /** Takes an action from a wish to its end: has it completed and checked, asks for the yes, and hands it to the module that does it. */
 class Doer(private val modules: Modules, private val phone: Phone, private val consent: Consent, private val upkeep: Upkeep) {
@@ -26,7 +29,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         check(wish, words)
         val action = completer.complete(wish, aloud)
         if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !modules.settings.use { it.read() }.tapOnly)) return Outcome("OK, I won't.", agreed = false)
-        return Outcome(act(action, aloud, onWords), modules.security.use { it.wordsOf(action) })
+        return Outcome(act(action, aloud, onWords), modules.security.use { it.wordsOf(action) }, file = (action as? Action.GiveFile)?.file)
     }
 
     /** Another chat begins, where nothing was read yet. */
@@ -50,7 +53,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.Prefer -> throw Problem("The launcher doesn't know what to remember.")
             is Action.Keep -> upkeep.keep(action.habit)
             is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.AddContact, is Action.ChangeContact, is Action.Timer, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb,
-            is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.StopTimer, is Action.ShowClock -> openLink(action, aloud)
+            is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.StopTimer, is Action.ShowClock, is Action.ShowPlace, is Action.ShareText, is Action.OpenPage, is Action.OpenCamera -> openLink(action, aloud)
             is Action.FindAppointment -> return reading.appointments(action.words, action.days)
             is Action.FindFreeTime -> return reading.freeTimes(action.gap)
             is Action.ChangeAppointment -> modules.calendar.use { it.change(requireNotNull(action.old), requireNotNull(action.new), requireNotNull(action.which)) }
@@ -60,8 +63,31 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.PressButton -> modules.notifications.use { it.press(requireNotNull(action.alert), action.button) }
             is Action.OpenNotification -> modules.notifications.use { it.open(requireNotNull(action.alert)) }
             is Action.SnoozeNotification -> modules.notifications.use { it.snooze(requireNotNull(action.alert), action.minutes) }
-            is Action.Volume -> modules.phoneSettings.use { it.volume(action.percent) }
+            is Action.Volume -> modules.phoneSettings.use { it.volume(action.percent, action.of) }
             is Action.Brightness -> { phone.need(Access.BRIGHTNESS); modules.phoneSettings.use { it.brightness(action.percent) } }
+            is Action.Ring -> { if (action.mode == RingMode.SILENT) phone.need(Access.QUIET_MODE); modules.phoneSettings.use { it.ring(action.mode) } }
+            is Action.Quiet -> {
+                phone.need(Access.QUIET_MODE)
+                modules.phoneSettings.use { it.quiet(action.on, action.minutes) }
+                if (!action.on && modules.phoneSettings.use { it.stillQuiet() }) return "The launcher's own quiet mode is off, but you or another app turned one on too. The launcher can't turn that off."
+            }
+            is Action.Rotation -> { phone.need(Access.BRIGHTNESS); modules.phoneSettings.use { it.rotation(action.auto) } }
+            is Action.ScreenTimeout -> { phone.need(Access.BRIGHTNESS); modules.phoneSettings.use { it.screenTimeout(action.seconds) } }
+            is Action.PhoneStatus -> return reading.status()
+            is Action.PressMedia -> modules.media.use { it.press(action.key) }
+            is Action.NowPlaying -> return reading.playing()
+            is Action.ChooseOutput -> modules.media.use { it.chooseOutput() }
+            is Action.WhereAmI -> return reading.place()
+            is Action.GiveFile -> return "The user gave the file ${action.file?.name}. It comes with this message."
+            is Action.CopyText -> modules.files.use { it.copy(action.text) }
+            is Action.SaveText -> { val file = phone.newFile(action.name) ?: return "OK, I won't."; modules.files.use { it.save(action.text, file) } }
+            is Action.SearchMail -> return reading.foundMail(action.wanted)
+            is Action.ReadWholeMail -> return reading.wholeMail(action.id)
+            is Action.SendMail -> { val note = modules.maildroid.use { it.send(requireNotNull(action.mail)) }; return listOf(doing(action), note).filter(String::isNotEmpty).joinToString(". ") }
+            is Action.MoveMail -> modules.maildroid.use { it.move(requireNotNull(action.mail), requireNotNull(action.folder)) }
+            is Action.DeleteMail -> modules.maildroid.use { it.delete(requireNotNull(action.mail), action.alsoOnServer) }
+            is Action.AboutApp -> modules.links.use { it.about(action.app) }
+            is Action.PreferApp -> throw Problem("The launcher doesn't know what to remember.")
             is Action.Torch -> modules.phoneSettings.use { it.torch(action.on) }
             is Action.OpenSettings -> modules.phoneSettings.use { it.open(action.page) }
             is Action.UseTheme -> upkeep.choose { it.copy(theme = action.theme) }
@@ -80,7 +106,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.SearchKnowledge -> return knowledge(action.words)
             is Action.AskAgent -> return askAgent(action, onWords)
             is Action.FindAppActions -> return modules.catalogue.use { it.find(action.words) }
-            is Action.FindApp -> return modules.catalogue.use { it.findApp(action.words) }
+            is Action.FindApp -> return if (action.kind == null) modules.catalogue.use { it.findApp(action.words) } else appsFor(action.kind!!).filter { action.words in it }.joinToString("\n").ifEmpty { "There is no such app on this phone." }
             is Action.SearchTools -> return toolsInWords(modules.catalogue.use { it.tools(action.domain, phone.offered) }, choices(action.domain))
         }
         return doing(action)
@@ -89,14 +115,23 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     /** What there is to choose from in one part of the phone, as far as the launcher may see it already. */
     private fun choices(domain: Domain): List<String> = when (domain) {
         Domain.PHONE, Domain.MESSAGES -> if (Access.SIM_CARDS in phone.granted) listOf("SIM cards: " + modules.sims.use { it.all() }.joinToString { it.name }) else emptyList()
-        Domain.EMAIL -> listOf("Mail apps: " + modules.links.use { it.appsFor(modules.catalogue.use { all -> all.sample(AppKind.MAIL) }) }.joinToString { it.label })
+        Domain.EMAIL -> listOf("Mail apps: " + appsFor(AppKind.MAIL).joinToString()) + if (Access.MAILDROID in phone.granted) listOf("Accounts in Maildroid: " + modules.maildroid.use { it.accounts() }.joinToString { "${it.name} (${it.address})" }) else emptyList()
+        Domain.PLACES -> listOf("Maps apps: " + appsFor(AppKind.MAPS).joinToString())
+        Domain.MEDIA -> listOf("Music apps: " + appsFor(AppKind.MUSIC).joinToString())
         Domain.CALENDAR -> if (Access.CALENDAR in phone.granted) listOf("Calendars: " + reading.calendars().joinToString { it.name }) else emptyList()
         else -> emptyList()
     }
 
+    private fun appsFor(kind: AppKind): List<String> = modules.links.use { it.appsFor(modules.catalogue.use { all -> all.sample(kind) }) }.map { it.label }
+
     private suspend fun askAgent(action: Action.AskAgent, onWords: (String) -> Unit): String {
         modules.communication.use { talk -> talk.show { it.copy(doing = doing(action)) } }
-        return modules.agents.use { it.ask(action.chat, action.text, onWords) }
+        return modules.agents.use { it.ask(action.chat, action.text, action.file?.let(::attached), onWords) }
+    }
+
+    private fun attached(file: PickedFile): Attachment {
+        if (file.size > MOST_BYTES) throw Problem("${file.name} is too large to give to an AI: ${MOST_BYTES / 1_000_000} MB at most.")
+        return Attachment(file.name, file.type, modules.files.use { it.open(file) }.use { it.readBytes() })
     }
 
     private suspend fun openLink(action: Action, aloud: Boolean) {
@@ -109,7 +144,9 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     /** The kind of app that does [action], when the person may have several of them and one of their own choice. */
     private fun kindOf(action: Action): AppKind? = when (action) {
         is Action.Timer, is Action.Alarm, is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.StopTimer, is Action.ShowClock -> AppKind.CLOCK
-        is Action.Navigate -> AppKind.MAPS
+        is Action.ShowPlace -> AppKind.MAPS
+        is Action.OpenPage -> AppKind.BROWSER
+        is Action.ShareText -> AppKind.NOTES
         is Action.Play -> AppKind.MUSIC
         else -> null
     }
@@ -117,5 +154,9 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     private suspend fun knowledge(words: String): String {
         val passages = modules.library.use { it.search(words) }
         return if (passages.isEmpty()) "Nothing in Knowledge fits." else passages.joinToString("\n\n") { "From ${it.source}: ${it.text}" }
+    }
+
+    private companion object {
+        const val MOST_BYTES = 25_000_000L
     }
 }

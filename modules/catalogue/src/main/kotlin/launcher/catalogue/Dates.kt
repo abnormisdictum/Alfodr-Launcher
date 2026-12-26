@@ -23,6 +23,7 @@ internal fun day(text: String, today: LocalDate): LocalDate? {
     val said = plain(text).removePrefix("on ")
     return when (said) {
         "today", "tonight", "this evening", "this afternoon" -> today
+        "yesterday" -> today.minusDays(1)
         "tomorrow" -> today.plusDays(1)
         "the day after tomorrow", "day after tomorrow" -> today.plusDays(2)
         else -> weekday(said, today) ?: written(said) ?: date(said, today)

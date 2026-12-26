@@ -50,8 +50,22 @@ enum class Preference { NUMBER, SIM_FOR_CALLS, SIM_FOR_TEXTS, APP }
 /** What goes into a form of the contacts app. */
 data class ContactForm(val name: String, val number: String = "", val email: String = "")
 
+/** A file that goes to the server together with a message. */
+class Attachment(val name: String, val type: String, val content: ByteArray)
+
+/** How to get to a place. */
+enum class Way { DRIVE, WALK, CYCLE }
+
+/** The keys of a headset. */
+enum class MediaKey { PLAY, PAUSE, STOP, NEXT, PREVIOUS, FORWARD, BACK }
+
+/** What has a volume of its own. */
+enum class Loudness { MEDIA, RING, ALARM, CALL }
+
+enum class RingMode { SOUND, VIBRATE, SILENT }
+
 /** The pages of Android's settings the launcher can open. */
-enum class SettingsPage { WIFI, BLUETOOTH, MOBILE_DATA, LOCATION, FLIGHT_MODE, DISPLAY, SOUND, BATTERY, APPS, HOME, ASSISTANT, THIS_APP, ALL }
+enum class SettingsPage { WIFI, BLUETOOTH, MOBILE_DATA, HOTSPOT, SIM_CARDS, VPN, NFC, LOCATION, FLIGHT_MODE, DISPLAY, SOUND, BATTERY, STORAGE, SECURITY, PRIVACY, ACCESSIBILITY, LANGUAGE, DATE, APPS, HOME, ASSISTANT, THIS_APP, ALL }
 
 /** Everything the launcher can be asked to do. Whatever isn't here can't be done, whoever asks. */
 sealed interface Action {
@@ -96,10 +110,24 @@ sealed interface Action {
     
     /** Rings once, or every week on [days]: 1 is Monday. */
     data class Alarm(val hour: Int, val minute: Int, val label: String = "", val days: List<Int> = emptyList()) : Action
-    data class Navigate(val place: String) : Action
+
+    /** Shows the way to [place], or to where [person] lives. [appSaid] is the maps app as the person named it, and [app] the one that was found. */
+    data class Navigate(val place: String, val way: Way = Way.DRIVE, val person: String = "", val appSaid: String = "", val app: App? = null) : Action
+    data class ShowPlace(val place: String) : Action
+    data object WhereAmI : Action
     data class Play(val what: String, val app: App? = null) : Action
     data class SearchWeb(val words: String) : Action
-    data class Volume(val percent: Int) : Action
+    data class PressMedia(val key: MediaKey) : Action
+    data object NowPlaying : Action
+    data object ChooseOutput : Action
+    data class Volume(val percent: Int, val of: Loudness = Loudness.MEDIA) : Action
+    data class Ring(val mode: RingMode) : Action
+
+    /** Turns the launcher's own quiet mode on, for some [minutes] or until it is turned off, or off again. */
+    data class Quiet(val on: Boolean, val minutes: Int? = null) : Action
+    data class Rotation(val auto: Boolean) : Action
+    data class ScreenTimeout(val seconds: Int) : Action
+    data object PhoneStatus : Action
     data class Brightness(val percent: Int) : Action
     data class Torch(val on: Boolean) : Action
     data class OpenSettings(val page: SettingsPage) : Action
@@ -138,14 +166,31 @@ sealed interface Action {
     data class PressButton(val of: String, val button: String, val alert: Alert? = null) : Action
     data class OpenNotification(val of: String, val alert: Alert? = null) : Action
     data class SnoozeNotification(val of: String, val minutes: Int, val alert: Alert? = null) : Action
+
+    /** Lets the person give the AI one file or photo. Picking it is their yes. */
+    data class GiveFile(val kind: FileKind, val file: PickedFile? = null) : Action
+    data class OpenCamera(val video: Boolean) : Action
+    data class CopyText(val text: String) : Action
+    data class SaveText(val name: String, val text: String) : Action
+    data class SearchMail(val wanted: MailSearch, val accountSaid: String = "") : Action
+    data class ReadWholeMail(val id: String) : Action
+
+    /** Sends an email through Maildroid. With [answers], the name of a mail in this chat, it is a reply to whom that is from. [mail] is all of it, once it is known. */
+    data class SendMail(val to: List<Person>, val cc: List<Person>, val bcc: List<Person>, val subject: String, val text: String, val accountSaid: String = "", val answers: String = "", val mail: NewMail? = null, val from: String = "") : Action
+    data class MoveMail(val id: String, val folderSaid: String, val mail: Mail? = null, val folder: MailFolder? = null) : Action
+    data class DeleteMail(val id: String, val alsoOnServer: Boolean = false, val mail: Mail? = null) : Action
+    data class ShareText(val text: String, val app: App? = null) : Action
+    data class OpenPage(val address: String) : Action
+    data class AboutApp(val app: App) : Action
+    data class PreferApp(val kind: AppKind, val appSaid: String) : Action
     data class SearchKnowledge(val words: String) : Action
 
-    /** Gives [text] to the person's agent in its [chat] on the server, where it can search and use files. [about] is the part of the phone that [text] was read from, and [asks] how often the person is asked about that. */
-    data class AskAgent(val chat: String, val text: String, val about: Domain? = null, val asks: Asks = Asks.ONCE_PER_PART) : Action
+    /** Gives [text] to the person's agent in its [chat] on the server, where it can search and use files. [about] is the part of the phone that [text] was read from, and [asks] how often the person is asked about that. [file] goes with it. */
+    data class AskAgent(val chat: String, val text: String, val about: Domain? = null, val asks: Asks = Asks.ONCE_PER_PART, val file: PickedFile? = null) : Action
 
     /** Tells an AI which tools there are for one part of the phone. */
     data class SearchTools(val domain: Domain) : Action
-    data class FindApp(val words: String) : Action
+    data class FindApp(val words: String, val kind: AppKind? = null) : Action
     data class FindAppActions(val words: String) : Action
 }
 

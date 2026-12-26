@@ -30,6 +30,9 @@ class Contacts(private val context: Context) {
     /** The email addresses of those whom [said] can mean, each as a [Person] with the address for a number. An address is taken as it is. */
     fun addresses(said: String): List<Person> = if ('@' in said) listOf(Person(said, said)) else matching(said, emails()).distinctBy { it.number.lowercase() }
 
+    /** Where those live whom [said] can mean, each as a [Person] with the postal address for a number. */
+    fun homes(said: String): List<Person> = matching(said, others().filter { it.kind == LINES[StructuredPostal.CONTENT_ITEM_TYPE] })
+
     /** What there is about everyone whom [said] can mean. */
     fun about(said: String): List<About> = matching(said, all() + emails() + others()).groupBy(Person::name).map { (name, rows) -> About(name, rows.map { "${it.kind}: ${it.number}" }.distinct()) }
 

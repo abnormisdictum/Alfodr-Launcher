@@ -9,6 +9,7 @@ import launcher.contracts.Link
 import launcher.contracts.Messenger
 import launcher.contracts.Person
 import launcher.contracts.Problem
+import launcher.contracts.Way
 
 /** The link that makes another app do [action], or null when no link does. */
 internal fun linkFor(action: Action, apps: List<App>): Link? = when (action) {
@@ -18,7 +19,11 @@ internal fun linkFor(action: Action, apps: List<App>): Link? = when (action) {
     is Action.SnoozeAlarm -> Link("android.intent.action.SNOOZE_ALARM", extras = action.minutes?.let { mapOf(ALARM + "SNOOZE_DURATION" to it) }.orEmpty())
     is Action.StopTimer -> Link("android.intent.action.DISMISS_TIMER")
     is Action.ShowClock -> Link("android.intent.action.SHOW_" + if (action.timers) "TIMERS" else "ALARMS")
-    is Action.Navigate -> route(action.place, apps)
+    is Action.Navigate -> route(action, apps)
+    is Action.ShowPlace -> Link(VIEW, "geo:0,0?q=" + encoded(action.place))
+    is Action.ShareText -> Link(SEND, app = action.app?.id.orEmpty(), extras = mapOf(TEXT to action.text), type = "text/plain")
+    is Action.OpenPage -> Link(VIEW, action.address)
+    is Action.OpenCamera -> Link("android.media.action." + if (action.video) "VIDEO_CAMERA" else "STILL_IMAGE_CAMERA")
     is Action.Play -> Link(PLAY, app = action.app?.id.orEmpty(), extras = mapOf("query" to action.what, "android.intent.extra.focus" to "vnd.android.cursor.item/*"))
     is Action.SearchWeb -> Link("android.intent.action.WEB_SEARCH", extras = mapOf("query" to action.words))
     is Action.WriteInApp -> message(action)
@@ -32,8 +37,12 @@ internal fun linkFor(action: Action, apps: List<App>): Link? = when (action) {
 }
 
 /** Google Maps can start the route at once; any other maps app shows the place. */
-private fun route(place: String, apps: List<App>) =
-    if (apps.any { it.id == GOOGLE_MAPS }) Link(VIEW, "google.navigation:q=" + encoded(place), GOOGLE_MAPS) else Link(VIEW, "geo:0,0?q=" + encoded(place))
+private fun route(action: Action.Navigate, apps: List<App>): Link {
+    val app = action.app?.id ?: GOOGLE_MAPS.takeIf { apps.any { it.id == GOOGLE_MAPS } }
+    if (app != GOOGLE_MAPS) return Link(VIEW, "geo:0,0?q=" + encoded(action.place), app.orEmpty())
+    val way = when (action.way) { Way.DRIVE -> ""; Way.WALK -> "&mode=w"; Way.CYCLE -> "&mode=b" }
+    return Link(VIEW, "google.navigation:q=" + encoded(action.place) + way, GOOGLE_MAPS)
+}
 
 /** How the clock app finds the alarm that is meant. */
 private fun searched(action: Action.DismissAlarm): Map<String, Any> {

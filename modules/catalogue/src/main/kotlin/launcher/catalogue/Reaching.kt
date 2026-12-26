@@ -7,6 +7,7 @@ import launcher.contracts.CallKind
 import launcher.contracts.ContactForm
 import launcher.contracts.Domain
 import launcher.contracts.Habit
+import launcher.contracts.MailSearch
 import launcher.contracts.Messenger
 import launcher.contracts.Person
 import launcher.contracts.Preference
@@ -58,7 +59,15 @@ internal val NOTIFICATION_TOOLS = listOf(
 
 private val MAIL = mapOf("to" to "Names from the contacts or addresses, with commas between them", "subject" to "The subject", "message" to WORDS, "cc" to "As to", "bcc" to "As to", "app" to "The mail app, only when the user names one")
 
+private const val MAIL_ID = "Its id, such as mail 2"
+
 internal val EMAIL_TOOLS = listOf(
+    Offer(Tool("search_mail", "Search the user's mail, the newest first. It gives each mail an id.", mapOf("words" to "Words in it", "from" to "Only those from this person", "account" to "Only this account", "unread" to "yes for unread mail only", "since" to "Such as yesterday or 2026-12-01"), setOf("words", "from", "account", "unread", "since")), Domain.EMAIL, needs = Access.MAILDROID) { Action.SearchMail(MailSearch(maybe("words"), maybe("from"), unread = yes("unread"), since = since()), maybe("account")) },
+    Offer(Tool("read_mail", "Read a whole mail that search_mail found.", mapOf("id" to MAIL_ID)), Domain.EMAIL, needs = Access.MAILDROID) { Action.ReadWholeMail(need("id")) },
+    Offer(Tool("send_mail", "Send an email. The user is asked first.", MAIL - "app" + ("account" to "The account to send it from, only when the user names one"), setOf("cc", "bcc", "account")), Domain.EMAIL, needs = Access.MAILDROID) { Action.SendMail(people("to"), others("cc"), others("bcc"), need("subject"), need("message"), maybe("account")) },
+    Offer(Tool("reply_to_mail", "Reply to a mail that search_mail found. The user is asked first.", mapOf("id" to MAIL_ID, "message" to WORDS)), Domain.EMAIL, needs = Access.MAILDROID) { Action.SendMail(emptyList(), emptyList(), emptyList(), "", need("message"), answers = need("id")) },
+    Offer(Tool("move_mail", "Move a mail to another folder. The user is asked first.", mapOf("id" to MAIL_ID, "folder" to "The folder's name")), Domain.EMAIL, needs = Access.MAILDROID) { Action.MoveMail(need("id"), need("folder")) },
+    Offer(Tool("delete_mail", "Delete a mail. The user is asked first.", mapOf("id" to MAIL_ID, "everywhere" to "yes to delete it at the mail provider too"), setOf("everywhere")), Domain.EMAIL, needs = Access.MAILDROID) { Action.DeleteMail(need("id"), yes("everywhere")) },
     Offer(Tool("write_email", "Fill in an email in the user's mail app. The user is asked first, and presses Send there.", MAIL, setOf("cc", "bcc", "app")), Domain.EMAIL) { email(withFile = false) },
     Offer(Tool("write_email_with_file", "As write_email, with a file that the user picks.", MAIL, setOf("cc", "bcc", "app")), Domain.EMAIL) { email(withFile = true) },
     Offer(Tool("read_mail_notifications", "Read the notifications of new mail that wait. The inbox itself can't be read.", mapOf("from" to "Only those from this person or app"), setOf("from")), Domain.EMAIL, needs = Access.NOTIFICATIONS) { Action.ReadMail(maybe("from")) },
@@ -79,6 +88,8 @@ internal val CONTACT_TOOLS = listOf(
 private fun Wish.relation(): Action = plain(need("relation")).removePrefix("my ").let { Action.Keep(Habit("relation:$it", "Your $it", need("person"), need("person"))) }
 
 private fun Wish.email(withFile: Boolean) = Action.WriteEmail(people("to"), others("cc"), others("bcc"), need("subject"), need("message"), maybe("app"), withFile = withFile)
+
+private fun Wish.since(): String = if (maybe("since").isEmpty()) "" else (day(need("since"), today) ?: throw Problem("since must look like 2026-12-01.")).toString()
 
 private fun Wish.people(name: String): List<Person> = need(name).split(',', ';').map(String::trim).filter(String::isNotEmpty).map(::Person)
 

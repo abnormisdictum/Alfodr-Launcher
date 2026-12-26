@@ -12,5 +12,6 @@ enum class Domain(val about: String) {
     APPS("the installed apps"),
     MEDIA("music and media"),
     PLACES("maps and places"),
+    FILES("picking files and photos, the camera and the clipboard"),
     DEVICE("phone settings"),
 }

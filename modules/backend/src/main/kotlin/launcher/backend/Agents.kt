@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import launcher.contracts.Agent
+import launcher.contracts.Attachment
 import launcher.contracts.Problem
 import launcher.contracts.Refused
 import launcher.contracts.WebRequest
@@ -37,13 +38,13 @@ class Agents(private val wire: Wire) {
      * Gives [text] to the agent in the chat [id] and waits for its answer. [onWords] hears it as far as it is
      * written, and nothing when the agent begins anew after using a tool. When nobody waits any more, the agent stops too.
      */
-    suspend fun ask(id: String, text: String, onWords: (String) -> Unit): String = coroutineScope {
+    suspend fun ask(id: String, text: String, file: Attachment? = null, onWords: (String) -> Unit): String = coroutineScope {
         val before = lines(id, 0).lastOrNull()?.getLong("seq") ?: 0
         val ended = Channel<Unit>(Channel.CONFLATED)
         val listening = listen(id, onWords) { ended.trySend(Unit) }
         var answered = false
         try {
-            wire.json("POST", "${path(id)}/messages", JSONObject().put("text", text))
+            if (file == null) wire.json("POST", "${path(id)}/messages", JSONObject().put("text", text)) else sendWith(file, id, text)
             val answer = withTimeoutOrNull(MOST_MS) { answerAfter(id, before, ended) } ?: throw Problem("The agent took too long, so it was stopped.")
             answered = true
             answer
@@ -51,6 +52,11 @@ class Agents(private val wire: Wire) {
             listening.cancel()
             if (!answered) withContext(NonCancellable) { stop(id) }
         }
+    }
+
+    private suspend fun sendWith(file: Attachment, id: String, text: String) {
+        val form = Form().field("text", text).file("files", file.name.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_"), file.type, file.content)
+        wire.ask(WebRequest("POST", "${path(id)}/messages", form.bytes(), form.type)) { it.readBytes() }
     }
 
     /** Follows the chat [id] from now on. It only shows the answer sooner, so nothing is said when it fails: the answer is asked for as well. */

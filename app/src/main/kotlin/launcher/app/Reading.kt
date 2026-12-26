@@ -14,6 +14,8 @@ import launcher.contracts.Arrived
 import launcher.contracts.CallKind
 import launcher.contracts.Days
 import launcher.contracts.Gap
+import launcher.contracts.Mail
+import launcher.contracts.MailSearch
 import launcher.contracts.OwnCalendar
 import launcher.contracts.Person
 import launcher.contracts.Problem
@@ -41,6 +43,37 @@ class Reading(private val modules: Modules, private val phone: Phone, private va
         val apps = modules.links.use { it.appsFor(modules.catalogue.use { all -> all.sample(AppKind.MAIL) }) }.map(App::label)
         return alerts(from).filter { it.mail || it.app in apps }
     }
+
+    suspend fun foundMail(wanted: MailSearch): String {
+        phone.need(Access.MAILDROID)
+        val accounts = modules.maildroid.use { it.accounts() }
+        val lines = modules.maildroid.use { it.search(wanted) }.map { mail ->
+            val account = accounts.find { it.id == mail.account }?.takeIf { accounts.size > 1 }?.let { ", to ${it.address}" }.orEmpty()
+            modules.security.use { it.hideCodes(oneLine(Arrived("${mail.from}$account", "${mail.subject}. ${mail.start}", mail.at))) } + (if (mail.unread) " (unread)" else "") + (if (mail.hasFiles) " (with files)" else "") + shelf.mark("mail", mail)
+        }
+        return lines.joinToString("\n").ifEmpty { "No mail fits." }
+    }
+
+    suspend fun wholeMail(id: String): String {
+        phone.need(Access.MAILDROID)
+        val mail = shelf.get<Mail>(id)
+        val whole = modules.maildroid.use { it.read(mail) }
+        val lines = listOf("From: ${mail.from} <${mail.fromAddress}>", "To: ${whole.to.joinToString()}", "Subject: ${mail.subject}", if (whole.files.isEmpty()) "" else "Files: ${whole.files.joinToString()}", whole.text, if (whole.cut) "(The rest is left out.)" else "")
+        return modules.security.use { it.hideCodes(lines.filter(String::isNotEmpty).joinToString("\n")) }
+    }
+
+    suspend fun place(): String {
+        phone.need(Access.LOCATION)
+        val here = modules.location.use { it.now() }
+        return "The phone is at ${here.latitude}, ${here.longitude}, give or take ${here.metres} metres, as of ${DateUtils.getRelativeTimeSpanString(here.at)}."
+    }
+
+    suspend fun playing(): String {
+        phone.need(Access.NOTIFICATIONS)
+        return modules.media.use { it.now() }.joinToString("\n").ifEmpty { "Nothing plays now." }
+    }
+
+    fun status(): String = (modules.phoneStatus.use { it.lines() } + if (Access.SIM_CARDS in phone.granted) listOf("SIM cards: " + modules.sims.use { it.all() }.joinToString { it.name }.ifEmpty { "none" }) else emptyList()).joinToString("\n")
 
     suspend fun contact(name: String): String {
         phone.need(Access.CONTACTS)

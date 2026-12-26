@@ -20,26 +20,26 @@ class Security {
     }
 
     private fun reachesSomeone(action: Action) = when (action) {
-        is Action.Call, is Action.CallInApp, is Action.CallVoicemail, is Action.SendText, is Action.WriteInApp, is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.Reply -> true
+        is Action.Call, is Action.CallInApp, is Action.CallVoicemail, is Action.SendText, is Action.WriteInApp, is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.Reply, is Action.SendMail, is Action.ShareText, is Action.OpenPage, is Action.WhereAmI -> true
         else -> false
     }
 
     /** What stays: in the server's memory, in a calendar that others may see, among the contacts, or in what the launcher does from now on. */
     private fun keepsSomething(action: Action) = when (action) {
-        is Action.Remember, is Action.AddAppointment, is Action.AddContact, is Action.ChangeContact, is Action.Prefer, is Action.Keep, is Action.ChangeAppointment, is Action.DeleteAppointment, is Action.AnswerInvitation, is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.PressButton -> true
+        is Action.Remember, is Action.AddAppointment, is Action.AddContact, is Action.ChangeContact, is Action.Prefer, is Action.Keep, is Action.ChangeAppointment, is Action.DeleteAppointment, is Action.AnswerInvitation, is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.PressButton, is Action.MoveMail, is Action.DeleteMail -> true
         else -> false
     }
 
     /** What could carry private words to another app, or do something in it. */
     private fun leavesTheLauncher(action: Action) = when (action) {
-        is Action.SearchWeb, is Action.Navigate, is Action.Play, is Action.OpenShortcut, is Action.Timer, is Action.Alarm -> true
+        is Action.SearchWeb, is Action.Navigate, is Action.ShowPlace, is Action.Play, is Action.OpenShortcut, is Action.Timer, is Action.Alarm -> true
         else -> false
     }
 
     /** Whose words are in what [action] gives back. */
     fun wordsOf(action: Action): Whose = when (action) {
-        is Action.ReadTexts, is Action.ReadNotifications, is Action.RecentCalls, is Action.ReadMail, is Action.FindContact, is Action.ReadCalendar, is Action.FindAppointment, is Action.FindFreeTime -> Whose.PRIVATE
-        is Action.AskAgent -> Whose.STRANGE
+        is Action.ReadTexts, is Action.ReadNotifications, is Action.RecentCalls, is Action.ReadMail, is Action.FindContact, is Action.ReadCalendar, is Action.FindAppointment, is Action.FindFreeTime, is Action.SearchMail, is Action.ReadWholeMail -> Whose.PRIVATE
+        is Action.AskAgent, is Action.GiveFile -> Whose.STRANGE
         else -> Whose.OWN
     }
 
