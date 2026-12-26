@@ -63,12 +63,12 @@ class AndroidPhone(private val context: Context) : Phone {
 
     override suspend fun allow(access: Access): Boolean {
         if (has(access)) return true
+        if (access == Access.MAILDROID) throw Problem("The launcher isn't switched on in Maildroid. You can do that in Maildroid's settings.")
         if (access !in offered) throw Problem("This edition of the launcher was built without that, so that Play Protect lets you install it.")
         when (access) {
             Access.BRIGHTNESS -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
             Access.NOTIFICATIONS -> ask(StartActivityForResult(), notificationPage())
             Access.QUIET_MODE -> ask(StartActivityForResult(), Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-            Access.MAILDROID -> Unit
             Access.BUBBLE -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)))
             else -> ask(RequestMultiplePermissions(), permissions(access).toTypedArray())
         }

@@ -16,6 +16,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
+import android.net.Uri
 import android.provider.CalendarContract
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ViewRootForTest
@@ -43,6 +44,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import launcher.contracts.Access
 import launcher.contracts.Agent
 import launcher.contracts.Asks
 import launcher.contracts.Card
@@ -89,6 +91,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.shadows.ShadowNetworkInfo
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.annotation.GraphicsMode
@@ -96,7 +99,7 @@ import org.robolectric.util.ReflectionHelpers
 
 /** The whole launcher on a simulated phone, with a LocalAI server on this computer. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi", shadows = [OpeningApps::class])
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi", shadows = [OpeningApps::class, SignedPackages::class])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LauncherTest {
     @get:Rule val rule = createEmptyComposeRule()
@@ -397,6 +400,49 @@ class LauncherTest {
         app.orchestrator.on(Event.Answer(true))
         answered("Gone.")
         assertTrue(calendar.kept.isEmpty())
+    }
+
+    @Test fun `an agent gets the file that was picked, and nothing when none was`() {
+        choices = choices.copy(agent = helper)
+        open()
+        val file = Uri.parse("content://papers/bill")
+        ShadowContentResolver.registerProviderInternal("papers", EmptyProvider())
+        shadowOf(app.contentResolver).registerInputStream(file, "Boiler: 120 euros".byteInputStream())
+        val pick = """PHONE {"tool":"pick_file","values":{}}"""
+        fake.agentReplies += listOf(pick, "It is 120 euros.", pick, "No file then.")
+        fun picked(result: Int, what: Intent?) {
+            waitFor("Android's picker") { rule.waitForIdle(); shadowOf(app.phone.screen).peekNextStartedActivityForResult() != null }
+            val question = shadowOf(app.phone.screen).nextStartedActivityForResult.intent
+            val before = fake.agentReplies.size
+            rule.runOnUiThread { shadowOf(app.phone.screen).receiveResult(question, result, what) }
+            waitFor("the agent to hear of it") { rule.waitForIdle(); fake.agentReplies.size < before }
+        }
+        type("I wonder what this bill is about")
+        picked(Activity.RESULT_OK, Intent().setData(file))
+        answered("It is 120 euros.")
+        assertTrue("Boiler: 120 euros" in fake.asked.last { it.first == "POST /api/chats/helped/messages" }.second)
+        type("And what about the other one, I wonder")
+        picked(Activity.RESULT_CANCELED, null)
+        answered("No file then.")
+        assertTrue("not done. OK, no file then." in fake.agentWasTold().last())
+    }
+
+    @Test fun `an email goes out through Maildroid once, after a yes that names both sides`() {
+        choices = choices.copy(agent = helper, switches = choices.switches + (Access.MAILDROID to true))
+        val door = FakeMaildroid("""{"accounts":[{"id":"w","name":"Work","address":"me@work.example"}],"note":""}""")
+        installMaildroid(app, door)
+        open()
+        fake.agentReplies += listOf("""PHONE {"tool":"search_phone_tools","values":{"domain":"email"}}""", """PHONE {"tool":"send_mail","values":{"to":"sam@example.org","subject":"Late","message":"I am late."}}""", "It is on its way.")
+        type("Let sam know by mail that I am late")
+        asked("Send this email?")
+        assertTrue("- send_mail: " in fake.agentWasTold()[1] && "Accounts in Maildroid: Work" in fake.agentWasTold()[1])
+        val shown = (view.card as Card.Confirm).details.toMap()
+        assertEquals(listOf("me@work.example", "sam@example.org", "Late", "I am late."), listOf("From", "To", "Subject", "Message").map(shown::get))
+        picture("mail-send")
+        assertTrue(door.asked.none { it.first == "send" })
+        app.orchestrator.on(Event.Answer(true))
+        answered("It is on its way.")
+        assertEquals("w", door.asked.single { it.first == "send" }.second.getString("account"))
     }
 
     @Test fun `a new contact is compared with those who are there`() {

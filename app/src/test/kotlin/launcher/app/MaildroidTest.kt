@@ -1,11 +1,9 @@
 package launcher.app
 
-import android.content.ContentProvider
-import android.content.ContentValues
+import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.ProviderInfo
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import launcher.contracts.MailSearch
 import launcher.contracts.NewMail
@@ -27,20 +25,13 @@ import org.robolectric.shadows.ShadowApplicationPackageManager
 import org.robolectric.shadows.ShadowContentResolver
 
 /** Maildroid's side of the door, which gives [answer] to everything. */
-class FakeMaildroid(var answer: String?) : ContentProvider() {
+class FakeMaildroid(var answer: String?) : EmptyProvider() {
     val asked = mutableListOf<Pair<String, JSONObject>>()
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         asked += method to JSONObject(extras!!.getString("request")!!)
         return answer?.let { Bundle().apply { putString("answer", it) } }
     }
-
-    override fun onCreate() = true
-    override fun query(uri: Uri, columns: Array<String>?, where: String?, values: Array<String>?, order: String?) = null
-    override fun getType(uri: Uri): String? = null
-    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
-    override fun delete(uri: Uri, where: String?, values: Array<String>?) = 0
-    override fun update(uri: Uri, change: ContentValues?, where: String?, values: Array<String>?) = 0
 }
 
 /** Robolectric can't check signatures, so this says which one the installed app has. */
@@ -52,18 +43,25 @@ class SignedPackages : ShadowApplicationPackageManager() {
     companion object { var signedWith = "" }
 }
 
+const val REAL_MAILDROID = "aff9f629f19d9c9822a4b7e32c0807a56ca61b7ddc33a1d8680a1f08db3720dd"
+
+/** Puts [fake] on the simulated phone as the Maildroid app. */
+fun installMaildroid(context: Context, fake: FakeMaildroid, signedWith: String = REAL_MAILDROID) {
+    SignedPackages.signedWith = signedWith
+    val door = ProviderInfo().apply { packageName = "mail"; name = "Door"; authority = Maildroid.AUTHORITY; exported = true }
+    shadowOf(context.packageManager).installPackage(PackageInfo().apply { packageName = "mail"; providers = arrayOf(door) })
+    fake.attachInfo(context, door)
+    ShadowContentResolver.registerProviderInternal(Maildroid.AUTHORITY, fake)
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], shadows = [SignedPackages::class], application = android.app.Application::class)
 class MaildroidTest {
     private val context = RuntimeEnvironment.getApplication()
     private val fake = FakeMaildroid("{}")
 
-    private fun installed(signedWith: String = "aff9f629f19d9c9822a4b7e32c0807a56ca61b7ddc33a1d8680a1f08db3720dd"): Maildroid {
-        SignedPackages.signedWith = signedWith
-        val door = ProviderInfo().apply { packageName = "mail"; name = "Door"; authority = Maildroid.AUTHORITY; exported = true }
-        shadowOf(context.packageManager).installPackage(PackageInfo().apply { packageName = "mail"; providers = arrayOf(door) })
-        fake.attachInfo(context, door)
-        ShadowContentResolver.registerProviderInternal(Maildroid.AUTHORITY, fake)
+    private fun installed(signedWith: String = REAL_MAILDROID): Maildroid {
+        installMaildroid(context, fake, signedWith)
         return Maildroid(context)
     }
 

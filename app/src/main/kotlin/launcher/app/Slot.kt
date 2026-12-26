@@ -1,6 +1,8 @@
 package launcher.app
 
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import launcher.contracts.Problem
 import launcher.contracts.Refused
 
@@ -50,3 +52,6 @@ class Slot<M : Any>(val name: String, private val onChange: () -> Unit, private 
         const val MOST_RESTARTS = 3
     }
 }
+
+/** As [Slot.use], for a [job] that can take minutes: meanwhile the launcher goes on with everything else. */
+suspend fun <M : Any, T> Slot<M>.useAside(job: (M) -> T): T = withContext(Dispatchers.IO) { use(job) }

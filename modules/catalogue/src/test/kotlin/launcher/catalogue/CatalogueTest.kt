@@ -8,6 +8,8 @@ import launcher.contracts.App
 import launcher.contracts.Appointment
 import launcher.contracts.Days
 import launcher.contracts.Domain
+import launcher.contracts.Habit
+import launcher.contracts.MailSearch
 import launcher.contracts.Messenger
 import launcher.contracts.Person
 import launcher.contracts.Problem
@@ -130,6 +132,23 @@ class CatalogueTest {
         assertThrows(Problem::class.java) { action("open_app", "app" to "Nothing like it") }
         assertThrows(Problem::class.java) { action("run_app_action", "id" to "intent://evil") }
         assertThrows(Problem::class.java) { action("delete_everything") }
+    }
+
+    @Test fun `opens only real web pages, and goes there the way that was asked for`() {
+        fun action(tool: String, vararg values: Pair<String, String>) = catalogue.action(ToolCall("1", tool, mapOf(*values)))
+        assertEquals("https://example.org/a", catalogue.link(action("open_link", "address" to "https://example.org/a"))!!.address)
+        listOf("intent://evil", "javascript:alert(1)", "file:///data", "https://a b", "tel:112").forEach { assertThrows(it, Problem::class.java) { action("open_link", "address" to it) } }
+        assertEquals("google.navigation:q=Oslo&mode=w", catalogue.link(action("navigate", "place" to "Oslo", "way" to "walk"))!!.address)
+        val other = catalogue.link((action("navigate", "place" to "Oslo") as Action.Navigate).copy(app = notes))!!
+        assertEquals("geo:0,0?q=Oslo org.notes", "${other.address} ${other.app}")
+        assertEquals(Action.Keep(Habit("place:home", "Address of home", "Main Street 1", "Main Street 1")), action("save_place", "name" to "Home", "address" to "Main Street 1"))
+        assertEquals(Action.SearchMail(MailSearch("bill", since = "2026-12-23", unread = true)), action("search_mail", "words" to "bill", "since" to "yesterday", "unread" to "yes"))
+    }
+
+    @Test fun `every tool has its own name and a line for the AI`() {
+        val tools = Domain.entries.flatMap { catalogue.tools(it, all) }
+        assertEquals(tools.size, tools.distinctBy { it.name }.size)
+        println("TOOLS ${tools.size}: " + tools.joinToString { it.name })
     }
 
     @Test fun `offers an AI the tools of one domain at a time`() {

@@ -56,7 +56,7 @@ class Agents(private val wire: Wire) {
 
     private suspend fun sendWith(file: Attachment, id: String, text: String) {
         val form = Form().field("text", text).file("files", file.name.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_"), file.type, file.content)
-        wire.ask(WebRequest("POST", "${path(id)}/messages", form.bytes(), form.type)) { it.readBytes() }
+        wire.ask(WebRequest("POST", "${path(id)}/messages", form.bytes(), form.type)) { it.bufferedReader().readText() }
     }
 
     /** Follows the chat [id] from now on. It only shows the answer sooner, so nothing is said when it fails: the answer is asked for as well. */

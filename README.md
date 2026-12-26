@@ -8,11 +8,15 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 
 - **Talk or type.** Tap the microphone and speak, or type. It notices when you stop talking, and you choose how long a pause may be. Replies are shown and can be spoken, and the conversation can go on without another tap.
 - **Wake word.** Pick your own words, such as "Hey Luna", and speak without touching the phone: on the home screen only, or in every app. Off until you turn it on.
-- **Phone actions.** Call, send a text, fill in a WhatsApp message, open apps and their shortcuts, set timers and alarms, navigate, play music, search the web, read texts, list missed calls, and change or open phone settings.
+- **Phone actions.** Calls (also in other apps, and from the SIM card you name), texts, group messages, files, contacts, calendar, timers and alarms, music, places, the camera, apps and their shortcuts, and phone settings. The AI sees the parts of the phone first and asks for the tools of one part when it needs them.
+- **Asks which one, once.** With several SIM cards, numbers, calendars or apps for the same thing it goes by what you said, then by what you chose before, then by Android's own choice, and otherwise asks. Say or tap "Always" and it remembers; Settings lists what it remembers.
+- **Contacts.** It opens your own contacts app with the form filled in, and you save it there. Before that it shows people who may be the same.
+- **Email.** Through [Maildroid](https://github.com/abnormisdictum/maildaemon-android) once you switch the launcher on in Maildroid: search, read, sort, and send after your yes. With any other mail app it opens a filled-in email, and you press Send.
+- **One switch for each thing.** Settings, Phone access, has a switch for everything the launcher may use, such as seeing SIM cards or your location. It never uses one that is off, even where Android allows several together.
 - **Notifications.** "Read my notifications", "Reply to Anna: on my way" (WhatsApp too, while her message waits), "Clear my notifications". Only in the edition that also reads texts, and off until you allow it.
 - **Calendar.** Ask what is on ("What's on tomorrow?"), or have something added. It uses the calendars that your apps, such as DAVx5, put into Android's shared store; Settings, Calendars, lists them. New events go to the one you choose there; until then it asks.
 - **Bubble.** Open an app by voice, and the assistant stays over it as a bubble: it finishes its answer, and you go on talking or tap yes there. Drag it out of the way, or close it. Only once you allow it.
-- **Your agent.** Talk to an AI model, or to an agent that you made in LocalAI, with the tools, MCP servers and Knowledge you gave it there. LocalAI decides what the agent may do on the server. On the phone it follows the launcher's rules like any model: calls and messages need your yes, and so does handing it your texts, notifications, missed calls or calendar.
+- **Your agent.** Talk to an AI model, or to an agent that you made in LocalAI, with the tools, MCP servers and Knowledge you gave it there. LocalAI decides what the agent may do on the server. On the phone it follows the launcher's rules like any model: calls and messages need your yes, and so does handing it your texts, notifications, missed calls, contacts, mail or calendar: every time, once for each part of the phone in a chat, or once in a chat, as you choose in Settings.
 - **Debug log.** Settings has a log of crashes and faults to share when something fails, with a verbose switch. It stays on the phone until you share it.
 - **Asks first.** It always asks before it calls, sends, remembers or adds anything to your calendar. Say yes or no, or tap.
 - **Translates.** Say "translate...", send a message in another language after seeing both versions, or select text in any app and choose Translate.
@@ -77,7 +81,10 @@ Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. 
 | `widgets` | Widgets of other apps |
 | `logbook` | Keeps the debug log on the phone, and shares it when the person asks |
 | `presence` | Stays running for the wake word, a conversation over other apps and downloads, and knows whether the phone is in use |
-| `contacts`, `calls`, `texts`, `notifications`, `calendar`, `phonesettings` | One part of the phone each |
+| `chooser` | Which SIM card, app, number or account is meant, or that you must be asked |
+| `maildroid` | Email through the Maildroid app |
+| `files` | The files you pick, new photos and the clipboard |
+| `contacts`, `calls`, `sims`, `texts`, `notifications`, `calendar`, `clock`, `media`, `location`, `phonesettings` | One part of the phone each |
 | `chats`, `memory`, `settings`, `translator` | As named |
 
 ```

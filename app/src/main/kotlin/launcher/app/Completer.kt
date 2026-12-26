@@ -100,7 +100,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
 
     private suspend fun mailAccount(said: String, aloud: Boolean): MailAccount {
         phone.need(Access.MAILDROID)
-        val all = modules.maildroid.use { it.accounts() }
+        val all = modules.maildroid.useAside { it.accounts() }
         if (all.isEmpty()) throw Problem("Maildroid has no mail account yet.")
         val id = decider.one("Which mail account?", "mail account", "Account for new emails", all.map { Option(it.id, "${it.name}, ${it.address}") }, aloud, said).id
         return all.first { it.id == id }
@@ -116,14 +116,14 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
     private suspend fun mailReply(action: Action.SendMail): Action {
         phone.need(Access.MAILDROID)
         val old = shelf.get<Mail>(action.answers)
-        val to = modules.maildroid.use { it.read(old) }.replyTo
-        val from = modules.maildroid.use { it.accounts() }.find { it.id == old.account }?.address.orEmpty()
+        val to = modules.maildroid.useAside { it.read(old) }.replyTo
+        val from = modules.maildroid.useAside { it.accounts() }.find { it.id == old.account }?.address.orEmpty()
         val subject = if (old.subject.startsWith("Re:", ignoreCase = true)) old.subject else "Re: ${old.subject}"
         return action.copy(mail = NewMail(old.account, listOf(to), emptyList(), emptyList(), subject, action.text, answers = old.id), from = from)
     }
 
     private suspend fun folder(mail: Mail, said: String, aloud: Boolean): MailFolder {
-        val all = modules.maildroid.use { it.folders(mail.account) }
+        val all = modules.maildroid.useAside { it.folders(mail.account) }
         val id = decider.one("Which folder?", "", "", all.map { Option(it.id, it.name) }, aloud, said).id
         return all.first { it.id == id }
     }

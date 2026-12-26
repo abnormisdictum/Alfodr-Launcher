@@ -39,7 +39,7 @@ class FakeLocalAI : AutoCloseable {
     private fun lines(after: Int) = JSONObject().put("messages", JSONArray(told.withIndex().drop(after).map { (index, text) -> JSONObject().put("seq", index + 1).put("role", if (index % 2 == 0) "user" else "assistant").put("text", text) })).toString()
 
     /** What the agent was told, in order. */
-    fun agentWasTold() = asked.filter { it.first == "POST /api/chats/helped/messages" }.map { JSONObject(it.second).getString("text") }
+    fun agentWasTold() = asked.filter { it.first == "POST /api/chats/helped/messages" }.filter { it.second.startsWith("{") }.map { JSONObject(it.second).getString("text") }
 
     /** The chats that someone went on with on the server. */
     val touched = CopyOnWriteArrayList<String>()

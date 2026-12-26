@@ -1,5 +1,6 @@
 package launcher.calls
 
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.Context
@@ -21,6 +22,7 @@ import launcher.contracts.Problem
 import launcher.contracts.Sim
 
 /** Places calls and lists the latest ones. */
+@SuppressLint("MissingPermission") // The app asks before, and [allowed] tells what is missing.
 class Calls(private val context: Context) {
 
     /** Calls [person], from [sim] if one is given. False when the phone app was only opened with the number: Android leaves emergency numbers and codes to it. */

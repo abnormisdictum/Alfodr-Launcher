@@ -6,6 +6,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import launcher.contracts.Agent
+import launcher.contracts.Attachment
 import launcher.contracts.Problem
 import launcher.contracts.Refused
 import launcher.contracts.WebRequest
@@ -55,6 +56,13 @@ class AgentsTest {
     @Test fun `gives the answer to this question`() = runBlocking {
         assertEquals("Yes, at noon.", agents.ask("c1", "Rain?") {})
         assertFalse(stopped())
+    }
+
+    @Test fun `gives a file along, whose name can't add anything to the request`() = runBlocking {
+        agents.ask("c1", "What is this?", Attachment("bill\"\r\nX: y.txt", "text/plain", "12 euros".toByteArray())) {}
+        val body = sent.first { it.first == "POST /api/chats/c1/messages" }.second
+        assertTrue("What is this?" in body && "12 euros" in body)
+        assertTrue("name=\"files\"; filename=\"bill___X_ y.txt\"" in body)
     }
 
     @Test fun `hears the answer while it is written, anew after each tool`() = runBlocking {

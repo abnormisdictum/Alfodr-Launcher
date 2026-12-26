@@ -1,5 +1,6 @@
 package launcher.location
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location as Fix
 import android.location.LocationListener
@@ -25,6 +26,7 @@ class Location(private val context: Context) {
         throw Problem("The launcher may not see where you are. You can switch it on in Settings, Phone access.", cause = refused)
     }
 
+    @SuppressLint("MissingPermission") // [now] tells when it is missing
     @Suppress("DEPRECATION") // the replacement is only in Android 11 and newer
     private suspend fun fresh(): Fix? = suspendCancellableCoroutine { waiting ->
         if (Build.VERSION.SDK_INT >= 30) {
