@@ -45,7 +45,7 @@ fun question(action: Action): Card.Confirm = when (action) {
     is Action.DismissAlarm -> Card.Confirm("Switch this alarm off?", listOf("Alarm" to (action.time?.toString() ?: action.label.ifEmpty { "The next one" })), "Switch off", "Leave it on")
     is Action.SnoozeAlarm -> Card.Confirm("Snooze the alarm?", listOf("Again in" to (action.minutes?.let { "$it minutes" } ?: "As long as your clock app does")), "Snooze", "Don't")
     is Action.PressButton -> Card.Confirm("Press “${action.button}”?", listOf(action.alert?.from.orEmpty() to action.alert?.text.orEmpty(), "App" to action.alert?.app.orEmpty()), "Press it", "Don't")
-    is Action.AskAgent -> Card.Confirm("Give this to your agent?", listOf("On your server" to action.text) + fromNowOn(action), "Give it", "Don't")
+    is Action.AskAgent -> Card.Confirm("Give this to your agent?", pictures(action.pictures.size) + listOf("On your server" to action.text) + fromNowOn(action), "Give it", "Don't")
     else -> Card.Confirm("Do this?", listOf("What" to doing(action)), "Yes", "No")
 }
 
@@ -70,6 +70,8 @@ private fun nameOf(mail: Mail?) = "${mail?.subject}, from ${mail?.from}"
 private fun nameOf(app: Messenger?) = app?.label ?: "a messenger app"
 
 private fun sim(sim: Sim?) = if (sim == null) emptyList() else listOf("SIM card" to sim.name + if (sim.roaming) ", abroad now: it may cost more" else "")
+
+private fun pictures(count: Int) = optional("Pictures" to when (count) { 0 -> ""; 1 -> "One, of the email"; else -> "$count, of the email" })
 
 /** A yes counts for the whole chat, so that has to be said with the question. */
 private fun fromNowOn(action: Action.AskAgent): List<Pair<String, String>> {

@@ -11,6 +11,7 @@ import launcher.contracts.App
 import launcher.contracts.AppKind
 import launcher.contracts.Appointment
 import launcher.contracts.Arrived
+import launcher.contracts.Attachment
 import launcher.contracts.CallKind
 import launcher.contracts.Days
 import launcher.contracts.Gap
@@ -19,6 +20,7 @@ import launcher.contracts.MailSearch
 import launcher.contracts.OwnCalendar
 import launcher.contracts.Person
 import launcher.contracts.Problem
+import launcher.contracts.WholeMail
 
 /** Reads what is on the phone, and tells it in words. Login codes are hidden here, before anything else sees them. */
 class Reading(private val modules: Modules, private val phone: Phone, private val shelf: Shelf) {
@@ -54,13 +56,26 @@ class Reading(private val modules: Modules, private val phone: Phone, private va
         return if (lines.isEmpty()) "No mail fits." else lines.joinToString("\n") + "\nThese are only the first words. read_mail gives all of a mail, by its id."
     }
 
-    suspend fun wholeMail(id: String): String {
+    /** [asked] with what the mail says. An agent also gets pictures of a mail that is only a web page, if the person switched that on. A login code can't be hidden in a picture, so a mail with one is only told in words. */
+    suspend fun wholeMail(asked: Action.ReadWholeMail): Action.ReadWholeMail {
         phone.need(Access.MAILDROID)
-        val mail = shelf.get<Mail>(id)
+        val mail = shelf.get<Mail>(asked.id)
         val whole = modules.maildroid.useAside { it.read(mail) }
-        val lines = listOf("From: ${mail.from} <${mail.fromAddress}>", "To: ${whole.to.joinToString()}", "Subject: ${mail.subject}", if (whole.files.isEmpty()) "" else "Files: ${whole.files.joinToString()}", whole.text.ifBlank { "(Maildroid found no text in this mail.)" }, if (whole.cut) "(The rest is left out.)" else "")
-        return modules.security.use { it.hideCodes(lines.filter(String::isNotEmpty).joinToString("\n")) }
+        val said = inWords(mail, whole)
+        val text = modules.security.use { it.hideCodes(said) }
+        if (!whole.isPage || Access.MAIL_PICTURES !in phone.granted || modules.settings.use { it.read() }.agent == null) return asked.copy(text = text)
+        if (text != said) return asked.copy(text = "$text\n(There are no pictures of this mail, because it has a login code.)")
+        return try {
+            asked.copy(text = "$text\n(This mail is a web page. Pictures of it, from the top down, come with this message.)", pictures = picturesOf(mail))
+        } catch (none: Problem) {
+            asked.copy(text = "$text\n(This mail is a web page, and there is no picture of it. ${none.message})")
+        }
     }
+
+    private suspend fun picturesOf(mail: Mail): List<Attachment> = modules.maildroid.useAside { it.pictures(mail) }.ifEmpty { throw Problem("Maildroid gave none.") }
+
+    private fun inWords(mail: Mail, whole: WholeMail): String =
+        listOf("From: ${mail.from} <${mail.fromAddress}>", "To: ${whole.to.joinToString()}", "Subject: ${mail.subject}", if (whole.files.isEmpty()) "" else "Files: ${whole.files.joinToString()}", whole.text.ifBlank { "(Maildroid found no text in this mail.)" }, if (whole.cut) "(The rest is left out.)" else "").filter(String::isNotEmpty).joinToString("\n")
 
     suspend fun place(): String {
         phone.need(Access.LOCATION)

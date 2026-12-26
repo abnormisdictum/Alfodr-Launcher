@@ -15,8 +15,8 @@ import launcher.contracts.Thought
 import launcher.contracts.Verdict
 import launcher.contracts.Whose
 
-/** What came of an action, in words. [words] is whose words are in it; [agreed] is false when the person said no. [file] is one that the person gave. */
-class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolean = true, val file: PickedFile? = null)
+/** What came of an action, in words. [words] is whose words are in it; [agreed] is false when the person said no. [file] is one that the person gave, and [pictures] show what [text] is about. */
+class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolean = true, val file: PickedFile? = null, val pictures: List<Attachment> = emptyList())
 
 /** Takes an action from a wish to its end: has it completed and checked, asks for the yes, and hands it to the module that does it. */
 class Doer(private val modules: Modules, private val phone: Phone, private val consent: Consent, private val upkeep: Upkeep) {
@@ -30,7 +30,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         check(wish, words)
         val action = completer.complete(wish, aloud)
         if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !modules.settings.use { it.read() }.tapOnly)) return Outcome("OK, I won't.", agreed = false)
-        return Outcome(act(action, aloud, onThoughts, onWords), modules.security.use { it.wordsOf(action) }, file = (action as? Action.GiveFile)?.file)
+        return Outcome(act(action, aloud, onThoughts, onWords), modules.security.use { it.wordsOf(action) }, file = (action as? Action.GiveFile)?.file, pictures = (action as? Action.ReadWholeMail)?.pictures.orEmpty())
     }
 
     /** Another chat begins, where nothing was read yet. */
@@ -83,7 +83,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.CopyText -> modules.files.use { it.copy(action.text) }
             is Action.SaveText -> { val file = phone.newFile(action.name) ?: return "OK, I won't."; modules.files.use { it.save(action.text, file) } }
             is Action.SearchMail -> return reading.foundMail(action.wanted)
-            is Action.ReadWholeMail -> return reading.wholeMail(action.id)
+            is Action.ReadWholeMail -> return action.text
             is Action.SendMail -> { val note = modules.maildroid.useAside { it.send(requireNotNull(action.mail)) }; return listOf(doing(action), note).filter(String::isNotEmpty).joinToString(". ") }
             is Action.MoveMail -> modules.maildroid.useAside { it.move(requireNotNull(action.mail), requireNotNull(action.folder)) }
             is Action.DeleteMail -> modules.maildroid.useAside { it.delete(requireNotNull(action.mail), action.alsoOnServer) }
@@ -134,7 +134,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
 
     private suspend fun askAgent(action: Action.AskAgent, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): String {
         modules.communication.use { talk -> talk.show { it.copy(doing = doing(action)) } }
-        return modules.agents.use { it.ask(action.chat, action.text, action.file?.let(::attached), onThoughts, onWords) }
+        return modules.agents.use { it.ask(action.chat, action.text, listOfNotNull(action.file?.let(::attached)) + action.pictures, onThoughts, onWords) }
     }
 
     private fun attached(file: PickedFile): Attachment {

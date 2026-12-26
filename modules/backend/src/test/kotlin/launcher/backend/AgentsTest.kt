@@ -60,7 +60,7 @@ class AgentsTest {
     }
 
     @Test fun `gives a file along, whose name can't add anything to the request`() = runBlocking {
-        agents.ask("c1", "What is this?", Attachment("bill\"\r\nX: y.txt", "text/plain", "12 euros".toByteArray())) {}
+        agents.ask("c1", "What is this?", listOf(Attachment("bill\"\r\nX: y.txt", "text/plain", "12 euros".toByteArray()))) {}
         val body = sent.first { it.first == "POST /api/chats/c1/messages" }.second
         assertTrue("What is this?" in body && "12 euros" in body)
         assertTrue("name=\"files\"; filename=\"bill___X_ y.txt\"" in body)

@@ -93,7 +93,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         var about: Domain? = null
         val asks = modules.settings.use { it.read() }.asks
         repeat(MOST_STEPS) {
-            val outcome = doer.perform(Action.AskAgent(talk.id, message.text, about, asks, message.file), aloud, if (mayHave(about, asks)) Whose.STRANGE else message.words, { thinking?.hears(it) }, writing(reader))
+            val outcome = doer.perform(Action.AskAgent(talk.id, message.text, about, asks, message.file, message.pictures), aloud, if (mayHave(about, asks)) Whose.STRANGE else message.words, { thinking?.hears(it) }, writing(reader))
             if (!outcome.agreed) return outcome.text
             if (message.words == Whose.PRIVATE) shared = shared + setOfNotNull(about)
             val answer = outcome.text
@@ -130,7 +130,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     private suspend fun onPhone(call: ToolCall, aloud: Boolean): Outcome = try {
         modules.detail("The agent wants ${call.tool} with ${call.values.keys}")
         thinking?.does(stepOf(call))
-        doer.perform(modules.catalogue.use { it.action(call) }, aloud, Whose.STRANGE).let { Outcome("The phone's result: ${it.text}", it.words, file = it.file) }
+        doer.perform(modules.catalogue.use { it.action(call) }, aloud, Whose.STRANGE).let { Outcome("The phone's result: ${it.text}", it.words, file = it.file, pictures = it.pictures) }
     } catch (wrong: Problem) {
         modules.detail("${call.tool} wasn't done: ${wrong.message}")
         Outcome("The phone's result: not done. ${wrong.message}")

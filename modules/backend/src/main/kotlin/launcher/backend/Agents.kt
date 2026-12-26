@@ -36,17 +36,17 @@ class Agents(private val wire: Wire) {
     suspend fun has(id: String): Boolean = try { state(id); true } catch (gone: Problem) { if ((gone.cause as? Refused)?.code == 404) false else throw gone }
 
     /**
-     * Gives [text] to the agent in the chat [id] and waits for its answer. [onWords] hears it as far as it is
+     * Gives [text] and [files] to the agent in the chat [id] and waits for its answer. [onWords] hears it as far as it is
      * written, and nothing when the agent begins anew after using a tool; [onThoughts] hears what it thought and
      * which tools it used so far. When nobody waits any more, the agent stops too.
      */
-    suspend fun ask(id: String, text: String, file: Attachment? = null, onThoughts: (List<Thought>) -> Unit = {}, onWords: (String) -> Unit): String = coroutineScope {
+    suspend fun ask(id: String, text: String, files: List<Attachment> = emptyList(), onThoughts: (List<Thought>) -> Unit = {}, onWords: (String) -> Unit): String = coroutineScope {
         val before = lines(id, 0).lastOrNull()?.getLong("seq") ?: 0
         val ended = Channel<Unit>(Channel.CONFLATED)
         val listening = listen(id, onThoughts, onWords) { ended.trySend(Unit) }
         var answered = false
         try {
-            if (file == null) wire.json("POST", "${path(id)}/messages", JSONObject().put("text", text)) else sendWith(file, id, text)
+            if (files.isEmpty()) wire.json("POST", "${path(id)}/messages", JSONObject().put("text", text)) else sendWith(files, id, text)
             val answer = withTimeoutOrNull(MOST_MS) { answerAfter(id, before, ended) } ?: throw Problem("The agent took too long, so it was stopped.")
             answered = true
             answer
@@ -56,8 +56,8 @@ class Agents(private val wire: Wire) {
         }
     }
 
-    private suspend fun sendWith(file: Attachment, id: String, text: String) {
-        val form = Form().field("text", text).file("files", file.name.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_"), file.type, file.content)
+    private suspend fun sendWith(files: List<Attachment>, id: String, text: String) {
+        val form = files.fold(Form().field("text", text)) { all, file -> all.file("files", file.name.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_"), file.type, file.content) }
         wire.ask(WebRequest("POST", "${path(id)}/messages", form.bytes(), form.type)) { it.bufferedReader().readText() }
     }
 

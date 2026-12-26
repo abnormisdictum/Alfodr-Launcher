@@ -3,7 +3,9 @@ package launcher.maildroid
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import java.util.UUID
+import launcher.contracts.Attachment
 import launcher.contracts.Mail
 import launcher.contracts.MailAccount
 import launcher.contracts.MailFolder
@@ -25,7 +27,14 @@ class Maildroid(private val context: Context) {
     fun search(wanted: MailSearch): List<Mail> = ask("search", "words" to wanted.words, "from" to wanted.from, "account" to wanted.account, "since" to wanted.since, "unreadOnly" to wanted.unread, "limit" to MOST).list("mails").map(::mail)
 
     fun read(mail: Mail): WholeMail = ask("read", "id" to mail.id).let { found ->
-        WholeMail(found.optString("text"), found.optString("replyAddress").ifEmpty { mail.fromAddress }, found.words("to"), found.list("files").map { it.optString("name") }, found.optBoolean("cut"))
+        WholeMail(found.optString("text"), found.optString("replyAddress").ifEmpty { mail.fromAddress }, found.words("to"), found.list("files").map { it.optString("name") }, found.optBoolean("cut"), found.optBoolean("htmlOnly"))
+    }
+
+    /** How [mail] looks as a page, from top to bottom. Maildroid draws it without reaching for anything on the internet. */
+    @Suppress("DEPRECATION") // The new way is for Android 13 and later, and does the same.
+    fun pictures(mail: Mail): List<Attachment> {
+        val files = call("picture", "id" to mail.id)?.also(::answerIn)?.getParcelableArrayList<ParcelFileDescriptor>("pictures").orEmpty()
+        return files.mapIndexed { index, file -> Attachment("mail-${index + 1}.jpg", "image/jpeg", ParcelFileDescriptor.AutoCloseInputStream(file).use { it.readBytes() }) }
     }
 
     /** Sends [mail] and gives back what Maildroid notes about it. It is never sent again by itself: nobody could tell whether the first one went out. */
@@ -38,18 +47,24 @@ class Maildroid(private val context: Context) {
 
     fun delete(mail: Mail, alsoOnServer: Boolean) { ask("delete", "id" to mail.id, "alsoOnServer" to alsoOnServer) }
 
-    private fun ask(method: String, vararg values: Pair<String, Any>): JSONObject {
+    // Without an answer Maildroid may have been stopped in the middle of it.
+    private fun ask(method: String, vararg values: Pair<String, Any>): JSONObject = answerIn(call(method, *values) ?: throw Problem(problemFor(if (method == "send") "unsure" else "failed")))
+
+    private fun call(method: String, vararg values: Pair<String, Any>): Bundle? {
         check()
         val request = JSONObject().apply { values.filter { it.second != "" }.forEach { (name, value) -> put(name, value) } }
-        val answer = try {
-            context.contentResolver.call(AUTHORITY, method, null, Bundle().apply { putString("request", request.toString()) })?.getString("answer")
+        return try {
+            context.contentResolver.call(AUTHORITY, method, null, Bundle().apply { putString("request", request.toString()) })
         } catch (refused: SecurityException) {
             throw Problem("Maildroid didn't let this launcher in.", cause = refused)
         } catch (gone: IllegalArgumentException) {
             throw Problem(problemFor("off"), cause = gone)
         }
-        // Without an answer Maildroid may have been stopped in the middle of it.
-        val said = try { JSONObject(answer ?: throw Problem(problemFor(if (method == "send") "unsure" else "failed"))) } catch (broken: JSONException) { throw Problem(problemFor("failed"), cause = broken) }
+    }
+
+    /** What Maildroid says in [answer], unless that is what went wrong. */
+    private fun answerIn(answer: Bundle): JSONObject {
+        val said = try { JSONObject(answer.getString("answer").orEmpty()) } catch (broken: JSONException) { throw Problem(problemFor("failed"), cause = broken) }
         val error = said.optString("error")
         if (error.isNotEmpty()) throw Problem(problemFor(error))
         return said
