@@ -185,7 +185,7 @@ class LauncherTest {
         waitFor("the log") { "The AI wants open_app with [app]" in view.log && "The server answered POST /v1/chat/completions" in view.log }
         listOf("secret plan", "Marmalade", "127.0.0.1").forEach { assertFalse(it, it in view.log) }
         picture("log")
-        while (nextStarted() != null) Unit
+        while (nextStarted() != null) { }
         rule.onNodeWithText("Share the log").performScrollTo().performClick()
         waitFor("the choice of an app") { nextStarted()?.action == Intent.ACTION_CHOOSER }
         rule.onNodeWithText("Clear it").performScrollTo().performClick()
