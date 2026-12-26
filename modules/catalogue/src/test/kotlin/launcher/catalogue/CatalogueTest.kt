@@ -43,6 +43,13 @@ class CatalogueTest {
         said(null, "cancel the timer", "set a timer")
     }
 
+    @Test fun `understands the end of a conversation`() {
+        said(Action.EndConversation, "That's all.", "No, that’s all, thanks", "Okay, thank you, goodbye!", "stop listening", "End the conversation", "I'm done for now")
+        said(null, "No", "Thanks", "That's all wrong", "Is that all?", "How do I say goodbye politely?")
+        assertEquals(Action.EndConversation, catalogue.action(ToolCall("1", "end_conversation", emptyMap())))
+        assertTrue(catalogue.tools(small = false, all).none { it.name == catalogue.endingTool().name })
+    }
+
     @Test fun `understands questions about what is set`() {
         said(Action.SeeTimers, "What timer did I set?", "what timers did I just set", "How long is left on my timer?", "How much time is left on the pasta timer?", "is there a timer running", "Do I have any timers?", "What timer did I set for 5 minutes?")
         said(Action.SeeTimers, "What did I just set?", "What reminders did I just set?", "how much time is left", "When is my next alarm?", "What alarms are set?", "Did you set the timer?", "Show my timers", "check my timer")

@@ -188,14 +188,14 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Has a conversation by voice, which begins with what [hear] gives. */
     internal fun converse(hear: suspend () -> String?) = ask { talk(hear()) }
 
-    /** Answers what was [said] and, if the person likes that, listens again until nothing more is said. */
+    /** Answers what was [said] and, if the person likes that, listens again until nothing more is said or the conversation is over. */
     private suspend fun talk(said: String?) {
         spoken = said != null
         var words = said
         try {
             while (words != null) {
                 aloud(words)
-                words = if (view.value.choices.keepListening) voice.listen() else null
+                words = if (view.value.choices.keepListening && !turn.over) voice.listen() else null
             }
         } finally {
             spokenUntil = SystemClock.elapsedRealtime()

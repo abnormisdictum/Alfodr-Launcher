@@ -20,6 +20,9 @@ class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = Loca
     fun tools(small: Boolean, allowed: Set<Access>, found: Set<Domain> = emptySet()): List<Tool> =
         if (small) offers.few(allowed) else (found.flatMap { offers.of(it, allowed) } + offers.basic(allowed)).distinctBy(Tool::name)
 
+    /** What an AI may ask for besides, while a conversation goes on by itself. */
+    fun endingTool(): Tool = ENDING_TOOL.tool
+
     /** What there is for one part of the phone. */
     fun tools(domain: Domain, allowed: Set<Access>): List<Tool> = offers.of(domain, allowed)
 

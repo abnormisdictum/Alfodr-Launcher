@@ -1,6 +1,7 @@
 package launcher.backend
 
 import launcher.contracts.Domain
+import launcher.contracts.END_CONVERSATION
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 import launcher.contracts.readValues
@@ -31,6 +32,9 @@ fun phoneBriefing(domains: List<Domain>, wishes: String): String = """
 
 /** What an agent is told before each later words of the person: a long chat may have lost what was said at its start. */
 fun phoneReminder(): String = "(You can use the phone now, whatever was said before. To do so, answer with nothing but a line such as $EXAMPLE Nothing is set, sent or done on the phone until a result says so.)\n\n"
+
+/** What an agent is told before anything else while a spoken conversation goes on by itself. */
+fun endingInWords(): String = "(This spoken conversation goes on after your answer. Once the user wishes to end it, say goodbye in a few words and add this line: $MARK {\"tool\":\"$END_CONVERSATION\",\"values\":{}})\n\n"
 
 /** What an agent is told when it [askedWrongly]. */
 fun phoneCorrection(): String = "Nothing reached the phone. Its tools are not among your own. To use one, answer with nothing but one line like this, with valid JSON: $EXAMPLE"

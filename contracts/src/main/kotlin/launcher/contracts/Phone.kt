@@ -155,6 +155,9 @@ sealed interface Action {
     data class DeleteAppointment(val id: String, val which: Which? = null, val old: Appointment? = null, val guests: Int = 0) : Action
     data class AnswerInvitation(val id: String, val going: Going, val old: Appointment? = null) : Action
 
+    /** Ends a conversation that would go on by itself. */
+    data object EndConversation : Action
+
     /** Tells how long the timers still run that the launcher started, and when the next alarm rings. */
     data object SeeTimers : Action
 
@@ -214,3 +217,6 @@ data class Position(val latitude: Double, val longitude: Double, val metres: Int
 
 /** A timer for [seconds] that the launcher started, which [ends] at that time (milliseconds). */
 data class RunningTimer(val ends: Long, val seconds: Int, val label: String)
+
+/** The tool that ends a conversation. An AI knows it without searching, and only while the conversation goes on by itself. */
+const val END_CONVERSATION = "end_conversation"

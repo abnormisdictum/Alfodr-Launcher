@@ -18,6 +18,10 @@ class PhoneWordsTest {
         assertEquals("search_phone_tools", phoneCall(briefing)?.tool)
     }
 
+    @Test fun `tells an agent how to end a conversation`() {
+        assertEquals("end_conversation", phoneCall("Bye!\n" + Regex("PHONE .*}").find(endingInWords())!!.value)?.tool)
+    }
+
     @Test fun `tells the tools of a domain, and the choices on this phone`() {
         val call = Tool("call", "Call someone.", mapOf("person" to "A name", "why" to "A reason"), setOf("why"))
         assertEquals("The tools:\n- call: Call someone. \"person\": A name. \"why\" (optional): A reason.\nOn this phone:\nSIM cards: Work, Home", toolsInWords(listOf(call), listOf("SIM cards: Work, Home")))

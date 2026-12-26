@@ -4,6 +4,7 @@ import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.AppKind
 import launcher.contracts.Domain
+import launcher.contracts.END_CONVERSATION
 import launcher.contracts.FileKind
 import launcher.contracts.Habit
 import launcher.contracts.Loudness
@@ -77,6 +78,9 @@ internal val OWN_TOOLS = listOf(
     Offer(Tool("remember", "Remember something about the user for later chats. The user is asked first.", mapOf("note" to "One short sentence")), null, basic = true) { Action.Remember(need("note")) },
     Offer(Tool(SEARCH, "Get more tools for one part of the phone. Use it when no other tool fits.", mapOf("domain" to listed<Domain>())), null, basic = true) { Action.SearchTools(oneOf("domain")) },
 )
+
+/** Offered apart from all others, as it only makes sense while a conversation goes on by itself. */
+internal val ENDING_TOOL = Offer(Tool(END_CONVERSATION, "End the spoken conversation, which otherwise goes on after your answer. Use it once the user wishes to end it, and say goodbye in a few words."), null) { Action.EndConversation }
 
 /** The one tool that an AI needs to find all others. */
 internal const val SEARCH = "search_phone_tools"
