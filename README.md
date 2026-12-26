@@ -13,7 +13,7 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 - **Contacts.** It opens your own contacts app with the form filled in, and you save it there. Before that it shows people who may be the same.
 - **Email.** Through [Maildroid](https://github.com/abnormisdictum/maildaemon-android) once you switch the launcher on in Maildroid: search, read, sort, and send after your yes. With any other mail app it opens a filled-in email, and you press Send.
 - **One switch for each thing.** Settings, Phone access, has a switch for everything the launcher may use, such as seeing SIM cards or your location. It never uses one that is off, even where Android allows several together.
-- **Notifications.** "Read my notifications", "Reply to Anna: on my way" (WhatsApp too, while her message waits), "Clear my notifications". Only in the edition that also reads texts, and off until you allow it.
+- **Notifications.** "Read my notifications", "Reply to Anna: on my way" (WhatsApp too, while her message waits), "Clear my notifications". Only in the full edition, and off until you allow it.
 - **Calendar.** Ask what is on ("What's on tomorrow?"), or have something added. It uses the calendars that your apps, such as DAVx5, put into Android's shared store; Settings, Calendars, lists them. New events go to the one you choose there; until then it asks.
 - **Bubble.** Open an app by voice, and the assistant stays over it as a bubble: it finishes its answer, and you go on talking or tap yes there. Drag it out of the way, or close it. Only once you allow it.
 - **Your agent.** Talk to an AI model, or to an agent that you made in LocalAI, with the tools, MCP servers and Knowledge you gave it there. LocalAI decides what the agent may do on the server. On the phone it follows the launcher's rules like any model: calls and messages need your yes, and so does handing it your texts, notifications, missed calls, contacts, mail or calendar: every time, once for each part of the phone in a chat, or once in a chat, as you choose in Settings.
@@ -57,7 +57,7 @@ Pressing Send in other apps, two-person translation.
 
 ## Install
 
-Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. Google Play Protect blocks apps from the web that can read texts or notifications, so there is an edition without both, which can still send texts. For texts, calls and notifications, Android may first want you to open the app's info page and choose **Allow restricted settings** from the menu.
+Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. Google Play Protect blocks apps from the web that can read texts or notifications, so there are two editions: `minimal` does neither, though it can still send texts, and `full` does both. For texts, calls and notifications, Android may first want you to open the app's info page and choose **Allow restricted settings** from the menu.
 
 ## How it is built
 
@@ -89,15 +89,15 @@ Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. 
 
 ```
 ./gradlew checkRules test lintRelease   # what every pull request must pass
-./gradlew assembleRelease               # the APK, in app/build/outputs/apk/release
-./gradlew assembleRelease -PwithoutReadingTexts   # an edition that Play Protect lets you install
+./gradlew assembleRelease               # the full edition, in app/build/outputs/apk/release
+./gradlew assembleRelease -PwithoutReadingTexts   # the minimal edition, which Play Protect lets you install
 ```
 
 After changing a library's version, run the same tasks once with `--write-verification-metadata sha256` and review the difference.
 
 ### On GitHub
 
-Every pull request and every change to `main` is tested and linted, and the APK is built. It is at the bottom of the run's page under Artifacts, for 14 days, to anyone signed in to GitHub. Changes to `main` also build the edition that reads texts. A tag such as `v0.1.0` publishes both as a release: `LocalAI-Launcher-0.1.0.apk`, which Play Protect lets you install, and `LocalAI-Launcher-0.1.0-reads-texts.apk`.
+Every pull request and every change to `main` is tested and linted, and the minimal APK is built. It is at the bottom of the run's page under Artifacts, for 14 days, to anyone signed in to GitHub. Changes to `main` also build the full one. A tag such as `v0.1.0` publishes both as a release: `LocalAI-Launcher-0.1.0-minimal.apk`, which Play Protect lets you install, and `LocalAI-Launcher-0.1.0-full.apk`.
 
 Releases need a signing key, in the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. Without them, test builds still work, but each has a key of its own and can't update the one before. Make a key once, and keep a copy: without it, no later version can update the app.
 
