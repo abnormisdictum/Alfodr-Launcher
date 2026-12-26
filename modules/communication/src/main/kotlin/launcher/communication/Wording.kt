@@ -156,6 +156,7 @@ fun doing(action: Action): String = when (action) {
     is Action.DeleteAppointment -> "It's deleted from your calendar"
     is Action.AnswerInvitation -> "Your answer is in the calendar"
     is Action.NextAlarm -> "Looking at your alarms"
+    is Action.RecentCommands -> "Looking at what you had done lately"
     is Action.DismissAlarm -> "Asked your clock app to switch it off"
     is Action.SnoozeAlarm -> "Asked your clock app to ring again later"
     is Action.StopTimer -> "Asked your clock app to stop the timers that have run out"

@@ -1,5 +1,6 @@
 package launcher.app
 
+import kotlin.coroutines.cancellation.CancellationException
 import launcher.backend.toolsInWords
 import launcher.communication.doing
 import launcher.contracts.Access
@@ -25,12 +26,24 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     private val completer = Completer(modules, phone, Decider(modules, consent, upkeep), reading, upkeep, shelf)
 
     /** [aloud] when the person is talking rather than typing; [words] is whose words are behind the wish. [onWords] hears what comes of it as far as it is written, when it is written slowly, and [onThoughts] what an agent thinks meanwhile. */
-    suspend fun perform(wish: Action, aloud: Boolean, words: Whose, onThoughts: (List<Thought>) -> Unit = {}, onWords: (String) -> Unit = {}): Outcome {
+    suspend fun perform(wish: Action, aloud: Boolean, words: Whose, onThoughts: (List<Thought>) -> Unit = {}, onWords: (String) -> Unit = {}): Outcome = safely {
         // Before anything is read or asked: a locked phone may be in anyone's hands.
         check(wish, words)
         val action = completer.complete(wish, aloud)
-        if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !modules.settings.use { it.read() }.tapOnly)) return Outcome("OK, I won't.", agreed = false)
-        return Outcome(act(action, aloud, onThoughts, onWords), modules.security.use { it.wordsOf(action) }, file = (action as? Action.GiveFile)?.file, pictures = (action as? Action.ReadWholeMail)?.pictures.orEmpty())
+        if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !modules.settings.use { it.read() }.tapOnly)) return@safely Outcome("OK, I won't.", agreed = false)
+        Outcome(act(action, aloud, onThoughts, onWords), modules.security.use { it.wordsOf(action) }, file = (action as? Action.GiveFile)?.file, pictures = (action as? Action.ReadWholeMail)?.pictures.orEmpty())
+    }
+
+    /** A fault in one action is told like anything else that goes wrong, so that it ends neither the request nor the launcher. */
+    private suspend fun safely(work: suspend () -> Outcome): Outcome = try {
+        work()
+    } catch (known: Problem) {
+        throw known
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (fault: Exception) {
+        modules.note("An action had a fault", fault)
+        throw Problem("That went wrong in the launcher. The debug log says more.", cause = fault)
     }
 
     /** Another chat begins, where nothing was read yet. */
@@ -61,6 +74,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.DeleteAppointment -> modules.calendar.use { it.delete(requireNotNull(action.old), requireNotNull(action.which)) }
             is Action.AnswerInvitation -> modules.calendar.use { it.answer(requireNotNull(action.old), action.going) }
             is Action.NextAlarm -> return reading.nextAlarm()
+            is Action.RecentCommands -> return reading.commands()
             is Action.PressButton -> modules.notifications.use { it.press(requireNotNull(action.alert), action.button) }
             is Action.OpenNotification -> modules.notifications.use { it.open(requireNotNull(action.alert)) }
             is Action.SnoozeNotification -> modules.notifications.use { it.snooze(requireNotNull(action.alert), action.minutes) }

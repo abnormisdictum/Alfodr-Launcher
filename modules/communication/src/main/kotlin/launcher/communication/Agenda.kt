@@ -22,6 +22,9 @@ private fun line(one: Appointment) = (if (one.allDay) "All day" else "${clock(on
 /** When [one] is, in full, for the person to check. */
 internal fun whenIs(one: Appointment, today: LocalDate = LocalDate.now()): String = "${nameOf(one.from.toLocalDate(), today)}, " + if (one.allDay) "all day" else "${clock(one.from)} to ${clock(one.until)}"
 
+/** One moment, such as "Tomorrow, Friday 25 December, 07:30". */
+fun moment(at: LocalDateTime, today: LocalDate = LocalDate.now()): String = "${nameOf(at.toLocalDate(), today)}, ${clock(at)}"
+
 /** "Tomorrow, Friday 25 December". */
 private fun nameOf(day: LocalDate, today: LocalDate): String {
     val near = when (day) { today -> "Today, "; today.plusDays(1) -> "Tomorrow, "; else -> "" }

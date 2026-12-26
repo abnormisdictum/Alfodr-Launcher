@@ -212,7 +212,7 @@ class LauncherTest {
         type("And on Sunday?")
         answered("Sunny.")
         assertTrue("- messages: " in fake.agentWasTold()[0] && "send_sms" !in fake.agentWasTold()[0] && fake.agentWasTold()[0].endsWith("Will it rain tomorrow?"))
-        assertEquals("And on Sunday?", fake.agentWasTold()[1])
+        assertTrue(fake.agentWasTold()[1].startsWith("(You can use the phone now") && fake.agentWasTold()[1].endsWith("And on Sunday?"))
         assertEquals(1, fake.asked.count { it.first == "POST /api/chats" })
         assertTrue("no model stands between", fake.asked.none { it.first == "POST /v1/chat/completions" })
         assertTrue(view.lines.all { it.onServer })
@@ -310,6 +310,49 @@ class LauncherTest {
         picture("habits")
         rule.onNodeWithText("Number of Anna").performClick()
         waitFor("it to be forgotten") { view.choices.habits.isEmpty() }
+    }
+
+    @Test fun `an agent that takes the phone's tools for its own is told how to ask`() {
+        choices = choices.copy(agent = helper, verbose = true)
+        open()
+        val refused = "I tried to use a tool that is not available (search_phone_tools). Please try again."
+        fake.agentReplies += listOf(refused, """PHONE {"tool":"search_phone_tools","values":{"domain":"email"}}""", "It works.", refused, refused)
+        type("I wonder what is in my mail")
+        answered("It works.")
+        assertTrue(fake.agentWasTold()[1].startsWith("Nothing reached the phone."))
+        assertTrue("- open_mail_app: " in fake.agentWasTold()[2])
+        type("I wonder about it once more")
+        answered(refused)
+        assertEquals("told only once for each request", 5, fake.agentWasTold().size)
+        go(Page.LOG)
+        waitFor("the log") { "is told how" in view.log && "wants nothing from the phone" in view.log }
+    }
+
+    @Test fun `an agent finds a timer that was set without it, and the next alarm`() {
+        choices = choices.copy(agent = helper)
+        val alarms = app.getSystemService(android.app.AlarmManager::class.java)
+        val tap = android.app.PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE)
+        alarms.setAlarmClock(android.app.AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 3_600_000, tap), tap)
+        open()
+        type("Set a timer for 12 minutes")
+        answered("12 minutes, starting now")
+        fake.agentReplies += listOf("""PHONE {"tool":"next_alarm","values":{}}""", """PHONE {"tool":"recent_commands","values":{}}""", "Your timer runs.")
+        type("I wonder what I just set")
+        asked("Give this to your agent?")
+        assertTrue("The next alarm rings To" in fake.agentWasTold()[1])
+        app.orchestrator.on(Event.Answer(true))
+        answered("Your timer runs.")
+        assertTrue("the user said: Set a timer for 12 minutes" in fake.agentWasTold()[2])
+    }
+
+    @Test fun `a fault in one tool is told to the agent, and the request goes on`() {
+        choices = choices.copy(agent = helper)
+        open()
+        app.modules.clock.make = { throw IllegalStateException("broken on purpose") }
+        fake.agentReplies += listOf("""PHONE {"tool":"next_alarm","values":{}}""", "I can't see it.")
+        type("I wonder when I have to get up")
+        answered("I can't see it.")
+        assertTrue("not done." in fake.agentWasTold()[1])
     }
 
     @Test fun `without the server, an agent says so`() {

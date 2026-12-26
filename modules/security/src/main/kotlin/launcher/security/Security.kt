@@ -38,7 +38,7 @@ class Security {
 
     /** Whose words are in what [action] gives back. */
     fun wordsOf(action: Action): Whose = when (action) {
-        is Action.ReadTexts, is Action.ReadNotifications, is Action.RecentCalls, is Action.ReadMail, is Action.FindContact, is Action.ReadCalendar, is Action.FindAppointment, is Action.FindFreeTime, is Action.SearchMail, is Action.ReadWholeMail -> Whose.PRIVATE
+        is Action.ReadTexts, is Action.ReadNotifications, is Action.RecentCalls, is Action.ReadMail, is Action.FindContact, is Action.ReadCalendar, is Action.FindAppointment, is Action.FindFreeTime, is Action.SearchMail, is Action.ReadWholeMail, is Action.RecentCommands -> Whose.PRIVATE
         is Action.AskAgent, is Action.GiveFile -> Whose.STRANGE
         else -> Whose.OWN
     }
