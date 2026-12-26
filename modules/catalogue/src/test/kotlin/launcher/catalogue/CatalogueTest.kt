@@ -43,6 +43,13 @@ class CatalogueTest {
         said(null, "cancel the timer", "set a timer")
     }
 
+    @Test fun `understands questions about what is set`() {
+        said(Action.SeeTimers, "What timer did I set?", "what timers did I just set", "How long is left on my timer?", "How much time is left on the pasta timer?", "is there a timer running", "Do I have any timers?", "What timer did I set for 5 minutes?")
+        said(Action.SeeTimers, "What did I just set?", "What reminders did I just set?", "how much time is left", "When is my next alarm?", "What alarms are set?", "Did you set the timer?", "Show my timers", "check my timer")
+        said(null, "How do I set a timer?", "What is a good timer app?", "What reminders do I have about the dentist?", "stop my timer")
+        said(Action.Timer(300), "Set my timer for 5 minutes")
+    }
+
     @Test fun `understands alarms`() {
         said(Action.Alarm(7, 30), "Set an alarm for 7:30", "wake me up at seven thirty", "set an alarm for 7.30 am")
         said(Action.Alarm(18, 0), "set an alarm for 6 pm")

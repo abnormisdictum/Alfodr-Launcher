@@ -23,15 +23,6 @@ class ChatsTest {
         assertNotEquals(chat.id, chats.current(later).id)
     }
 
-    @Test fun `knows the quick commands of all chats since some time`() {
-        chats.add(chats.new(), Line(true, "Set a timer", 1_000, command = true))
-        val timer = Line(true, "Set another timer", 3_000, command = true)
-        val torch = Line(true, "Torch on", 9_000, command = true)
-        chats.add(chats.new(), torch)
-        chats.add(chats.add(chats.new(), timer), Line(true, "Will it rain?", 4_000))
-        assertEquals(listOf(timer, torch), chats.commands(2_000))
-    }
-
     @Test fun `copies a chat once, when it is over`() {
         val chat = chats.add(chats.current(0), Line(true, "Hi", 1_000))
         assertTrue(chats.toCopy(2_000).isEmpty())

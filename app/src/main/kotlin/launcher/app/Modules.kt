@@ -57,6 +57,7 @@ import launcher.settings.SettingsHandler
 import launcher.sims.Sims
 import launcher.sound.SoundBox
 import launcher.texts.Texts
+import launcher.timers.Timers
 import launcher.translator.Translator
 import launcher.widgets.Widgets
 
@@ -91,6 +92,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val chooser = slot("Chooser") { Chooser() }
     val files = slot("Files") { Files(context) }
     val clock = slot("Clock") { Clock(context) }
+    val timers = slot("Timers") { Timers(File(context.filesDir, "timers.json")) }
     val location = slot("Location") { Location(context) }
     val media = slot("Music control") { Media(context, ComponentName(context, Listener::class.java)) }
     val maildroid = slot("Maildroid") { Maildroid(context) }

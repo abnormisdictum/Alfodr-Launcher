@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import launcher.contracts.Appointment
 import launcher.contracts.Days
+import launcher.contracts.RunningTimer
 
 /** What is [on] in [days], in words: one line each, under its day when there are several. */
 fun agenda(on: List<Appointment>, days: Days, today: LocalDate, named: (Appointment) -> String = { "" }): String {
@@ -24,6 +25,16 @@ internal fun whenIs(one: Appointment, today: LocalDate = LocalDate.now()): Strin
 
 /** One moment, such as "Tomorrow, Friday 25 December, 07:30". */
 fun moment(at: LocalDateTime, today: LocalDate = LocalDate.now()): String = "${nameOf(at.toLocalDate(), today)}, ${clock(at)}"
+
+/** What the [timers] and the next [alarm] are at [now], in words. */
+fun timersAndAlarm(timers: List<RunningTimer>, alarm: LocalDateTime?, now: Long): String {
+    val running = timers.joinToString(" ") { timer ->
+        val name = "Your ${timer.label.lowercase()} timer for ${length(timer.seconds)}".replace("  ", " ")
+        val left = ((timer.ends - now) / 1000).toInt()
+        if (left > 0) "$name has ${length(left)} left." else "$name is over."
+    }.ifEmpty { "The launcher set no timer in the last day." }
+    return running + if (alarm == null) " No alarm is set." else " The next alarm rings ${moment(alarm)}."
+}
 
 /** "Tomorrow, Friday 25 December". */
 private fun nameOf(day: LocalDate, today: LocalDate): String {

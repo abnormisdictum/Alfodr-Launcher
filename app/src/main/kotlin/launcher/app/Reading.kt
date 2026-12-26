@@ -7,7 +7,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import launcher.communication.agenda
 import launcher.communication.freeTimes
-import launcher.communication.moment
+import launcher.communication.timersAndAlarm
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.Alert
@@ -144,11 +144,11 @@ class Reading(private val modules: Modules, private val phone: Phone, private va
 
     private fun named(one: Appointment) = shelf.mark("event", one)
 
-    fun nextAlarm(): String = modules.clock.use { it.nextAlarm() }?.let { "The next alarm rings ${moment(dateTime(it))}. Android doesn't show the others, nor any timers." } ?: "No alarm is set. Android doesn't show timers."
-
-    /** What the person had done in the last day without an AI. */
-    fun commands(): String = modules.chats.use { it.commands(System.currentTimeMillis() - DateUtils.DAY_IN_MILLIS) }
-        .joinToString("\n") { "${moment(dateTime(it.at))}, ${if (it.mine) "the user said" else "the launcher answered"}: ${it.text}" }.ifEmpty { "There were no quick commands in the last day." }
+    /** The timers that the launcher started, and the next alarm. */
+    fun timers(): String {
+        val now = System.currentTimeMillis()
+        return timersAndAlarm(modules.timers.use { it.latest(now) }, modules.clock.use { it.nextAlarm() }?.let(::dateTime), now)
+    }
 
     private fun dateTime(at: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(at), ZoneId.systemDefault())
 

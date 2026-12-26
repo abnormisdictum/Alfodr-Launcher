@@ -15,9 +15,6 @@ class Chats(private val folder: File) {
     /** The conversation going on at [now]; a new one after ten quiet minutes. */
     fun current(now: Long): Chat = all().firstOrNull()?.takeIf { !it.copied && now - it.changed < QUIET_MS } ?: new()
 
-    /** What was said since [from] in quick commands, which are done without an AI, the oldest first. */
-    fun commands(from: Long): List<Line> = all().flatMap(Chat::lines).filter { it.command && it.at >= from }.sortedBy(Line::at)
-
     fun new() = Chat(UUID.randomUUID().toString())
 
     fun add(chat: Chat, line: Line): Chat = chat.copy(lines = chat.lines + line).also(::save)

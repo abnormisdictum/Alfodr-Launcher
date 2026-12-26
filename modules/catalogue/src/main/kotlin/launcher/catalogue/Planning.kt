@@ -37,8 +37,7 @@ internal val CALENDAR_TOOLS = listOf(
 )
 
 internal val CLOCK_TOOLS = listOf(
-    Offer(Tool("next_alarm", "See when the next alarm rings. The other alarms and all timers can't be seen."), Domain.CLOCK) { Action.NextAlarm },
-    Offer(Tool("recent_commands", "See what the user set or did in the last day by a quick command, such as a timer or an alarm, which you weren't told about. Look here when they ask about something that they just set."), Domain.CLOCK) { Action.RecentCommands },
+    Offer(Tool("see_timers", "See the timers and the alarm that are set: how long each timer still runs, and when the next alarm rings. Look here when the user asks about something that they just set, also when you don't know of it."), Domain.CLOCK) { Action.SeeTimers },
     Offer(Tool("dismiss_alarm", "Have the clock app switch an alarm off, the next one if you give neither time nor label. The user is asked first.", mapOf("time" to "When it rings", "label" to "Its name"), setOf("time", "label")), Domain.CLOCK) { Action.DismissAlarm(if (maybe("time").isEmpty()) null else time(), maybe("label")) },
     Offer(Tool("snooze_alarm", "Have the clock app ring the alarm that rings now again later. The user is asked first.", mapOf("minutes" to "How many minutes later"), setOf("minutes")), Domain.CLOCK) { Action.SnoozeAlarm(if (maybe("minutes").isEmpty()) null else number("minutes", 1..60)) },
     Offer(Tool("stop_timer", "Stop the timers that have run out. One that still runs can only be stopped in the clock app."), Domain.CLOCK) { Action.StopTimer },
