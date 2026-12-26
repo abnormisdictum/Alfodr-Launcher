@@ -24,7 +24,7 @@ class Contacts(private val context: Context) {
     private fun isNumber(said: String) = said.count(Char::isDigit) >= 3 && said.none(Char::isLetter)
 
     private fun all(): List<Person> {
-        val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER, Phone.NORMALIZED_NUMBER, Phone.TYPE, Phone.LABEL)
+        val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER, Phone.NORMALIZED_NUMBER, Phone.TYPE, Phone.LABEL, Phone.IS_SUPER_PRIMARY)
         val rows = try {
             context.contentResolver.query(Phone.CONTENT_URI, columns, null, null, Phone.IS_SUPER_PRIMARY + " DESC")
         } catch (refused: SecurityException) {
@@ -37,6 +37,7 @@ class Contacts(private val context: Context) {
         name = row.getString(0).orEmpty(),
         number = row.getString(2) ?: row.getString(1).orEmpty(),
         kind = Phone.getTypeLabel(context.resources, row.getInt(3), row.getString(4)).toString(),
+        usual = row.getInt(5) == 1,
     )
 
     private companion object {

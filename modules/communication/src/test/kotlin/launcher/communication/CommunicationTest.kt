@@ -9,8 +9,10 @@ import java.util.Locale
 import launcher.contracts.Action
 import launcher.contracts.Appointment
 import launcher.contracts.Card
+import launcher.contracts.Choice
 import launcher.contracts.Days
 import launcher.contracts.Person
+import launcher.contracts.Sim
 import launcher.contracts.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,6 +68,18 @@ class CommunicationTest {
         runCurrent()
         communication.hear("never mind")
         assertNull(answer.await())
+    }
+
+    @Test fun `a choice can hold from now on`() = runTest {
+        val answer = async { communication.choose(Card.Choose("Which SIM?", listOf("Work", "Home"), canKeep = true)) }
+        runCurrent()
+        communication.hear("always the second one")
+        assertEquals(Choice(1, always = true), answer.await())
+    }
+
+    @Test fun `names the SIM card before the yes`() {
+        val card = question(Action.Call(Person("Anna", "0147"), sim = Sim(2, "Work", roaming = true)))
+        assertEquals(listOf("Anna" to "0147", "SIM card" to "Work, abroad now: it may cost more"), card.details)
     }
 
     @Test fun `shows both languages of a translated message`() {

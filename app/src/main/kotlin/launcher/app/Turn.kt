@@ -7,7 +7,9 @@ import launcher.backend.phoneBriefing
 import launcher.backend.phoneCall
 import launcher.backend.withoutPhoneCall
 import launcher.contracts.Action
+import launcher.contracts.Asks
 import launcher.contracts.Chat
+import launcher.contracts.Domain
 import launcher.contracts.Line
 import launcher.contracts.Message
 import launcher.contracts.Mind
@@ -18,12 +20,18 @@ import launcher.contracts.Use
 import launcher.contracts.Whose
 
 /** One request, from the words to the answer: a simple command is done at once, anything else goes to the AI with the tools of this phone. */
-class Turn(private val modules: Modules, private val doer: Doer, private val upkeep: Upkeep) {
+class Turn(private val modules: Modules, private val phone: Phone, private val doer: Doer, private val upkeep: Upkeep) {
     private val agent = AgentKeeper(modules, upkeep)
     private var chat: Chat? = null
 
     /** Whose words the chat has taken in so far: after those of others, more needs a yes. */
     private var takenIn = Whose.OWN
+
+    /** The parts of the phone that the agent may read in this chat: each takes one yes. */
+    private var shared = emptySet<Domain>()
+
+    /** The parts of the phone that the model asked for the tools of in this chat. */
+    private var found = emptySet<Domain>()
 
     /** Shows the conversation going on, or none after ten quiet minutes. */
     fun show() {
@@ -70,15 +78,28 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
         // Anything the agent read may be behind its answers, and they stay in the chat that a model gets to see too.
         takenIn = maxOf(takenIn, Whose.STRANGE)
         var message = Outcome((if (talk.begun) briefing() else "") + words)
+        var about: Domain? = null
+        val asks = modules.settings.use { it.read() }.asks
         repeat(MOST_STEPS) {
-            val answer = doer.perform(Action.AskAgent(talk.id, message.text), aloud, message.words, writing(reader)).text
+            val outcome = doer.perform(Action.AskAgent(talk.id, message.text, about, asks), aloud, if (mayHave(about, asks)) Whose.STRANGE else message.words, writing(reader))
+            if (!outcome.agreed) return outcome.text
+            if (message.words == Whose.PRIVATE) shared = shared + setOfNotNull(about)
+            val answer = outcome.text
             showWriting("")
             val call = phoneCall(answer) ?: return answer.ifBlank { throw Problem("The agent gave no answer. Please try again.") }
             // As below: all is said before anything is done.
             reader?.finish(withoutPhoneCall(answer))
             message = onPhone(call, aloud)
+            about = modules.catalogue.use { it.domainOf(call) }
         }
         throw Problem("That took too many steps. Try asking for one thing at a time.")
+    }
+
+    /** Whether an earlier yes in this chat covers what was read [about] a part of the phone. */
+    private fun mayHave(about: Domain?, asks: Asks) = when (asks) {
+        Asks.EVERY_TIME -> false
+        Asks.ONCE_PER_PART -> about in shared
+        Asks.ONCE_PER_CHAT -> shared.isNotEmpty()
     }
 
     /** Shows and reads what the agent writes. No words yet means that it begins anew. */
@@ -102,7 +123,7 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
         Outcome("The phone's result: not done. ${wrong.message}")
     }
 
-    private fun briefing() = phoneBriefing(modules.catalogue.use { it.phoneTools() }, modules.settings.use { it.read() }.wishes)
+    private fun briefing() = phoneBriefing(modules.catalogue.use { it.domains(phone.offered) }, modules.settings.use { it.read() }.wishes)
 
     /** Lets the AI answer, and does what it asks for in between, a few times at most. */
     private suspend fun think(aloud: Boolean, reader: Reader?): String {
@@ -124,13 +145,15 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
     /** What the AI is told came of its [call]. What goes wrong is told too, so that it can say so or try another way. */
     private suspend fun result(call: ToolCall, aloud: Boolean): String = try {
         modules.detail("The AI wants ${call.tool} with ${call.values.keys}")
-        perform(modules.catalogue.use { it.action(call) }, aloud)
+        val action = modules.catalogue.use { it.action(call) }
+        if (action is Action.SearchTools) found = found + action.domain
+        perform(action, aloud)
     } catch (wrong: Problem) {
         modules.detail("${call.tool} wasn't done: ${wrong.message}")
         "Not done: ${wrong.message}"
     }
 
-    private fun tools(mind: Mind) = modules.catalogue.use { it.tools(small = mind.onPhone) }
+    private fun tools(mind: Mind) = modules.catalogue.use { it.tools(small = mind.onPhone, phone.offered, found) }
 
     /** The phone's engine reads slowly, so it gets less. The time comes last there: it keeps in mind all that is the same as before, and only that. */
     private fun prompt(mind: Mind): List<Message> {
@@ -170,7 +193,7 @@ class Turn(private val modules: Modules, private val doer: Doer, private val upk
     }
 
     private fun keep(now: Chat) {
-        if (now.id != chat?.id) takenIn = Whose.OWN
+        if (now.id != chat?.id) { takenIn = Whose.OWN; shared = emptySet(); found = emptySet() }
         chat = now
         modules.communication.use { talk -> talk.show { it.copy(lines = now.lines, writing = "") } }
     }

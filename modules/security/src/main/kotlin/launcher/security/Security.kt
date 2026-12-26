@@ -13,12 +13,12 @@ class Security {
     fun check(action: Action, locked: Boolean, words: Whose): Verdict = when {
         locked -> Verdict.No("Unlock your phone first.")
         reachesSomeone(action) || keepsSomething(action) -> Verdict.Ask
-        words != Whose.OWN && leavesTheLauncher(action) -> Verdict.Ask
+        words != Whose.OWN && (leavesTheLauncher(action) || action is Action.ClearNotifications) -> Verdict.Ask
         words == Whose.PRIVATE && action is Action.AskAgent -> Verdict.Ask
         else -> Verdict.Go
     }
 
-    private fun reachesSomeone(action: Action) = action is Action.Call || action is Action.SendText || action is Action.WriteWhatsApp || action is Action.Reply
+    private fun reachesSomeone(action: Action) = action is Action.Call || action is Action.SendText || action is Action.WriteInApp || action is Action.Reply
 
     /** What stays: in the server's memory, or in a calendar that others may see. */
     private fun keepsSomething(action: Action) = action is Action.Remember || action is Action.AddAppointment
@@ -31,7 +31,7 @@ class Security {
 
     /** Whose words are in what [action] gives back. */
     fun wordsOf(action: Action): Whose = when (action) {
-        is Action.ReadTexts, is Action.ReadNotifications, is Action.MissedCalls, is Action.ReadCalendar -> Whose.PRIVATE
+        is Action.ReadTexts, is Action.ReadNotifications, is Action.RecentCalls, is Action.ReadCalendar -> Whose.PRIVATE
         is Action.AskAgent -> Whose.STRANGE
         else -> Whose.OWN
     }

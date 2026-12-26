@@ -1,0 +1,84 @@
+package launcher.app
+
+import android.text.format.DateUtils
+import java.time.LocalDate
+import launcher.communication.agenda
+import launcher.contracts.Access
+import launcher.contracts.Alert
+import launcher.contracts.Arrived
+import launcher.contracts.CallKind
+import launcher.contracts.Days
+import launcher.contracts.OwnCalendar
+import launcher.contracts.Person
+import launcher.contracts.Problem
+
+/** Reads what is on the phone, and tells it in words. Login codes are hidden here, before anything else sees them. */
+class Reading(private val modules: Modules, private val phone: Phone) {
+
+    suspend fun texts(from: String): String {
+        phone.need(Access.READ_TEXTS)
+        val named = modules.texts.use { it.latest(lately()) }.map { text -> text.copy(from = nameOf(text.from), text = modules.security.use { it.hideCodes(text.text) }) }
+        val wanted = named.filter { from.isBlank() || it.from.contains(from.trim(), ignoreCase = true) }.take(MOST)
+        return if (wanted.isEmpty()) "No texts in the last two days." else told(wanted)
+    }
+
+    /** The SIM card that the last text from [person] came to, if the launcher may see that. */
+    fun simOfLastText(person: Person): Int? =
+        if (Access.READ_TEXTS in phone.granted) modules.texts.use { it.latest(lately()) }.find { it.sim != null && sameNumber(it.from, person.number) }?.sim else null
+
+    suspend fun notifications(from: String): String {
+        val lines = alerts(from).take(MOST).map { alert -> oneLine(Arrived(listOf(alert.app, alert.from).filter(String::isNotEmpty).joinToString(", "), alert.text, alert.at)) }
+        return if (lines.isEmpty()) "No notifications are waiting." else lines.joinToString("\n") { line -> modules.security.use { it.hideCodes(line) } }
+    }
+
+    /** What waits from the person or app called [from], or from all when it is empty. */
+    suspend fun alerts(from: String): List<Alert> {
+        phone.need(Access.NOTIFICATIONS)
+        return modules.notifications.use { it.waiting() }.filter { it.from.contains(from.trim(), ignoreCase = true) || it.app.contains(from.trim(), ignoreCase = true) }
+    }
+
+    suspend fun calls(kind: CallKind): String {
+        phone.need(Access.MISSED_CALLS)
+        val calls = modules.calls.use { it.recent(kind, lately()) }
+        return if (calls.isEmpty()) "No such calls in the last two days." else told(calls)
+    }
+
+    suspend fun agenda(days: Days): String {
+        phone.need(Access.CALENDAR)
+        val read = calendars()
+        if (read.isEmpty()) throw Problem("The launcher finds no calendar on this phone to read. See Settings, Calendars.")
+        val on = modules.calendar.use { it.on(days, without = calendarsOff()) }
+        return agenda(on, days, LocalDate.now()) + if (on.isEmpty()) " I looked in: ${read.joinToString { it.name }}." else ""
+    }
+
+    suspend fun calendarNames(): String {
+        phone.need(Access.CALENDAR)
+        return calendars().joinToString("\n") { "${it.name} (${it.source})" + if (it.writable) "" else ", can only be read" }.ifEmpty { "There are no calendars." }
+    }
+
+    /** The calendars that the person didn't switch off. */
+    fun calendars(): List<OwnCalendar> = calendarsOff().let { off -> modules.calendar.use { it.all() }.filter { it.id !in off } }
+
+    private fun calendarsOff() = modules.settings.use { it.read() }.calendarsOff
+
+    /** One line for each, with its SIM card when there are several. */
+    private fun told(arrived: List<Arrived>): String {
+        val sims = if (Access.SIM_CARDS in phone.granted) modules.sims.use { it.all() }.takeIf { it.size > 1 }.orEmpty() else emptyList()
+        return arrived.joinToString("\n") { one -> oneLine(one) + (sims.find { it.id == one.sim }?.let { " (SIM card ${it.name})" } ?: "") }
+    }
+
+    private fun oneLine(arrived: Arrived) = "${arrived.from}, ${DateUtils.getRelativeTimeSpanString(arrived.at)}: ${arrived.text}"
+
+    /** Without access to the contacts, a number is still a name. */
+    private fun nameOf(number: String) = if (Access.CONTACTS in phone.granted) modules.contacts.use { it.nameOf(number) } else number
+
+    /** Numbers are written with or without their country code, so only their ends are compared. */
+    private fun sameNumber(one: String, other: String) = one.filter(Char::isDigit).takeLast(COMPARED).let { it.length == COMPARED && other.filter(Char::isDigit).endsWith(it) }
+
+    private fun lately() = System.currentTimeMillis() - 2 * DateUtils.DAY_IN_MILLIS
+
+    private companion object {
+        const val MOST = 15
+        const val COMPARED = 9
+    }
+}

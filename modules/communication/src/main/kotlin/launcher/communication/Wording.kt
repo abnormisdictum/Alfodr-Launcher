@@ -1,21 +1,45 @@
 package launcher.communication
 
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
+import launcher.contracts.Access
 import launcher.contracts.Action
+import launcher.contracts.Asks
 import launcher.contracts.App
 import launcher.contracts.Card
+import launcher.contracts.Messenger
 import launcher.contracts.Person
+import launcher.contracts.Sim
 
 /** The question to ask before [action]: exactly what will be done, so that the yes is to that. */
 fun question(action: Action): Card.Confirm = when (action) {
-    is Action.Call -> Card.Confirm("Call ${action.to.name}?", listOf(action.to.name to numberOf(action.to)), "Call", "Don't call")
-    is Action.SendText -> Card.Confirm("Send this to ${action.to.name}?", listOf(action.to.name to "Text message, " + numberOf(action.to)) + message(action.text, action.language, action.original), "Send", "Don't send")
-    is Action.WriteWhatsApp -> Card.Confirm("Write this to ${action.to.name}?", listOf(action.to.name to "WhatsApp, " + numberOf(action.to)) + message(action.text, action.language, action.original), "Open WhatsApp", "Don't write")
+    is Action.Call -> Card.Confirm("Call ${action.to.name}?", listOf(action.to.name to numberOf(action.to)) + sim(action.sim) + if (action.speaker) listOf("Speaker" to "On") else emptyList(), "Call", "Don't call")
+    is Action.SendText -> Card.Confirm("Send this to ${action.to.name}?", listOf(action.to.name to "Text message, " + numberOf(action.to)) + sim(action.sim) + message(action.text, action.language, action.original), "Send", "Don't send")
+    is Action.WriteInApp -> Card.Confirm("Write this to ${action.to.name}?", listOf(action.to.name to "${nameOf(action.app)}, " + numberOf(action.to)) + message(action.text, action.language, action.original), "Open ${nameOf(action.app)}", "Don't write")
     is Action.Reply -> Card.Confirm("Reply to ${action.to.from}?", listOf(action.to.from to action.to.app) + message(action.text, action.language, action.original), "Send", "Don't send")
     is Action.Remember -> Card.Confirm("Remember this?", listOf("In the Launcher project's memory" to action.note), "Remember", "No")
-    is Action.AddAppointment -> Card.Confirm("Add this to your calendar?", listOf("What" to action.what.title, "When" to whenIs(action.what), "Calendar" to action.calendar?.name.orEmpty()).filter { it.second.isNotEmpty() }, "Add", "Don't add")
-    is Action.AskAgent -> Card.Confirm("Give this to your agent?", listOf("On your server" to action.text), "Give it", "Don't")
+    is Action.AddAppointment -> Card.Confirm("Add this to your calendar?", listOf("What" to action.what.title, "When" to whenIs(action.what), "Where" to action.what.place, "Calendar" to action.calendar?.name.orEmpty()).filter { it.second.isNotEmpty() }, "Add", "Don't add")
+    is Action.AskAgent -> Card.Confirm("Give this to your agent?", listOf("On your server" to action.text) + fromNowOn(action), "Give it", "Don't")
     else -> Card.Confirm("Do this?", listOf("What" to doing(action)), "Yes", "No")
 }
+
+private fun nameOf(app: Messenger?) = app?.label ?: "a messenger app"
+
+private fun sim(sim: Sim?) = if (sim == null) emptyList() else listOf("SIM card" to sim.name + if (sim.roaming) ", abroad now: it may cost more" else "")
+
+/** A yes counts for the whole chat, so that has to be said with the question. */
+private fun fromNowOn(action: Action.AskAgent): List<Pair<String, String>> {
+    val about = action.about ?: return emptyList()
+    return when (action.asks) {
+        Asks.EVERY_TIME -> emptyList()
+        Asks.ONCE_PER_PART -> listOf("In this chat" to "Your agent may then read more about ${about.about} without asking again.")
+        Asks.ONCE_PER_CHAT -> listOf("In this chat" to "Your agent may then read anything on the phone that you allowed the launcher, without asking again.")
+    }
+}
+
+/** What the launcher says about [access] before Android asks. */
+fun question(access: Access) = Card.Confirm("Allow this?", listOf(access.label to access.why, "Then" to "Android asks too. Its question can cover more than this, but the launcher only uses what you switch on."), "Allow", "Don't allow")
 
 private fun numberOf(person: Person) = listOf(person.kind, person.number).filter(String::isNotEmpty).joinToString(", ")
 
@@ -28,9 +52,9 @@ fun doing(action: Action): String = when (action) {
     is Action.OpenShortcut -> "Opening ${action.shortcut.label} in ${action.shortcut.app.label}"
     is Action.Call -> "Calling ${action.to.name}"
     is Action.SendText -> "Sent to ${action.to.name}"
-    is Action.WriteWhatsApp -> "Ready in WhatsApp. Press Send there."
+    is Action.WriteInApp -> "Ready in ${nameOf(action.app)}. Press Send there."
     is Action.Timer -> length(action.seconds) + ", starting now"
-    is Action.Alarm -> "Alarm set for %02d:%02d".format(action.hour, action.minute)
+    is Action.Alarm -> "Alarm set for %02d:%02d".format(action.hour, action.minute) + if (action.days.isEmpty()) "" else ", every " + action.days.joinToString { DayOfWeek.of(it).getDisplayName(TextStyle.FULL, Locale.ENGLISH) }
     is Action.Navigate -> "Opening the way to ${action.place}"
     is Action.Play -> "Asking ${action.app?.let(App::label) ?: "your music app"} for “${action.what}”"
     is Action.SearchWeb -> "Searching the web for “${action.words}”"
@@ -47,7 +71,10 @@ fun doing(action: Action): String = when (action) {
     is Action.Reply -> "Reply handed to ${action.to.app}"
     is Action.ReadCalendar -> "Looking at your calendar"
     is Action.AddAppointment -> "It's in your calendar"
-    is Action.MissedCalls -> "Looking at missed calls"
+    is Action.RecentCalls -> "Looking at your calls"
+    is Action.ListCalendars -> "Looking at your calendars"
+    is Action.SearchTools -> "Looking at what the phone can do"
+    is Action.FindApp -> "Looking through your apps"
     is Action.SearchKnowledge -> "Searching Knowledge"
     is Action.AskAgent -> "Your agent is working on it"
     is Action.FindAppActions -> "Looking through your apps"

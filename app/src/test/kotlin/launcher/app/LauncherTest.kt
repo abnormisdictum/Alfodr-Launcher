@@ -196,7 +196,7 @@ class LauncherTest {
         answered("Rain at noon.")
         type("And on Sunday?")
         answered("Sunny.")
-        assertTrue("send_message" in fake.agentWasTold()[0] && fake.agentWasTold()[0].endsWith("Will it rain tomorrow?"))
+        assertTrue("- messages: " in fake.agentWasTold()[0] && "send_sms" !in fake.agentWasTold()[0] && fake.agentWasTold()[0].endsWith("Will it rain tomorrow?"))
         assertEquals("And on Sunday?", fake.agentWasTold()[1])
         assertEquals(1, fake.asked.count { it.first == "POST /api/chats" })
         assertTrue("no model stands between", fake.asked.none { it.first == "POST /v1/chat/completions" })
@@ -220,12 +220,50 @@ class LauncherTest {
 
     @Test fun `an agent gets private words only after a yes`() {
         choices = choices.copy(agent = helper)
-        shadowOf(app as Application).grantPermissions(Manifest.permission.READ_CALL_LOG)
+        shadowOf(app as Application).grantPermissions(Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        keepCalendar()
         open()
-        fake.agentReplies += """PHONE {"tool":"missed_calls","values":{}}"""
+        val calls = """PHONE {"tool":"recent_calls","values":{}}"""
+        fake.agentReplies += listOf(calls, "Nobody called.", calls, "Still nobody.", """PHONE {"tool":"read_calendar","values":{"days":"today"}}""")
         type("I wonder who tried to reach me")
         asked("Give this to your agent?")
         assertEquals(1, fake.agentWasTold().size)
+        picture("agent-private")
+        app.orchestrator.on(Event.Answer(true))
+        answered("Nobody called.")
+        // One yes is enough for the calls of this chat, but not for anything else.
+        type("And has anybody rung since then?")
+        answered("Still nobody.")
+        type("I wonder if I am busy later")
+        asked("Give this to your agent?")
+        assertTrue((view.card as Card.Confirm).details.any { "the calendar" in it.second })
+    }
+
+    @Test fun `an agent finds its tools by domain, and the person picks the number once`() {
+        choices = choices.copy(agent = helper)
+        know("Anna" to "+46700000001", "Anna" to "+46700000002")
+        open()
+        val call = """PHONE {"tool":"call","values":{"person":"Anna"}}"""
+        fake.agentReplies += listOf("""PHONE {"tool":"search_phone_tools","values":{"domain":"phone"}}""", call, "Not called.", call)
+        type("I should talk to Anna now")
+        asked("Which Anna?")
+        assertTrue("- call: " in fake.agentWasTold()[1] && "recent_calls" in fake.agentWasTold()[1])
+        rule.onNodeWithText("Always").performClick()
+        picture("choose-always")
+        rule.onNodeWithText("ending 0002", substring = true).performClick()
+        asked("Call Anna?")
+        assertEquals("+46700000002", view.choices.habits.single().id)
+        app.orchestrator.on(Event.Answer(false))
+        answered("Not called.")
+        type("I still should talk to Anna")
+        asked("Call Anna?")
+        app.orchestrator.on(Event.Answer(false))
+        waitFor("quiet") { view.card == null && view.doing.isEmpty() }
+        app.orchestrator.on(Event.Go(Page.HABITS))
+        rule.onNodeWithText("Number of Anna").assertExists()
+        picture("habits")
+        rule.onNodeWithText("Number of Anna").performClick()
+        waitFor("it to be forgotten") { view.choices.habits.isEmpty() }
     }
 
     @Test fun `without the server, an agent says so`() {
@@ -414,6 +452,7 @@ class LauncherTest {
     }
 
     @Test fun `shows a translated message and what it says before it is sent`() {
+        install(app, "com.whatsapp" to "WhatsApp")
         open()
         fake.says("Llego diez minutos tarde.")
         type("WhatsApp Lucía in Spanish that I'm running ten minutes late")

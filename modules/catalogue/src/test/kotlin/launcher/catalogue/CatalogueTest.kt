@@ -1,11 +1,14 @@
 package launcher.catalogue
 
 import java.time.LocalDate
+import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.Alert
 import launcher.contracts.App
 import launcher.contracts.Appointment
 import launcher.contracts.Days
+import launcher.contracts.Domain
+import launcher.contracts.Messenger
 import launcher.contracts.Person
 import launcher.contracts.Problem
 import launcher.contracts.SettingsPage
@@ -24,6 +27,8 @@ class CatalogueTest {
     private val notes = App("org.notes", "Simple Notes")
     private val apps = listOf(maps, spotify, notes, App("org.clock", "Clock"))
     private val catalogue = Catalogue({ apps }, { LocalDate.of(2026, 12, 24) }, { listOf(Shortcut(notes, "new", "New note"), Shortcut(spotify, "find", "Search")) })
+
+    private val all = Access.entries.toSet()
 
     private fun said(expected: Action?, vararg words: String) = words.forEach { assertEquals(it, expected, catalogue.command(it)) }
 
@@ -45,7 +50,7 @@ class CatalogueTest {
     @Test fun `understands messages`() {
         said(Action.SendText(Person("Sam"), "I'm running ten minutes late"), "Text Sam that I’m running ten minutes late", "send a text to Sam saying I'm running ten minutes late.")
         said(Action.SendText(Person("Lucía"), "I'm late", "Spanish"), "Text Lucía in Spanish that I'm late")
-        said(Action.WriteWhatsApp(Person("Sam Okafor"), "On my way"), "WhatsApp Sam Okafor: on my way")
+        said(Action.WriteInApp(Person("Sam Okafor"), Messenger.WHATSAPP, "On my way"), "WhatsApp Sam Okafor: on my way")
         said(null, "text Sam")
     }
 
@@ -127,13 +132,37 @@ class CatalogueTest {
         assertThrows(Problem::class.java) { action("delete_everything") }
     }
 
-    @Test fun `offers an agent what only the phone can do`() {
-        val names = catalogue.phoneTools().map { it.name }
-        assertTrue("send_message" in names && "read_calendar" in names)
-        assertTrue(listOf("search_web", "search_knowledge", "remember").none { it in names })
+    @Test fun `offers an AI the tools of one domain at a time`() {
+        fun names(domain: Domain, allowed: Set<Access> = all) = catalogue.tools(domain, allowed).map { it.name }
+        assertEquals(listOf("send_sms", "write_in_app", "read_sms"), names(Domain.MESSAGES))
+        assertEquals(listOf("send_sms", "write_in_app"), names(Domain.MESSAGES, all - Access.READ_TEXTS))
+        assertTrue(Domain.NOTIFICATIONS !in catalogue.domains(all - Access.NOTIFICATIONS))
+        assertEquals(Domain.entries, catalogue.domains(all))
+        assertEquals(Domain.PHONE, catalogue.domainOf(ToolCall("1", "missed_calls", emptyMap())))
+        assertEquals(Action.SearchTools(Domain.CLOCK), catalogue.action(ToolCall("1", "search_phone_tools", mapOf("domain" to "clock"))))
     }
 
-    @Test fun `every tool names only its own inputs as optional`() = catalogue.tools(small = false).forEach { assertTrue(it.name, it.inputs.keys.containsAll(it.optional)) }
+    @Test fun `a model gets the tools of the domains it found, and no name twice`() {
+        val before = catalogue.tools(small = false, all)
+        assertTrue(before.none { it.name == "send_sms" })
+        val after = catalogue.tools(small = false, all, setOf(Domain.PHONE, Domain.MESSAGES))
+        assertEquals(after.size, after.distinctBy { it.name }.size)
+        assertTrue("sim" in after.single { it.name == "call" }.inputs && after.any { it.name == "send_sms" })
+        assertTrue(catalogue.tools(small = true, all).size == 12)
+    }
+
+    @Test fun `takes SIM cards, weekdays and calendars`() {
+        fun action(tool: String, vararg values: Pair<String, String>) = catalogue.action(ToolCall("1", tool, mapOf(*values)))
+        assertEquals(Action.Call(Person("Anna"), "work", speaker = true), action("call", "person" to "Anna", "sim" to "work", "speaker" to "yes"))
+        assertEquals(Action.Alarm(7, 0, days = listOf(1, 5)), action("set_alarm", "time" to "7:00", "days" to "Mondays and Friday"))
+        assertEquals("Family", (action("add_event", "title" to "Dentist", "day" to "friday", "calendar" to "Family") as Action.AddAppointment).said)
+        assertEquals(Action.WriteInApp(Person("Sam"), null, "Hi"), action("write_in_app", "person" to "Sam", "message" to "Hi"))
+        assertThrows(Problem::class.java) { action("write_in_app", "person" to "Sam", "message" to "Hi", "app" to "Fax") }
+        assertThrows(Problem::class.java) { action("set_alarm", "time" to "7:00", "days" to "someday") }
+        assertEquals(listOf(2, 1), catalogue.link(Action.Alarm(7, 0, days = listOf(1, 7)))!!.extras["android.intent.extra.alarm.DAYS"])
+    }
+
+    @Test fun `every tool names only its own inputs as optional`() = (catalogue.tools(small = false, all) + Domain.entries.flatMap { catalogue.tools(it, all) }).forEach { assertTrue(it.name, it.inputs.keys.containsAll(it.optional)) }
 
     @Test fun `finds app actions`() {
         assertEquals("org.notes/new: New note (Simple Notes)", catalogue.find("make a new note"))
@@ -142,9 +171,9 @@ class CatalogueTest {
 
     @Test fun `makes links, with what was said kept inside them`() {
         assertEquals("google.navigation:q=a%26mode%3Dw", catalogue.link(Action.Navigate("a&mode=w"))!!.address)
-        val link = catalogue.link(Action.WriteWhatsApp(Person("Sam", "+44 7700 900162"), "Hi & bye"))!!
+        val link = catalogue.link(Action.WriteInApp(Person("Sam", "+44 7700 900162"), Messenger.WHATSAPP, "Hi & bye"))!!
         assertEquals("https://wa.me/447700900162?text=Hi%20%26%20bye com.whatsapp", "${link.address} ${link.app}")
-        assertThrows(Problem::class.java) { catalogue.link(Action.WriteWhatsApp(Person("Sam", "07700 900162"), "Hi")) }
+        assertThrows(Problem::class.java) { catalogue.link(Action.WriteInApp(Person("Sam", "07700 900162"), Messenger.WHATSAPP, "Hi")) }
         assertNull(catalogue.link(Action.Torch(true)))
     }
 }

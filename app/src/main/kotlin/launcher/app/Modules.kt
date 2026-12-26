@@ -16,6 +16,7 @@ import launcher.calendar.PhoneCalendar
 import launcher.calls.Calls
 import launcher.catalogue.Catalogue
 import launcher.chats.Chats
+import launcher.chooser.Chooser
 import launcher.communication.Communication
 import launcher.connection.ConnectionManager
 import launcher.contacts.Contacts
@@ -45,6 +46,7 @@ import launcher.router.DataRouter
 import launcher.scanner.AppScanner
 import launcher.security.Security
 import launcher.settings.SettingsHandler
+import launcher.sims.Sims
 import launcher.sound.SoundBox
 import launcher.texts.Texts
 import launcher.translator.Translator
@@ -77,6 +79,8 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val translator = slot("Translator") { Translator() }
     val links = slot("App links") { DeepLinks(context) }
     val contacts = slot("Contacts") { Contacts(context) }
+    val sims = slot("SIM cards") { Sims(context) }
+    val chooser = slot("Chooser") { Chooser() }
     val calls = slot("Calls") { Calls(context) }
     val calendar = slot("Calendar") { PhoneCalendar(context) }
     val texts = slot("Texts") { Texts(context) }

@@ -4,16 +4,17 @@ import java.net.URLEncoder
 import launcher.contracts.Action
 import launcher.contracts.App
 import launcher.contracts.Link
+import launcher.contracts.Messenger
 import launcher.contracts.Problem
 
 /** The link that makes another app do [action], or null when no link does. */
 internal fun linkFor(action: Action, apps: List<App>): Link? = when (action) {
     is Action.Timer -> Link("android.intent.action.SET_TIMER", extras = mapOf(ALARM + "LENGTH" to action.seconds, ALARM + "MESSAGE" to action.label, ALARM + "SKIP_UI" to true))
-    is Action.Alarm -> Link("android.intent.action.SET_ALARM", extras = mapOf(ALARM + "HOUR" to action.hour, ALARM + "MINUTES" to action.minute, ALARM + "MESSAGE" to action.label, ALARM + "SKIP_UI" to true))
+    is Action.Alarm -> Link("android.intent.action.SET_ALARM", extras = mapOf(ALARM + "HOUR" to action.hour, ALARM + "MINUTES" to action.minute, ALARM + "MESSAGE" to action.label, ALARM + "SKIP_UI" to true) + if (action.days.isEmpty()) emptyMap() else mapOf(ALARM + "DAYS" to action.days.map(::androidDay)))
     is Action.Navigate -> route(action.place, apps)
     is Action.Play -> Link("android.media.action.MEDIA_PLAY_FROM_SEARCH", app = action.app?.id.orEmpty(), extras = mapOf("query" to action.what, "android.intent.extra.focus" to "vnd.android.cursor.item/*"))
     is Action.SearchWeb -> Link("android.intent.action.WEB_SEARCH", extras = mapOf("query" to action.words))
-    is Action.WriteWhatsApp -> whatsApp(action)
+    is Action.WriteInApp -> message(action)
     else -> null
 }
 
@@ -21,9 +22,17 @@ internal fun linkFor(action: Action, apps: List<App>): Link? = when (action) {
 private fun route(place: String, apps: List<App>) =
     if (apps.any { it.id == GOOGLE_MAPS }) Link(VIEW, "google.navigation:q=" + encoded(place), GOOGLE_MAPS) else Link(VIEW, "geo:0,0?q=" + encoded(place))
 
-private fun whatsApp(action: Action.WriteWhatsApp): Link {
-    if (!action.to.number.startsWith("+")) throw Problem("WhatsApp needs ${action.to.name}'s number with its country code, such as +44. Add it in your contacts.")
-    return Link(VIEW, "https://wa.me/${action.to.number.filter(Char::isDigit)}?text=" + encoded(action.text), "com.whatsapp")
+/** Android's week begins on Sunday, which is 1. */
+private fun androidDay(day: Int) = day % 7 + 1
+
+private fun message(action: Action.WriteInApp): Link {
+    val app = requireNotNull(action.app)
+    if (!action.to.number.startsWith("+")) throw Problem("${app.label} needs ${action.to.name}'s number with its country code, such as +44. Add it in your contacts.")
+    val number = action.to.number.filter(Char::isDigit)
+    return when (app) {
+        Messenger.WHATSAPP, Messenger.WHATSAPP_BUSINESS -> Link(VIEW, "https://wa.me/$number?text=" + encoded(action.text), app.app)
+        Messenger.TELEGRAM -> Link(VIEW, "tg://resolve?phone=$number&text=" + encoded(action.text), app.app)
+    }
 }
 
 private fun encoded(text: String) = URLEncoder.encode(text, "UTF-8").replace("+", "%20")

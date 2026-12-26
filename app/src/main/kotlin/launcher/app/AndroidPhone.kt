@@ -56,6 +56,7 @@ class AndroidPhone(private val context: Context) : Phone {
         when (access) {
             Access.BRIGHTNESS -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
             Access.NOTIFICATIONS -> ask(StartActivityForResult(), notificationPage())
+            Access.QUIET_MODE -> ask(StartActivityForResult(), Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             Access.BUBBLE -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)))
             else -> ask(RequestMultiplePermissions(), permissions(access).toTypedArray())
         }
@@ -86,6 +87,9 @@ class AndroidPhone(private val context: Context) : Phone {
 
     private fun has(access: Access) = when (access) {
         Access.BRIGHTNESS -> Settings.System.canWrite(context)
+        Access.QUIET_MODE -> context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
+        // An approximate place is a place too.
+        Access.LOCATION -> permissions(access).any { context.checkSelfPermission(it) == PERMISSION_GRANTED }
         Access.BUBBLE -> Settings.canDrawOverlays(context)
         Access.NOTIFICATIONS -> listener?.let(context.getSystemService(NotificationManager::class.java)::isNotificationListenerAccessGranted) == true
         else -> permissions(access).all { context.checkSelfPermission(it) == PERMISSION_GRANTED }
@@ -99,8 +103,13 @@ class AndroidPhone(private val context: Context) : Phone {
         Access.MICROPHONE -> listOf(Manifest.permission.RECORD_AUDIO)
         Access.NOTIFY -> if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
         Access.CONTACTS -> listOf(Manifest.permission.READ_CONTACTS)
-        Access.CALENDAR -> listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        Access.CALENDAR -> listOf(Manifest.permission.READ_CALENDAR)
+        Access.CHANGE_CALENDAR -> listOf(Manifest.permission.WRITE_CALENDAR)
+        Access.ANSWER_CALLS -> listOf(Manifest.permission.ANSWER_PHONE_CALLS)
+        Access.LOCATION -> listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+        Access.QUIET_MODE -> listOf(Manifest.permission.ACCESS_NOTIFICATION_POLICY)
         Access.PHONE -> listOf(Manifest.permission.CALL_PHONE)
+        Access.SIM_CARDS -> listOf(Manifest.permission.READ_PHONE_STATE)
         Access.MISSED_CALLS -> listOf(Manifest.permission.READ_CALL_LOG)
         Access.SEND_TEXTS -> listOf(Manifest.permission.SEND_SMS)
         Access.READ_TEXTS -> listOf(Manifest.permission.READ_SMS)

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
+import launcher.communication.question
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.App
@@ -34,14 +35,15 @@ import launcher.contracts.Wake
  * shows what goes wrong. It does nothing itself. Everything here runs one after the other, off the
  * screen's thread.
  */
-class Orchestrator(private val modules: Modules, private val view: MutableStateFlow<View>, private val phone: Phone) {
+class Orchestrator(private val modules: Modules, private val view: MutableStateFlow<View>, private val android: Phone) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1) + CoroutineExceptionHandler { _, fault -> unexpected(fault) })
     private val upkeep = Upkeep(modules)
+    private val phone = SwitchedPhone(android, { modules.settings.use { it.read() }.switches }, { access, on -> upkeep.choose { it.copy(switches = it.switches + (access to on)) } }) { access -> modules.communication.use { it.confirm(question(access)) } }
     private val keeper = ModelKeeper(modules, phone)
     private val voice = Voice(modules, phone, scope, { upkeep.needModel(Use.HEAR) })
     private val widgets = WidgetKeeper(modules, phone, upkeep)
     private val consent = Consent(modules, voice)
-    private val turn = Turn(modules, Doer(modules, phone, consent, upkeep), upkeep)
+    private val turn = Turn(modules, phone, Doer(modules, phone, consent, upkeep), upkeep)
 
     /** The request being answered. There is one at a time: a new one ends it. */
     private var request: Job? = null
@@ -63,7 +65,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     /** Starts every module that has work to do from the beginning. Each on its own: one that fails doesn't stop the others. */
     fun start() {
-        run { upkeep.loadChoices(); if (!view.value.choices.setUp) go(Page.SETUP) }
+        run { upkeep.loadChoices(); keepSwitches(); if (!view.value.choices.setUp) go(Page.SETUP) }
         run { view.map(::state).distinctUntilChanged().collect(modules::detail) }
         run { upkeep.scanApps() }
         run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() } } } }
@@ -114,7 +116,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             Event.DoneSpeaking -> voice.finish()
             Event.Stop -> run { stop() }
             is Event.Answer -> run { modules.communication.use { it.answer(event.yes) } }
-            is Event.Pick -> run { modules.communication.use { it.pick(event.index) } }
+            is Event.Pick -> run { modules.communication.use { it.pick(event.choice) } }
             is Event.Go -> run { go(event.page) }
             Event.NewChat -> run { request?.cancelAndJoin(); turn.startAnew() }
             Event.ReadNotice -> notice("")
@@ -131,7 +133,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.Connect -> run { if (Build.VERSION.SDK_INT >= 37) phone.allow(Access.HOME_NETWORK); upkeep.connect(event.server) }
             is Event.Choose -> run { choose(event.choices) }
             Event.TryVoice -> run { notice(""); voice.say("Hello. This is how I sound.") }
-            is Event.Allow -> run { allow(event.access) }
+            is Event.Allow -> run { allow(event.access, event.on) }
             is Event.OpenSettings -> run { modules.phoneSettings.use { it.open(event.page) } }
             Event.BecomeHome -> run { phone.becomeHome(); view.update { it.copy(isHome = phone.isHome) } }
             is Event.Fetch -> run { notice(""); keeper.fetch(event.offer) }
@@ -164,7 +166,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private fun state(now: View) = "Page ${now.page}, on screen ${now.onScreen}, in use ${now.awake}, busy ${now.doing.isNotEmpty()}, listening ${now.listening}, question ${now.card != null}, bubble ${now.bubble}, allowed ${now.granted}, broken ${now.broken}"
 
     private suspend fun showCalendars() {
-        if (!phone.allow(Access.CALENDAR)) throw Problem("The launcher may not use your calendar yet. Allow it in Settings, Phone access.")
+        phone.need(Access.CALENDAR)
         val calendars = modules.calendar.use { it.all() }
         view.update { it.copy(calendars = calendars, granted = phone.granted) }
     }
@@ -306,8 +308,14 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     private fun pin(app: App, on: Boolean) = upkeep.choose { it.copy(pinned = if (on) (it.pinned + app.id).distinct().takeLast(MOST_PINNED) else it.pinned - app.id) }
 
-    private suspend fun allow(access: Access) {
-        if (access in phone.granted) modules.phoneSettings.use { it.open(SettingsPage.THIS_APP) } else phone.allow(access)
+    /** Earlier versions had no switches of their own: what Android had allowed by then stays on. */
+    private fun keepSwitches() {
+        val choices = view.value.choices
+        if (choices.setUp && choices.switches.isEmpty()) upkeep.choose { it.copy(switches = android.granted.associateWith { true }) }
+    }
+
+    private suspend fun allow(access: Access, on: Boolean) {
+        if (!phone.switch(access, on)) modules.phoneSettings.use { it.open(SettingsPage.THIS_APP) }
         view.update { it.copy(granted = phone.granted) }
     }
 

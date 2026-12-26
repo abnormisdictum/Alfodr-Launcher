@@ -48,6 +48,7 @@ class DeepLinks(private val context: Context) {
     private fun Intent.putValue(name: String, value: Any) = when (value) {
         is Int -> putExtra(name, value)
         is Boolean -> putExtra(name, value)
+        is List<*> -> putIntegerArrayListExtra(name, ArrayList(value.filterIsInstance<Int>()))
         else -> putExtra(name, value.toString())
     }
 }

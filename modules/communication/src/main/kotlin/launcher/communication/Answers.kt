@@ -3,7 +3,7 @@ package launcher.communication
 /** What a spoken answer to a yes-or-no question means. */
 enum class Said { YES, NO, UNCLEAR }
 
-private val YES = setOf("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "please", "do", "it", "that", "send", "call", "go", "ahead", "confirm", "correct", "right", "remember", "him", "her", "them", "open", "write", "add")
+private val YES = setOf("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "please", "do", "it", "that", "send", "call", "go", "ahead", "confirm", "correct", "right", "remember", "him", "her", "them", "open", "write", "add", "allow")
 private val NO = setOf("no", "nope", "not", "dont", "don", "stop", "cancel", "never", "wait", "nah")
 private val NOT_ENOUGH = setOf("please", "it", "that", "him", "her", "them", "do", "right", "go")
 
@@ -29,5 +29,8 @@ internal fun whichOne(heard: String, options: List<String>): Int? {
     if (counted.isNotEmpty()) return counted.singleOrNull() ?: counted.last().takeIf { "one" in words && counted.size == 2 && counted[0] == 0 }
     return options.indices.filter { at -> words.any { it in words(options[at]) && options.count { other -> it in words(other) } == 1 } }.singleOrNull()
 }
+
+/** Whether a choice that was [heard] is to hold from now on. */
+internal fun saysAlways(heard: String): Boolean = "always" in words(heard)
 
 private fun words(text: String) = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter(String::isNotEmpty).toSet()

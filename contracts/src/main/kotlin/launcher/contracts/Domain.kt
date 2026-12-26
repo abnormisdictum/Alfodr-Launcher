@@ -1,0 +1,14 @@
+package launcher.contracts
+
+/** One part of the phone, with tools of its own. An AI sees only the parts at first, and asks for the tools of one. */
+enum class Domain(val about: String) {
+    PHONE("calls"),
+    MESSAGES("text messages and messenger apps"),
+    CALENDAR("the calendar"),
+    CLOCK("alarms and timers"),
+    NOTIFICATIONS("notifications of all apps"),
+    APPS("the installed apps"),
+    MEDIA("music and media"),
+    PLACES("maps and places"),
+    DEVICE("phone settings"),
+}

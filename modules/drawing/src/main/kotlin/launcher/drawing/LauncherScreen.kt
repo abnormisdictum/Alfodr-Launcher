@@ -55,6 +55,7 @@ private fun PageOnScreen(view: View, on: (Event) -> Unit) = when (view.page) {
     Page.CONNECTIONS -> ConnectionsPage(view, on)
     Page.CHATS -> ChatsPage(view, on)
     Page.CALENDARS -> CalendarsPage(view, on)
+    Page.HABITS -> HabitsPage(view, on)
     Page.HOME_APP -> HomeAppPage(view, on)
 }
 
