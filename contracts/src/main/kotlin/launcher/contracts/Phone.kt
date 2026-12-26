@@ -154,10 +154,9 @@ sealed interface Action {
     data class ChangeAppointment(val id: String, val edit: Edit, val which: Which? = null, val old: Appointment? = null, val new: Appointment? = null, val guests: Int = 0, val overlaps: List<Appointment> = emptyList()) : Action
     data class DeleteAppointment(val id: String, val which: Which? = null, val old: Appointment? = null, val guests: Int = 0) : Action
     data class AnswerInvitation(val id: String, val going: Going, val old: Appointment? = null) : Action
-    data object NextAlarm : Action
 
-    /** Tells what the person lately had done by quick commands, which no AI hears of. */
-    data object RecentCommands : Action
+    /** Tells how long the timers still run that the launcher started, and when the next alarm rings. */
+    data object SeeTimers : Action
 
     /** Ends the alarm at [time] or called [label], or else the next one. */
     data class DismissAlarm(val time: LocalTime? = null, val label: String = "") : Action
@@ -212,3 +211,6 @@ enum class Whose { OWN, STRANGE, PRIVATE }
 
 /** Where the phone is: degrees, how many [metres] that may be off, and when that was. */
 data class Position(val latitude: Double, val longitude: Double, val metres: Int, val at: Long)
+
+/** A timer for [seconds] that the launcher started, which [ends] at that time (milliseconds). */
+data class RunningTimer(val ends: Long, val seconds: Int, val label: String)

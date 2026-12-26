@@ -15,9 +15,12 @@ import launcher.contracts.Theme
  */
 internal class Commands(private val apps: () -> List<App>, private val today: () -> LocalDate) {
 
-    private val rules: List<(String) -> Action?> = listOf(::timer, ::alarm, ::text, ::call, ::theme, ::torch, ::volume, ::settings, ::missed, ::notifications, ::clear, ::reply, ::calendar, ::translate, ::navigate, ::play, ::open)
+    private val rules: List<(String) -> Action?> = listOf(::whatIsSet, ::timer, ::alarm, ::text, ::call, ::theme, ::torch, ::volume, ::settings, ::missed, ::notifications, ::clear, ::reply, ::calendar, ::translate, ::navigate, ::play, ::open)
 
     fun read(said: String): Action? = rules.firstNotNullOfOrNull { rule -> rule(said.trim().trimEnd('.', '!', '?').replace('’', '\'')) }
+
+    /** Comes before [timer], which would take "What timer did I set for 5 minutes?" for a wish. */
+    private fun whatIsSet(said: String): Action? = Action.SeeTimers.takeIf { SET.any { it.matches(said) } && !Regex("(?i)\\b(how (do|can|to)|stop|cancel|and|then)\\b").containsMatchIn(said) }
 
     private fun timer(said: String): Action? {
         if (!Regex("(?i)^(set|start|make)?\\s*(a|an|the|my)?\\b.*\\btimer\\b.*").matches(said) || Regex("(?i)\\b(stop|cancel|how)\\b").containsMatchIn(said)) return null
@@ -89,6 +92,11 @@ internal class Commands(private val apps: () -> List<App>, private val today: ()
 
     private companion object {
         val TEXT = Regex("(?i)(?:(?:send a )?(text|message|whatsapp)|tell)(?: message)?(?: to)? (.+?)(?: in ([A-Z]\\p{L}+))?(?: that |, ?|: ?| saying | to say )(.+)")
+        val SET = listOf(
+            Regex("(?i)(?=.*\\b(my|set|left|remaining|runs?|running|going|active|over|next|there|have)\\b)(what|which|when|how|is|are|did|do i have|have i|show|check|any)\\b.*\\b(timers?|alarms?)\\b.*"),
+            Regex("(?i)(what|which)( reminders?)? (did i|have i|i)( just)? set( just now)?"),
+            Regex("(?i)how (long|much time)( is|'s| do i have)? left"),
+        )
         val NOTIFICATIONS = Regex("(?i)(?:read|show|check|what are|do i have|have i got|any)(?: me)?(?: any)?(?: my| the)?(?: new| latest)? notifications(?: from (.+))?")
         val CLEAR = Regex("(?i)(?:clear|dismiss)(?: all)?(?: my| the)? notifications(?: from (.+))?")
         val REPLY = Regex("(?i)reply to (.+?)(?: in ([A-Z]\\p{L}+))?(?: that |, ?|: ?| saying | with )(.+)")

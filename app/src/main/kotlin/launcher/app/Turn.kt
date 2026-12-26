@@ -154,7 +154,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     private suspend fun onPhone(call: ToolCall, aloud: Boolean): Outcome = try {
         modules.detail("The agent wants ${call.tool} with ${call.values.keys}")
         thinking?.does(stepOf(call))
-        doer.perform(modules.catalogue.use { it.action(call) }, aloud, Whose.STRANGE).let { Outcome("The phone's result: ${it.text}", it.words, file = it.file, pictures = it.pictures) }
+        doer.perform(modules.catalogue.use { it.action(call) }, aloud, Whose.STRANGE).also { modules.detail("${call.tool} gave ${it.text.length} letters") }.let { Outcome("The phone's result: ${it.text}", it.words, file = it.file, pictures = it.pictures) }
     } catch (wrong: Problem) {
         modules.detail("${call.tool} wasn't done: ${wrong.message}")
         Outcome("The phone's result: not done. ${wrong.message}")
@@ -185,7 +185,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         thinking?.does(stepOf(call))
         val action = modules.catalogue.use { it.action(call) }
         if (action is Action.SearchTools) found = found + action.domain
-        perform(action, aloud)
+        perform(action, aloud).also { modules.detail("${call.tool} gave ${it.length} letters") }
     } catch (wrong: Problem) {
         modules.detail("${call.tool} wasn't done: ${wrong.message}")
         "Not done: ${wrong.message}"

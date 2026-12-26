@@ -29,7 +29,7 @@ internal fun lastEnds(context: Context): String =
 @RequiresApi(30)
 private fun oneEnd(end: ApplicationExitInfo): String {
     val at = Instant.ofEpochMilli(end.timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime()
-    return "$at  ${end.processName}: ${nameOf(end.reason)}, status ${end.status}, with ${end.pss / 1024} MB. ${end.description.orEmpty()}" + if (end.reason == ApplicationExitInfo.REASON_ANR) "\n" + stuckAt(end) else ""
+    return "$at  ${end.processName}: ${nameOf(end.reason)}, status ${end.status}, with ${maxOf(end.pss, end.rss) / 1024} MB. ${end.description.orEmpty()}" + if (end.reason == ApplicationExitInfo.REASON_ANR) "\n" + stuckAt(end) else ""
 }
 
 /** What the launcher was doing while it gave no answer. */

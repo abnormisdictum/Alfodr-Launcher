@@ -12,6 +12,7 @@ import launcher.contracts.Messenger
 import launcher.contracts.PickedFile
 import launcher.contracts.Problem
 import launcher.contracts.RingMode
+import launcher.contracts.RunningTimer
 import launcher.contracts.Thought
 import launcher.contracts.Verdict
 import launcher.contracts.Whose
@@ -66,15 +67,15 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.OpenMail -> modules.links.use { it.open(requireNotNull(action.app)) }
             is Action.Prefer -> throw Problem("The launcher doesn't know what to remember.")
             is Action.Keep -> upkeep.keep(action.habit)
-            is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.AddContact, is Action.ChangeContact, is Action.Timer, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb,
+            is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.AddContact, is Action.ChangeContact, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb,
             is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.StopTimer, is Action.ShowClock, is Action.ShowPlace, is Action.ShareText, is Action.OpenPage, is Action.OpenCamera -> openLink(action, aloud)
+            is Action.Timer -> { openLink(action, aloud); keep(action) }
             is Action.FindAppointment -> return reading.appointments(action.words, action.days)
             is Action.FindFreeTime -> return reading.freeTimes(action.gap)
             is Action.ChangeAppointment -> modules.calendar.use { it.change(requireNotNull(action.old), requireNotNull(action.new), requireNotNull(action.which)) }
             is Action.DeleteAppointment -> modules.calendar.use { it.delete(requireNotNull(action.old), requireNotNull(action.which)) }
             is Action.AnswerInvitation -> modules.calendar.use { it.answer(requireNotNull(action.old), action.going) }
-            is Action.NextAlarm -> return reading.nextAlarm()
-            is Action.RecentCommands -> return reading.commands()
+            is Action.SeeTimers -> return reading.timers()
             is Action.PressButton -> modules.notifications.use { it.press(requireNotNull(action.alert), action.button) }
             is Action.OpenNotification -> modules.notifications.use { it.open(requireNotNull(action.alert)) }
             is Action.SnoozeNotification -> modules.notifications.use { it.snooze(requireNotNull(action.alert), action.minutes) }
@@ -125,6 +126,16 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.SearchTools -> return toolsInWords(modules.catalogue.use { it.tools(action.domain, phone.offered) }, choices(action.domain))
         }
         return doing(action)
+    }
+
+    /** Remembers a timer that was just started. It runs all the same when that fails. */
+    private fun keep(timer: Action.Timer) {
+        val now = System.currentTimeMillis()
+        try {
+            modules.timers.use { it.add(RunningTimer(now + timer.seconds * 1000L, timer.seconds, timer.label), now) }
+        } catch (broken: Problem) {
+            modules.note("A timer wasn't remembered", broken)
+        }
     }
 
     /** What there is to choose from in one part of the phone, as far as the launcher may see it already. */
