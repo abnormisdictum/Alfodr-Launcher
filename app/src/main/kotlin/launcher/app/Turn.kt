@@ -4,15 +4,19 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import launcher.backend.askedWrongly
+import launcher.backend.endingInWords
 import launcher.backend.phoneBriefing
 import launcher.backend.phoneCall
 import launcher.backend.phoneCorrection
 import launcher.backend.phoneReminder
+import launcher.backend.phoneResult
+import launcher.backend.toolsInWords
 import launcher.backend.withoutPhoneCall
 import launcher.contracts.Action
 import launcher.contracts.Asks
 import launcher.contracts.Chat
 import launcher.contracts.Domain
+import launcher.contracts.END_CONVERSATION
 import launcher.contracts.Line
 import launcher.contracts.Message
 import launcher.contracts.Mind
@@ -28,6 +32,10 @@ import launcher.contracts.Whose
 class Turn(private val modules: Modules, private val phone: Phone, private val doer: Doer, private val upkeep: Upkeep) {
     private val agent = AgentKeeper(modules, upkeep)
     private var chat: Chat? = null
+
+    /** Whether the person wished to end the conversation in the latest request. */
+    var over = false
+        private set
 
     /** Whose words the chat has taken in so far: after those of others, more needs a yes. */
     private var takenIn = Whose.OWN
@@ -57,6 +65,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         show()
         val action = modules.catalogue.use { it.command(words) }
         val command = action != null
+        over = action == Action.EndConversation
         modules.detail(if (action != null) "A simple command: ${action.javaClass.simpleName}" else "A request for the AI")
         add(mine = true, words, command)
         thinking = if (modules.settings.use { it.read() }.showThinking) Thinking(::showThoughts) else null
@@ -92,7 +101,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         modules.detail("A request for the agent")
         // Anything the agent read may be behind its answers, and they stay in the chat that a model gets to see too.
         takenIn = maxOf(takenIn, Whose.STRANGE)
-        var message = Outcome((if (talk.begun) briefing() else phoneReminder()) + words)
+        var message = Outcome((if (goesOn(aloud)) endingInWords() else "") + (if (talk.begun) briefing() else phoneReminder(domains())) + words)
         var about: Domain? = null
         var corrected = false
         val asks = modules.settings.use { it.read() }.asks
@@ -112,6 +121,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
             val call = phoneCall(answer)
             if (call == null) modules.detail("The agent answered with ${answer.length} letters, and wants nothing from the phone")
             if (call == null) return answer.ifBlank { throw Problem("The agent gave no answer. Please try again.") }
+            if (call.tool == END_CONVERSATION) return goodbye(withoutPhoneCall(answer))
             // As below: all is said before anything is done.
             reader?.finish(withoutPhoneCall(answer))
             message = onPhone(call, aloud)
@@ -154,13 +164,19 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     private suspend fun onPhone(call: ToolCall, aloud: Boolean): Outcome = try {
         modules.detail("The agent wants ${call.tool} with ${call.values.keys}")
         thinking?.does(stepOf(call))
-        doer.perform(modules.catalogue.use { it.action(call) }, aloud, Whose.STRANGE).also { modules.detail("${call.tool} gave ${it.text.length} letters") }.let { Outcome("The phone's result: ${it.text}", it.words, file = it.file, pictures = it.pictures) }
+        val action = modules.catalogue.use { it.action(call) }
+        val outcome = doer.perform(action, aloud, Whose.STRANGE)
+        val text = if (action is Action.SearchTools) toolsInWords(modules.catalogue.use { it.tools(action.domain, phone.offered) }, outcome.text) else phoneResult(outcome.text)
+        modules.detail("${call.tool} gave ${text.length} letters")
+        Outcome(text, outcome.words, file = outcome.file, pictures = outcome.pictures)
     } catch (wrong: Problem) {
         modules.detail("${call.tool} wasn't done: ${wrong.message}")
-        Outcome("The phone's result: not done. ${wrong.message}")
+        Outcome(phoneResult("not done. ${wrong.message}"))
     }
 
-    private fun briefing() = phoneBriefing(modules.catalogue.use { it.domains(phone.offered) }, modules.settings.use { it.read() }.wishes)
+    private fun domains() = modules.catalogue.use { it.domains(phone.offered) }
+
+    private fun briefing() = phoneBriefing(domains(), modules.settings.use { it.read() }.wishes)
 
     /** Lets the AI answer, and does what it asks for in between, a few times at most. */
     private suspend fun think(aloud: Boolean, reader: Reader?): String {
@@ -168,9 +184,10 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         val steps = mutableListOf<Message>()
         repeat(MOST_STEPS) {
             val began = modules.stopwatch("First words of the answer")
-            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> modules.detail("Thinking on the ${if (mind.onPhone) "phone" else "server"}"); showWho(mind); reader?.startOver(); mind.answer(prompt(mind) + steps, tools(mind), { thinking?.hears(it) }) { began(); showWriting(it); reader?.read(it) } } }
+            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> modules.detail("Thinking on the ${if (mind.onPhone) "phone" else "server"}"); showWho(mind); reader?.startOver(); mind.answer(prompt(mind) + steps, tools(mind, aloud), { thinking?.hears(it) }) { began(); showWriting(it); reader?.read(it) } } }
             showWriting("")
             if (reply.calls.isEmpty()) return reply.text.ifBlank { throw Problem("The AI gave no answer. Please try again.") }
+            if (reply.calls.all { it.tool == END_CONVERSATION }) return goodbye(reply.text)
             // All is said before anything is done: a question may follow, and the launcher must not hear itself answer it.
             reader?.finish(reply.text)
             steps += reply
@@ -185,13 +202,24 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         thinking?.does(stepOf(call))
         val action = modules.catalogue.use { it.action(call) }
         if (action is Action.SearchTools) found = found + action.domain
-        perform(action, aloud).also { modules.detail("${call.tool} gave ${it.length} letters") }
+        perform(action, aloud).ifEmpty { "Done." }.also { modules.detail("${call.tool} gave ${it.length} letters") }
     } catch (wrong: Problem) {
         modules.detail("${call.tool} wasn't done: ${wrong.message}")
         "Not done: ${wrong.message}"
     }
 
-    private fun tools(mind: Mind) = modules.catalogue.use { it.tools(small = mind.onPhone, phone.offered, found) }
+    /** The small models on the phone choose worse the more tools they have, so they don't get the one for the end. */
+    private fun tools(mind: Mind, aloud: Boolean) = modules.catalogue.use { it.tools(small = mind.onPhone, phone.offered, found) + if (goesOn(aloud) && !mind.onPhone) listOf(it.endingTool()) else emptyList() }
+
+    /** Whether the launcher listens again after this answer. */
+    private fun goesOn(aloud: Boolean) = aloud && modules.settings.use { it.read() }.keepListening
+
+    /** The AI's last [words] in a conversation that it ends for the person. */
+    private fun goodbye(words: String): String {
+        modules.detail("The AI ends the conversation")
+        over = true
+        return words.ifBlank { "Goodbye." }
+    }
 
     /** The phone's engine reads slowly, so it gets less. The time comes last there: it keeps in mind all that is the same as before, and only that. */
     private fun prompt(mind: Mind): List<Message> {

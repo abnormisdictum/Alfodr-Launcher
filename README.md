@@ -6,7 +6,7 @@ It does not manage the server. For that, use [LocalAI Android](https://github.co
 
 ## What it does
 
-- **Talk or type.** Tap the microphone and speak, or type. It notices when you stop talking, and you choose how long a pause may be. Replies are shown and can be spoken, and the conversation can go on without another tap.
+- **Talk or type.** Tap the microphone and speak, or type. It notices when you stop talking, and you choose how long a pause may be. Replies are shown and can be spoken, and the conversation can go on without another tap until you say goodbye or nothing.
 - **Wake word.** Pick your own words, such as "Hey Luna", and speak without touching the phone: on the home screen only, or in every app. Off until you turn it on.
 - **Phone actions.** Calls (also in other apps, and from the SIM card you name), texts, group messages, files, contacts, calendar, timers and alarms, music, places, the camera, apps and their shortcuts, and phone settings. The AI sees the parts of the phone first and asks for the tools of one part when it needs them.
 - **Asks which one, once.** With several SIM cards, numbers, calendars or apps for the same thing it goes by what you said, then by what you chose before, then by Android's own choice, and otherwise asks. Say or tap "Always" and it remembers; Settings lists what it remembers.

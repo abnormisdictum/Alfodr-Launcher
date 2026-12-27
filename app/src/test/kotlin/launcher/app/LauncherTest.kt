@@ -211,8 +211,8 @@ class LauncherTest {
         answered("Rain at noon.")
         type("And on Sunday?")
         answered("Sunny.")
-        assertTrue("- messages: " in fake.agentWasTold()[0] && "send_sms" !in fake.agentWasTold()[0] && fake.agentWasTold()[0].endsWith("Will it rain tomorrow?"))
-        assertTrue(fake.agentWasTold()[1].startsWith("(You can use the phone now") && fake.agentWasTold()[1].endsWith("And on Sunday?"))
+        assertTrue(", messages (" in fake.agentWasTold()[0] && "send_sms" !in fake.agentWasTold()[0] && fake.agentWasTold()[0].endsWith("Will it rain tomorrow?"))
+        assertTrue(fake.agentWasTold()[1].startsWith("(Just answer. Only to do") && fake.agentWasTold()[1].endsWith("And on Sunday?"))
         assertEquals(1, fake.asked.count { it.first == "POST /api/chats" })
         assertTrue("no model stands between", fake.asked.none { it.first == "POST /v1/chat/completions" })
         assertTrue(view.lines.all { it.onServer })
@@ -258,7 +258,7 @@ class LauncherTest {
         type("I need to see what time it is")
         answered("It is open.")
         assertTrue("org.clock" in OpeningApps.opened)
-        assertTrue(fake.agentWasTold()[1].startsWith("The phone's result:"))
+        assertTrue(fake.agentWasTold()[1].startsWith("Phone's result:"))
         type("I should talk to my father now")
         asked("Call Dad?")
         assertNull(nextStarted())
@@ -282,7 +282,7 @@ class LauncherTest {
         answered("Still nobody.")
         type("I wonder if I am busy later")
         asked("Give this to your agent?")
-        assertTrue((view.card as Card.Confirm).details.any { "the calendar" in it.second })
+        assertTrue((view.card as Card.Confirm).details.any { "your calendar" in it.second })
     }
 
     @Test fun `an agent finds its tools by domain, and the person picks the number once`() {
@@ -293,7 +293,7 @@ class LauncherTest {
         fake.agentReplies += listOf("""PHONE {"tool":"search_phone_tools","values":{"domain":"phone"}}""", call, "Not called.", call)
         type("I should talk to Anna now")
         asked("Which Anna?")
-        assertTrue("- call: " in fake.agentWasTold()[1] && "recent_calls" in fake.agentWasTold()[1])
+        assertTrue("PHONE call {" in fake.agentWasTold()[1] && "recent_calls" in fake.agentWasTold()[1])
         rule.onNodeWithText("Always").performClick()
         picture("choose-always")
         rule.onNodeWithText("ending 0002", substring = true).performClick()
@@ -320,7 +320,7 @@ class LauncherTest {
         type("I wonder what is in my mail")
         answered("It works.")
         assertTrue(fake.agentWasTold()[1].startsWith("Nothing reached the phone."))
-        assertTrue("- open_mail_app: " in fake.agentWasTold()[2])
+        assertTrue("PHONE open_mail_app " in fake.agentWasTold()[2])
         type("I wonder about it once more")
         answered(refused)
         assertEquals("told only once for each request", 5, fake.agentWasTold().size)
@@ -563,10 +563,10 @@ class LauncherTest {
         val door = FakeMaildroid("""{"accounts":[{"id":"w","name":"Work","address":"me@work.example"}],"note":""}""")
         installMaildroid(app, door)
         open()
-        fake.agentReplies += listOf("""PHONE {"tool":"search_phone_tools","values":{"domain":"email"}}""", """PHONE {"tool":"send_mail","values":{"to":"sam@example.org","subject":"Late","message":"I am late."}}""", "It is on its way.")
+        fake.agentReplies += listOf("PHONE email", """PHONE send_mail {"to":"sam@example.org","subject":"Late","message":"I am late."}""", "It is on its way.")
         type("Let sam know by mail that I am late")
         asked("Send this email?")
-        assertTrue("- send_mail: " in fake.agentWasTold()[1] && "Accounts in Maildroid: Work" in fake.agentWasTold()[1])
+        assertTrue("PHONE send_mail {" in fake.agentWasTold()[1] && "Accounts in Maildroid: Work" in fake.agentWasTold()[1])
         val shown = (view.card as Card.Confirm).details.toMap()
         assertEquals(listOf("me@work.example", "sam@example.org", "Late", "I am late."), listOf("From", "To", "Subject", "Message").map(shown::get))
         picture("mail-send")
@@ -950,6 +950,45 @@ class LauncherTest {
         val picture = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
         rule.runOnIdle { window.draw(Canvas(picture)) }
         file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Says [words] in a conversation that goes on by itself. Listening again tells so and ends it, as nobody speaks here. */
+    private fun sayAndGoOn(words: String) {
+        app.modules.engine.make = { throw Problem("It listens again.") }
+        app.orchestrator.converse { words }
+    }
+
+    @Test fun `an agent ends the conversation when the person wishes to`() {
+        shadowOf(app as Application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        choices = choices.copy(agent = helper, speakReplies = false, keepListening = true)
+        open()
+        fake.agentReplies += listOf("It will rain.", "Sleep well!\nPHONE {\"tool\":\"end_conversation\",\"values\":{}}")
+        sayAndGoOn("Will it rain tomorrow?")
+        waitFor("listening again") { view.notice == "It listens again." }
+        assertTrue("end_conversation" in fake.agentWasTold().single())
+        sayAndGoOn("I am off to bed now")
+        answered("Sleep well!")
+        waitFor("the end") { view.doing.isEmpty() }
+        assertEquals("", view.notice)
+        fake.agentReplies += "It is late."
+        type("What time is it?")
+        answered("It is late.")
+        assertTrue("not offered when typing", "end_conversation" !in fake.agentWasTold().last())
+    }
+
+    @Test fun `a model or a few plain words end the conversation too`() {
+        shadowOf(app as Application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        choices = choices.copy(speakReplies = false, keepListening = true)
+        open()
+        fake.wants("end_conversation")
+        sayAndGoOn("I am off to bed now")
+        answered("Goodbye.")
+        waitFor("the end") { view.doing.isEmpty() }
+        assertEquals("", view.notice)
+        sayAndGoOn("No, that's all, thanks")
+        answered("Goodbye")
+        waitFor("the end") { view.doing.isEmpty() }
+        assertEquals("", view.notice)
     }
 
     @Test fun `a conversation goes on in a bubble over other apps, until it is closed`() {

@@ -18,34 +18,33 @@ import launcher.contracts.Which
 
 /** The tools for the calendar and the clock. */
 
-private val EVENT = mapOf("title" to "What it is", "day" to "Such as tomorrow, friday, 3 march or 2026-12-27", "time" to "When it starts, such as 3:30 pm. Leave it out for a whole day", "length" to "How long, such as 30 minutes. An hour if the user didn't say")
+private val EVENT = mapOf("title" to "", "day" to "such as tomorrow, friday or 2026-12-27", "time" to "start, such as 3:30 pm; none for a whole day", "length" to "such as 30 minutes, else an hour")
 
-private const val ID = "Its id, such as event 3"
-private const val SERIES = "For one of a series, when the user said it: this, later or all"
-private val EVENT_CHANGES = mapOf("title" to "The new title", "day" to "The new day", "time" to "The new time when it starts", "length" to "How long it is now", "place" to "The new place", "notes" to "The new notes")
+private const val ID = "its id, such as event 3"
+private const val SERIES = "of a series, only if said: this, later or all"
+private val EVENT_CHANGES = mapOf("title" to "", "day" to "", "time" to "start", "length" to "", "place" to "", "notes" to "")
 
 internal val CALENDAR_TOOLS = listOf(
-    Offer(Tool("read_calendar", "See what is in the user's calendar.", mapOf("days" to "Such as today, tomorrow, friday, this week, next week or 2026-12-27")), Domain.CALENDAR, basic = true) { Action.ReadCalendar(someDays()) },
-    Offer(Tool("add_event", "Put an appointment into the user's calendar. The user is asked first.", EVENT + mapOf("place" to "Where it is", "notes" to "Anything else to keep with it", "reminder" to "How many minutes before to remind", "repeat" to listed<Repeat>(), "calendar" to "The calendar, only when the user names one"), setOf("time", "length", "place", "notes", "reminder", "repeat", "calendar")), Domain.CALENDAR) { Action.AddAppointment(appointment(), maybe("calendar")) },
-    Offer(Tool("find_event", "Search the calendar by words, a person or a place. It gives each event an id.", mapOf("words" to "What to look for", "days" to "Such as next week or friday. Leave it out for the last month and the year to come"), setOf("days")), Domain.CALENDAR) { Action.FindAppointment(need("words"), daysOr(Days(today.minusDays(30), today.plusYears(1)))) },
-    Offer(Tool("find_free_time", "Find when the user has nothing on.", mapOf("length" to "How long it must be, such as 1 hour", "days" to "Such as tomorrow or next week", "from" to "The earliest time of day, 9:00 if you leave it out", "until" to "The latest, 18:00 if you leave it out"), setOf("from", "until")), Domain.CALENDAR) { Action.FindFreeTime(Gap(someDays(), length(), timeOr("from", LocalTime.of(9, 0)), timeOr("until", LocalTime.of(18, 0)))) },
-    Offer(Tool("change_event", "Change an event that read_calendar or find_event showed. Give only what changes. The user is asked first.", mapOf("id" to ID) + EVENT_CHANGES + ("which" to SERIES), EVENT_CHANGES.keys + "which"), Domain.CALENDAR, needs = Access.CHANGE_CALENDAR) { Action.ChangeAppointment(need("id"), edit(), which()) },
-    Offer(Tool("delete_event", "Delete an event that read_calendar or find_event showed. The user is asked first.", mapOf("id" to ID, "which" to SERIES), setOf("which")), Domain.CALENDAR, needs = Access.CHANGE_CALENDAR) { Action.DeleteAppointment(need("id"), which()) },
-    Offer(Tool("answer_invitation", "Answer an invitation that is in the calendar. The user is asked first.", mapOf("id" to ID, "answer" to listed<Going>())), Domain.CALENDAR, needs = Access.CHANGE_CALENDAR) { Action.AnswerInvitation(need("id"), oneOf("answer")) },
-    Offer(Tool("list_calendars", "List the calendars on the phone, and which can be written to."), Domain.CALENDAR) { Action.ListCalendars },
-    Offer(Tool("add_to_calendar", "Put an appointment into the user's calendar. The user is asked first.", EVENT + ("title" to "What it is, with the place if the user said one"), setOf("time", "length")), null, basic = true) { Action.AddAppointment(appointment()) },
+    Offer(Tool("read_calendar", "Read the calendar.", mapOf("days" to "such as today, friday, next week or 2026-12-27")), Domain.CALENDAR, basic = true) { Action.ReadCalendar(someDays()) },
+    Offer(Tool("add_event", "Add an event.", EVENT + mapOf("place" to "", "notes" to "", "reminder" to "minutes before", "repeat" to listed<Repeat>(), "calendar" to "only if named"), setOf("time", "length", "place", "notes", "reminder", "repeat", "calendar")), Domain.CALENDAR) { Action.AddAppointment(appointment(), maybe("calendar")) },
+    Offer(Tool("find_event", "Search the calendar by words, person or place, and get ids.", mapOf("words" to "", "days" to "such as next week, else last month to next year"), setOf("days")), Domain.CALENDAR) { Action.FindAppointment(need("words"), daysOr(Days(today.minusDays(30), today.plusYears(1)))) },
+    Offer(Tool("find_free_time", "Find when the user is free.", mapOf("length" to "such as 1 hour", "days" to "such as tomorrow or next week", "from" to "time of day, else 9:00", "until" to "else 18:00"), setOf("from", "until")), Domain.CALENDAR) { Action.FindFreeTime(Gap(someDays(), length(), timeOr("from", LocalTime.of(9, 0)), timeOr("until", LocalTime.of(18, 0)))) },
+    Offer(Tool("change_event", "Change an event. Give its id and only what changes.", mapOf("id" to ID) + EVENT_CHANGES + ("which" to SERIES), EVENT_CHANGES.keys + "which"), Domain.CALENDAR, needs = Access.CHANGE_CALENDAR) { Action.ChangeAppointment(need("id"), edit(), which()) },
+    Offer(Tool("delete_event", "Delete an event.", mapOf("id" to ID, "which" to SERIES), setOf("which")), Domain.CALENDAR, needs = Access.CHANGE_CALENDAR) { Action.DeleteAppointment(need("id"), which()) },
+    Offer(Tool("answer_invitation", "Answer an invitation in the calendar.", mapOf("id" to ID, "answer" to listed<Going>())), Domain.CALENDAR, needs = Access.CHANGE_CALENDAR) { Action.AnswerInvitation(need("id"), oneOf("answer")) },
+    Offer(Tool("list_calendars", "List the calendars, and which can be written to."), Domain.CALENDAR) { Action.ListCalendars },
+    Offer(Tool("add_to_calendar", "Add an event to the calendar.", EVENT + ("title" to "with the place if said"), setOf("time", "length")), null, basic = true) { Action.AddAppointment(appointment()) },
 )
 
 internal val CLOCK_TOOLS = listOf(
-    Offer(Tool("see_timers", "See the timers and the alarm that are set: how long each timer still runs, and when the next alarm rings. Look here when the user asks about something that they just set, also when you don't know of it."), Domain.CLOCK) { Action.SeeTimers },
-    Offer(Tool("dismiss_alarm", "Have the clock app switch an alarm off, the next one if you give neither time nor label. The user is asked first.", mapOf("time" to "When it rings", "label" to "Its name"), setOf("time", "label")), Domain.CLOCK) { Action.DismissAlarm(if (maybe("time").isEmpty()) null else time(), maybe("label")) },
-    Offer(Tool("snooze_alarm", "Have the clock app ring the alarm that rings now again later. The user is asked first.", mapOf("minutes" to "How many minutes later"), setOf("minutes")), Domain.CLOCK) { Action.SnoozeAlarm(if (maybe("minutes").isEmpty()) null else number("minutes", 1..60)) },
-    Offer(Tool("stop_timer", "Stop the timers that have run out. One that still runs can only be stopped in the clock app."), Domain.CLOCK) { Action.StopTimer },
-    Offer(Tool("show_alarms", "Open the list of alarms in the clock app."), Domain.CLOCK) { Action.ShowClock(timers = false) },
-    Offer(Tool("show_timers", "Open the timers in the clock app."), Domain.CLOCK) { Action.ShowClock(timers = true) },
-    Offer(Tool("set_timer", "Start a timer, also as a reminder after some time.", mapOf("length" to "How long, as the user said it, such as 90 seconds or 12 minutes", "label" to "What it is for"), setOf("label")), Domain.CLOCK, basic = true) { Action.Timer(length(), maybe("label")) },
-    Offer(Tool("set_alarm", "Set an alarm for the next time it is this time of day, or for certain days of every week.", mapOf("time" to "The time as the user said it, such as 7:30 pm or a quarter to seven", "days" to "Such as monday, friday or weekdays, only when it should ring every week", "label" to "What it is for"), setOf("days", "label")), Domain.CLOCK) { time().let { Action.Alarm(it.hour, it.minute, maybe("label"), weekdays(maybe("days"))) } },
-    Offer(Tool("set_alarm", "Set an alarm for the next time it is this time of day.", mapOf("time" to "The time as the user said it, such as 7:30 pm or a quarter to seven", "label" to "What it is for"), setOf("label")), null, basic = true) { time().let { Action.Alarm(it.hour, it.minute, maybe("label")) } },
+    Offer(Tool("set_timer", "Start a timer, or a reminder after some time.", mapOf("length" to "such as 90 seconds or 12 minutes", "label" to "what for"), setOf("label")), Domain.CLOCK, basic = true) { Action.Timer(length(), maybe("label")) },
+    Offer(Tool("set_alarm", "Set an alarm for the next time it is that time, or for days of every week.", mapOf("time" to "such as 7:30 pm or a quarter to seven", "days" to "only if weekly: monday, friday or weekdays", "label" to "what for"), setOf("days", "label")), Domain.CLOCK) { time().let { Action.Alarm(it.hour, it.minute, maybe("label"), weekdays(maybe("days"))) } },
+    Offer(Tool("see_timers", "See the timers that are set, with the time left, and the next alarm."), Domain.CLOCK) { Action.SeeTimers },
+    Offer(Tool("dismiss_alarm", "Switch an alarm off, else the next one.", mapOf("time" to "", "label" to ""), setOf("time", "label")), Domain.CLOCK) { Action.DismissAlarm(if (maybe("time").isEmpty()) null else time(), maybe("label")) },
+    Offer(Tool("snooze_alarm", "Snooze the ringing alarm.", mapOf("minutes" to ""), setOf("minutes")), Domain.CLOCK) { Action.SnoozeAlarm(if (maybe("minutes").isEmpty()) null else number("minutes", 1..60)) },
+    Offer(Tool("stop_timer", "Stop timers that have run out. For others: open_clock."), Domain.CLOCK) { Action.StopTimer },
+    Offer(Tool("open_clock", "Show the clock app, only when the user wants to see it.", mapOf("page" to "alarms or timers")), Domain.CLOCK) { Action.ShowClock(timers = need("page").startsWith("timer", ignoreCase = true)) },
+    Offer(Tool("set_alarm", "Set an alarm for the next time it is that time.", mapOf("time" to "such as 7:30 pm or a quarter to seven", "label" to "what for"), setOf("label")), null, basic = true) { time().let { Action.Alarm(it.hour, it.minute, maybe("label")) } },
 )
 
 private fun Wish.appointment(): Appointment {

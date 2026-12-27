@@ -15,9 +15,11 @@ import launcher.contracts.Theme
  */
 internal class Commands(private val apps: () -> List<App>, private val today: () -> LocalDate) {
 
-    private val rules: List<(String) -> Action?> = listOf(::whatIsSet, ::timer, ::alarm, ::text, ::call, ::theme, ::torch, ::volume, ::settings, ::missed, ::notifications, ::clear, ::reply, ::calendar, ::translate, ::navigate, ::play, ::open)
+    private val rules: List<(String) -> Action?> = listOf(::ending, ::whatIsSet, ::timer, ::alarm, ::text, ::call, ::theme, ::torch, ::volume, ::settings, ::missed, ::notifications, ::clear, ::reply, ::calendar, ::translate, ::navigate, ::play, ::open)
 
     fun read(said: String): Action? = rules.firstNotNullOfOrNull { rule -> rule(said.trim().trimEnd('.', '!', '?').replace('’', '\'')) }
+
+    private fun ending(said: String): Action? = Action.EndConversation.takeIf { ENDING.matches(said.replace(",", "")) }
 
     /** Comes before [timer], which would take "What timer did I set for 5 minutes?" for a wish. */
     private fun whatIsSet(said: String): Action? = Action.SeeTimers.takeIf { SET.any { it.matches(said) } && !Regex("(?i)\\b(how (do|can|to)|stop|cancel|and|then)\\b").containsMatchIn(said) }
@@ -92,6 +94,7 @@ internal class Commands(private val apps: () -> List<App>, private val today: ()
 
     private companion object {
         val TEXT = Regex("(?i)(?:(?:send a )?(text|message|whatsapp)|tell)(?: message)?(?: to)? (.+?)(?: in ([A-Z]\\p{L}+))?(?: that |, ?|: ?| saying | to say )(.+)")
+        val ENDING = Regex("(?i)(ok(ay)? |no |great |thanks |thank you )*(that's all|that is all|that's it|that will be all|that'll be all|goodbye|good bye|bye|bye bye|stop listening|(end|stop) (the|this|our) conversation|i'm done|we're done)( for now| for today| thanks| thank you)*")
         val SET = listOf(
             Regex("(?i)(?=.*\\b(my|set|left|remaining|runs?|running|going|active|over|next|there|have)\\b)(what|which|when|how|is|are|did|do i have|have i|show|check|any)\\b.*\\b(timers?|alarms?)\\b.*"),
             Regex("(?i)(what|which)( reminders?)? (did i|have i|i)( just)? set( just now)?"),

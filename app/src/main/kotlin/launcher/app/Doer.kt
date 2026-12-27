@@ -1,7 +1,6 @@
 package launcher.app
 
 import kotlin.coroutines.cancellation.CancellationException
-import launcher.backend.toolsInWords
 import launcher.communication.doing
 import launcher.contracts.Access
 import launcher.contracts.Action
@@ -75,6 +74,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.ChangeAppointment -> modules.calendar.use { it.change(requireNotNull(action.old), requireNotNull(action.new), requireNotNull(action.which)) }
             is Action.DeleteAppointment -> modules.calendar.use { it.delete(requireNotNull(action.old), requireNotNull(action.which)) }
             is Action.AnswerInvitation -> modules.calendar.use { it.answer(requireNotNull(action.old), action.going) }
+            is Action.EndConversation -> Unit
             is Action.SeeTimers -> return reading.timers()
             is Action.PressButton -> modules.notifications.use { it.press(requireNotNull(action.alert), action.button) }
             is Action.OpenNotification -> modules.notifications.use { it.open(requireNotNull(action.alert)) }
@@ -123,7 +123,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.AskAgent -> return askAgent(action, onThoughts, onWords)
             is Action.FindAppActions -> return modules.catalogue.use { it.find(action.words) }
             is Action.FindApp -> return if (action.kind == null) modules.catalogue.use { it.findApp(action.words) } else appsFor(action.kind!!).filter { it.contains(action.words, ignoreCase = true) }.joinToString("\n").ifEmpty { "There is no such app on this phone." }
-            is Action.SearchTools -> return toolsInWords(modules.catalogue.use { it.tools(action.domain, phone.offered) }, choices(action.domain))
+            is Action.SearchTools -> return choices(action.domain).joinToString("\n")
         }
         return doing(action)
     }
@@ -140,7 +140,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
 
     /** What there is to choose from in one part of the phone, as far as the launcher may see it already. */
     private suspend fun choices(domain: Domain): List<String> = when (domain) {
-        Domain.PHONE, Domain.MESSAGES -> if (Access.SIM_CARDS in phone.granted) listOf("SIM cards: " + modules.sims.use { it.all() }.joinToString { it.name }) else emptyList()
+        Domain.CALLS, Domain.MESSAGES -> if (Access.SIM_CARDS in phone.granted) listOf("SIM cards: " + modules.sims.use { it.all() }.joinToString { it.name }) else emptyList()
         Domain.EMAIL -> listOf("Mail apps: " + appsFor(AppKind.MAIL).joinToString()) + if (Access.MAILDROID in phone.granted) listOf("Accounts in Maildroid: " + mailAccounts()) else emptyList()
         Domain.PLACES -> listOf("Maps apps: " + appsFor(AppKind.MAPS).joinToString())
         Domain.MEDIA -> listOf("Music apps: " + appsFor(AppKind.MUSIC).joinToString())

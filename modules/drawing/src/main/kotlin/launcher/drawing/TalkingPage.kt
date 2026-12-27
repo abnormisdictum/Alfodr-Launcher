@@ -46,7 +46,7 @@ internal fun TalkingPage(view: View, on: (Event) -> Unit) = PageOf("Models and v
 
     Title("Conversation")
     SwitchRow("Read answers aloud", "When you asked by voice", choices.speakReplies) { choose(choices.copy(speakReplies = it)) }
-    SwitchRow("Keep the conversation going", "Listens again after each spoken answer, until you say nothing", choices.keepListening) { choose(choices.copy(keepListening = it)) }
+    SwitchRow("Keep the conversation going", "Listens again after each spoken answer, until you say goodbye or nothing", choices.keepListening) { choose(choices.copy(keepListening = it)) }
     SwitchRow("Bubble over other apps", "Stays with you when you open an app by voice", Access.BUBBLE in view.granted) { on(Event.Allow(Access.BUBBLE, it)) }
     SwitchRow("Say yes by tap only", "Then nobody else in the room can agree for you", choices.tapOnly) { choose(choices.copy(tapOnly = it)) }
 

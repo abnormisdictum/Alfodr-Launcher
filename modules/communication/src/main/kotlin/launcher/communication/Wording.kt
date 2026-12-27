@@ -78,7 +78,7 @@ private fun fromNowOn(action: Action.AskAgent): List<Pair<String, String>> {
     val about = action.about ?: return emptyList()
     return when (action.asks) {
         Asks.EVERY_TIME -> emptyList()
-        Asks.ONCE_PER_PART -> listOf("In this chat" to "Your agent may then read more about ${about.about} without asking again.")
+        Asks.ONCE_PER_PART -> listOf("In this chat" to "Your agent may then read more of your ${about.name.lowercase()} without asking again.")
         Asks.ONCE_PER_CHAT -> listOf("In this chat" to "Your agent may then read anything on the phone that you allowed the launcher, without asking again.")
     }
 }
@@ -155,6 +155,7 @@ fun doing(action: Action): String = when (action) {
     is Action.ChangeAppointment -> "Your calendar is changed"
     is Action.DeleteAppointment -> "It's deleted from your calendar"
     is Action.AnswerInvitation -> "Your answer is in the calendar"
+    is Action.EndConversation -> "Goodbye"
     is Action.SeeTimers -> "Looking at your timers and alarms"
     is Action.DismissAlarm -> "Asked your clock app to switch it off"
     is Action.SnoozeAlarm -> "Asked your clock app to ring again later"

@@ -43,6 +43,13 @@ class CatalogueTest {
         said(null, "cancel the timer", "set a timer")
     }
 
+    @Test fun `understands the end of a conversation`() {
+        said(Action.EndConversation, "That's all.", "No, that’s all, thanks", "Okay, thank you, goodbye!", "stop listening", "End the conversation", "I'm done for now")
+        said(null, "No", "Thanks", "That's all wrong", "Is that all?", "How do I say goodbye politely?")
+        assertEquals(Action.EndConversation, catalogue.action(ToolCall("1", "end_conversation", emptyMap())))
+        assertTrue(catalogue.tools(small = false, all).none { it.name == catalogue.endingTool().name })
+    }
+
     @Test fun `understands questions about what is set`() {
         said(Action.SeeTimers, "What timer did I set?", "what timers did I just set", "How long is left on my timer?", "How much time is left on the pasta timer?", "is there a timer running", "Do I have any timers?", "What timer did I set for 5 minutes?")
         said(Action.SeeTimers, "What did I just set?", "What reminders did I just set?", "how much time is left", "When is my next alarm?", "What alarms are set?", "Did you set the timer?", "Show my timers", "check my timer")
@@ -164,14 +171,14 @@ class CatalogueTest {
         assertEquals(listOf("send_sms", "write_in_app", "write_group_message", "send_attachment"), names(Domain.MESSAGES, all - Access.READ_TEXTS))
         assertTrue(Domain.NOTIFICATIONS !in catalogue.domains(all - Access.NOTIFICATIONS))
         assertEquals(Domain.entries, catalogue.domains(all))
-        assertEquals(Domain.PHONE, catalogue.domainOf(ToolCall("1", "missed_calls", emptyMap())))
+        assertEquals(Domain.CALLS, catalogue.domainOf(ToolCall("1", "missed_calls", emptyMap())))
         assertEquals(Action.SearchTools(Domain.CLOCK), catalogue.action(ToolCall("1", "search_phone_tools", mapOf("domain" to "clock"))))
     }
 
     @Test fun `a model gets the tools of the domains it found, and no name twice`() {
         val before = catalogue.tools(small = false, all)
         assertTrue(before.none { it.name == "send_sms" })
-        val after = catalogue.tools(small = false, all, setOf(Domain.PHONE, Domain.MESSAGES))
+        val after = catalogue.tools(small = false, all, setOf(Domain.CALLS, Domain.MESSAGES))
         assertEquals(after.size, after.distinctBy { it.name }.size)
         assertTrue("sim" in after.single { it.name == "call" }.inputs && after.any { it.name == "send_sms" })
         assertTrue(catalogue.tools(small = true, all).size == 12)
