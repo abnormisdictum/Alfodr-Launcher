@@ -18,7 +18,7 @@ private fun json(call: ToolCall) = JSONObject().put("id", call.id).put("type", "
 
 fun json(tool: Tool): JSONObject {
     val inputs = JSONObject()
-    tool.inputs.forEach { (name, about) -> inputs.put(name, JSONObject().put("type", "string").put("description", about)) }
+    tool.inputs.forEach { (name, about) -> inputs.put(name, JSONObject().put("type", "string").apply { if (about.isNotEmpty()) put("description", about) }) }
     val parameters = JSONObject().put("type", "object").put("properties", inputs).put("required", JSONArray(tool.inputs.keys - tool.optional))
     return JSONObject().put("type", "function").put("function", JSONObject().put("name", tool.name).put("description", tool.about).put("parameters", parameters))
 }

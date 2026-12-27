@@ -9,6 +9,8 @@ import launcher.backend.phoneBriefing
 import launcher.backend.phoneCall
 import launcher.backend.phoneCorrection
 import launcher.backend.phoneReminder
+import launcher.backend.phoneResult
+import launcher.backend.toolsInWords
 import launcher.backend.withoutPhoneCall
 import launcher.contracts.Action
 import launcher.contracts.Asks
@@ -99,7 +101,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         modules.detail("A request for the agent")
         // Anything the agent read may be behind its answers, and they stay in the chat that a model gets to see too.
         takenIn = maxOf(takenIn, Whose.STRANGE)
-        var message = Outcome((if (goesOn(aloud)) endingInWords() else "") + (if (talk.begun) briefing() else phoneReminder()) + words)
+        var message = Outcome((if (goesOn(aloud)) endingInWords() else "") + (if (talk.begun) briefing() else phoneReminder(domains())) + words)
         var about: Domain? = null
         var corrected = false
         val asks = modules.settings.use { it.read() }.asks
@@ -162,13 +164,19 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     private suspend fun onPhone(call: ToolCall, aloud: Boolean): Outcome = try {
         modules.detail("The agent wants ${call.tool} with ${call.values.keys}")
         thinking?.does(stepOf(call))
-        doer.perform(modules.catalogue.use { it.action(call) }, aloud, Whose.STRANGE).also { modules.detail("${call.tool} gave ${it.text.length} letters") }.let { Outcome("The phone's result: ${it.text}", it.words, file = it.file, pictures = it.pictures) }
+        val action = modules.catalogue.use { it.action(call) }
+        val outcome = doer.perform(action, aloud, Whose.STRANGE)
+        val text = if (action is Action.SearchTools) toolsInWords(modules.catalogue.use { it.tools(action.domain, phone.offered) }, outcome.text) else phoneResult(outcome.text)
+        modules.detail("${call.tool} gave ${text.length} letters")
+        Outcome(text, outcome.words, file = outcome.file, pictures = outcome.pictures)
     } catch (wrong: Problem) {
         modules.detail("${call.tool} wasn't done: ${wrong.message}")
-        Outcome("The phone's result: not done. ${wrong.message}")
+        Outcome(phoneResult("not done. ${wrong.message}"))
     }
 
-    private fun briefing() = phoneBriefing(modules.catalogue.use { it.domains(phone.offered) }, modules.settings.use { it.read() }.wishes)
+    private fun domains() = modules.catalogue.use { it.domains(phone.offered) }
+
+    private fun briefing() = phoneBriefing(domains(), modules.settings.use { it.read() }.wishes)
 
     /** Lets the AI answer, and does what it asks for in between, a few times at most. */
     private suspend fun think(aloud: Boolean, reader: Reader?): String {
@@ -194,7 +202,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         thinking?.does(stepOf(call))
         val action = modules.catalogue.use { it.action(call) }
         if (action is Action.SearchTools) found = found + action.domain
-        perform(action, aloud).also { modules.detail("${call.tool} gave ${it.length} letters") }
+        perform(action, aloud).ifEmpty { "Done." }.also { modules.detail("${call.tool} gave ${it.length} letters") }
     } catch (wrong: Problem) {
         modules.detail("${call.tool} wasn't done: ${wrong.message}")
         "Not done: ${wrong.message}"

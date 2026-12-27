@@ -78,7 +78,7 @@ private fun fromNowOn(action: Action.AskAgent): List<Pair<String, String>> {
     val about = action.about ?: return emptyList()
     return when (action.asks) {
         Asks.EVERY_TIME -> emptyList()
-        Asks.ONCE_PER_PART -> listOf("In this chat" to "Your agent may then read more about ${about.about} without asking again.")
+        Asks.ONCE_PER_PART -> listOf("In this chat" to "Your agent may then read more of your ${about.name.lowercase()} without asking again.")
         Asks.ONCE_PER_CHAT -> listOf("In this chat" to "Your agent may then read anything on the phone that you allowed the launcher, without asking again.")
     }
 }
