@@ -79,7 +79,7 @@ class Installer(private val context: Context) {
     }
 
     /** Whether [answer] is Android's last word. When Android has a question for the person first, this opens it. */
-    private fun isDone(answer: Intent): Boolean = when (val status = answer.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+    internal fun isDone(answer: Intent): Boolean = when (val status = answer.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
         PackageInstaller.STATUS_SUCCESS -> true
         PackageInstaller.STATUS_PENDING_USER_ACTION -> false.also { context.startActivity(IntentCompat.getParcelableExtra(answer, Intent.EXTRA_INTENT, Intent::class.java)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         else -> throw Problem(reason(status))
