@@ -8,6 +8,9 @@ plugins {
 // Optional release key: keystore.properties with storeFile, storePassword, keyAlias and keyPassword.
 val keystore = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file -> Properties().apply { file.inputStream().use(::load) } }
 
+// Play Protect refuses to install an app from the web that can read texts or notifications. This builds an edition without both.
+val minimal = providers.gradleProperty("withoutReadingTexts").isPresent
+
 android {
     namespace = "launcher.app"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -19,10 +22,11 @@ android {
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
         versionName = providers.gradleProperty("versionName").get()
         ndk { abiFilters += "arm64-v8a" }
+        // Each edition updates itself to the newer one of its own kind, which the APK's name tells.
+        buildConfigField("String", "EDITION", if (minimal) "\"minimal\"" else "\"full\"")
     }
 
-    // Play Protect refuses to install an app from the web that can read texts or notifications. This builds an edition without both.
-    if (providers.gradleProperty("withoutReadingTexts").isPresent) sourceSets["release"].manifest.srcFile("src/withoutReadingTexts/AndroidManifest.xml")
+    if (minimal) sourceSets["release"].manifest.srcFile("src/withoutReadingTexts/AndroidManifest.xml")
 
     signingConfigs {
         keystore?.let { key ->
@@ -44,7 +48,7 @@ android {
         }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
     dependenciesInfo {
         includeInApk = false

@@ -44,6 +44,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Themes** | Light, dark, black, high contrast, your wallpaper's colours, or as your phone. |
 | **One switch for each thing** | Such as reading texts or your location. What is off is never used, even where Android allows it. |
 | **Chats on your server** | Saved in a project named "Launcher". |
+| **Updates** | Can look for a new version once a day and install it with a tap, or leave you alone for a day. Off until you turn it on. |
 
 Not there yet: pressing Send in other apps, and two-person translation.
 
@@ -92,7 +93,7 @@ The build itself guards two of these. `./gradlew checkRules` fails when Kotlin c
 
 **How your data is kept safe**
 
-- `connection` refuses every address but your server's, and follows no redirects away from it.
+- `connection` refuses every address but your server's, and follows no redirects away from it. The only others are for models and updates you asked for.
 - The server's key is encrypted with a key that stays in Android's key storage. Nothing goes into backups.
 - Login codes in texts, notifications and emails are hidden before an AI sees them, as far as they can be recognised.
 - After the AI has read other people's words, such as a text or a web page, more actions need your yes.
@@ -106,6 +107,7 @@ Every place where the code departs from a principle, and why.
 | Principle | Exception | Why it is needed |
 |---|---|---|
 | **Secure** | A model can be downloaded from Hugging Face, GitHub or a link of yours. | The phone needs models to work offline. Only you can start it. It must be encrypted, never carries your server's key, and is checked against its SHA-256 fingerprint when there is one. |
+| **Secure** | It can look on GitHub for a newer version of itself, and download it. | You want updates without a store. It is off until you turn it on in Settings, Updates. GitHub isn't told anything about you or your server. The APK must have the SHA-256 fingerprint GitHub gives for it, and Android refuses one that isn't signed with the key of the app you have. |
 | **Secure** | Unencrypted `http` is possible. | Many home servers have no certificate. It works only for addresses on a private network, and only after you agree. |
 | **Secure** | The speech engine has a process of its own, but not an isolated one like the AI. | It must open its model files by name, which Android forbids in an isolated process. |
 | **Secure** | Other apps use the internet for you: the browser, maps, or MailDaemon. | You asked for something only they can do. The launcher hands over the request and opens no connection itself. |
@@ -191,6 +193,7 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 | `chats` | Conversations, and which still need a copy on the server |
 | `memory` | The phone's copy of what it should remember about you |
 | `logbook` | The debug log |
+| `updates` | Reads which version is the newest, and hands its APK to Android |
 
 </details>
 

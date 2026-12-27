@@ -32,6 +32,8 @@ fun LauncherScreen(view: View, icons: (App) -> Drawable?, widgets: (PlacedWidget
         CompositionLocalProvider(LocalPalette provides palette, LocalAppIcons provides icons, LocalWidgets provides widgets) {
             Box(Modifier.fillMaxSize().background(palette.ground).safeDrawingPadding().imePadding()) { PageOnScreen(view, on) }
             view.menu?.let { MenuSheet(it, on) }
+            // A request comes first: its answer may be waiting for a yes.
+            view.update?.let { if (view.doing.isEmpty()) UpdateDialog(it, on) }
         }
     }
 }
@@ -57,6 +59,7 @@ private fun PageOnScreen(view: View, on: (Event) -> Unit) = when (view.page) {
     Page.CALENDARS -> CalendarsPage(view, on)
     Page.HABITS -> HabitsPage(view, on)
     Page.HOME_APP -> HomeAppPage(view, on)
+    Page.UPDATES -> UpdatesPage(view, on)
 }
 
 /** Android's own icons at the top stay readable on every theme. */

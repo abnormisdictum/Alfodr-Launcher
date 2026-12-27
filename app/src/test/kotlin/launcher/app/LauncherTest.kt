@@ -58,6 +58,7 @@ import launcher.contracts.Message
 import launcher.contracts.Mind
 import launcher.contracts.Offer
 import launcher.contracts.Problem
+import launcher.contracts.Release
 import launcher.contracts.Role
 import launcher.contracts.Sound
 import launcher.contracts.Thought
@@ -69,6 +70,7 @@ import launcher.contracts.PhoneUse
 import launcher.contracts.Page
 import launcher.contracts.Server
 import launcher.contracts.Theme
+import launcher.contracts.Update
 import launcher.contracts.Use
 import launcher.contracts.Wake
 import launcher.backend.Models
@@ -77,6 +79,7 @@ import launcher.presence.DownloadingService
 import launcher.presence.Presence
 import launcher.router.DataRouter
 import launcher.settings.SettingsHandler
+import launcher.updates.Releases
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -994,6 +997,60 @@ class LauncherTest {
         waitFor("an empty list") { view.offline.downloads.isEmpty() }
     }
 
+    /** Has the server on this computer stand in for GitHub, with version 9.9 of the launcher. */
+    private fun publish(apk: String, print: String) {
+        fake.answers["GET /latest"] = """{"tag_name":"v9.9","assets":[{"name":"Launcher-9.9.apk","browser_download_url":"${fake.address}/new.apk","size":${apk.length},"digest":"sha256:$print"}]}"""
+        fake.answers["GET /new.apk"] = apk
+        app.modules.releases.make = { Releases("0.1", fake.address + "/latest", fake.address) { "Launcher-$it.apk" } }
+    }
+
+    @Test fun `looks for updates only when that is on, and leaves the person alone for a day after a no`() {
+        publish("apk", "ab".repeat(32))
+        open()
+        go(Page.UPDATES)
+        picture("updates")
+        assertTrue(fake.asked.none { it.first == "GET /latest" })
+        rule.onNodeWithText("Look for new versions").performClick()
+        waitFor("the switch") { view.choices.updates }
+        app.orchestrator.shown()
+        waitFor("the question") { view.update != null }
+        rule.onNodeWithText("Not today").performClick()
+        waitFor("no question") { view.update == null && view.choices.nextLook > System.currentTimeMillis() + 23 * 60 * 60_000L }
+        val looks = fake.asked.count { it.first == "GET /latest" }
+        app.orchestrator.shown()
+        go(Page.HOME)
+        assertEquals(looks, fake.asked.count { it.first == "GET /latest" })
+        assertTrue(fake.asked.none { it.first == "GET /new.apk" })
+        app.orchestrator.on(Event.Choose(view.choices.copy(nextLook = 0)))
+        app.orchestrator.shown()
+        waitFor("the question a day later") { view.update != null }
+        val print = java.security.MessageDigest.getInstance("SHA-256").digest("apk".toByteArray()).joinToString("") { "%02x".format(it) }
+        app.view.value = view.copy(update = Update(Release("0.2.5", "", 41_300_000, print)))
+        bubblePicture("update")
+        app.view.value = view.copy(update = Update(Release("0.2.5", "", 41_300_000, print), percent = 42))
+        bubblePicture("update-coming")
+    }
+
+    @Test fun `a file that isn't what GitHub promised is never installed`() {
+        publish("changed", "ab".repeat(32))
+        open()
+        app.orchestrator.on(Event.LookForUpdate)
+        waitFor("the question") { view.update != null }
+        rule.onNodeWithText("Update").performClick()
+        waitFor("the refusal") { "deleted" in view.update?.problem.orEmpty() }
+        assertTrue(File(app.cacheDir, "update").listFiles()!!.none { it.name.endsWith(".apk") })
+        assertTrue(app.packageManager.packageInstaller.mySessions.isEmpty())
+    }
+
+    @Test fun `says so when this is the newest version`() {
+        fake.answers["GET /latest"] = """{"tag_name":"v0.1","assets":[]}"""
+        app.modules.releases.make = { Releases("0.1", fake.address + "/latest", fake.address) { it } }
+        open()
+        go(Page.UPDATES)
+        rule.onNodeWithText("Look now").performClick()
+        waitFor("the answer") { view.notice == "You have the newest version." }
+    }
+
     /** Talks to the launcher, as the microphone and the server's ear would, and has another app cover it before the answer is there. */
     private fun coveredWhileAnswering() {
         shadowOf(app as Application).grantPermissions(Manifest.permission.RECORD_AUDIO)
@@ -1007,7 +1064,7 @@ class LauncherTest {
         app.orchestrator.hidden()
     }
 
-    /** As [picture], of the bubble's own window. */
+    /** As [picture], of the window above the launcher's own: the bubble, or a dialog. */
     private fun bubblePicture(name: String) {
         rule.waitForIdle()
         val file = File("build/screens/$name.png").apply { parentFile!!.mkdirs() }

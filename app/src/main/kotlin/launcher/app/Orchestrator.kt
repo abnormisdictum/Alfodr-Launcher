@@ -42,6 +42,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private val keeper = ModelKeeper(modules, phone)
     private val voice = Voice(modules, phone, scope, { upkeep.needModel(Use.HEAR) })
     private val widgets = WidgetKeeper(modules, phone, upkeep)
+    private val updates = UpdateKeeper(modules, upkeep, view)
     private val consent = Consent(modules, voice)
     private val turn = Turn(modules, phone, Doer(modules, phone, consent, upkeep), upkeep)
 
@@ -53,6 +54,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     /** When the last spoken request ended. An app that it opened covers the launcher only a moment later. */
     @Volatile private var spokenUntil = 0L
+
+    /** Bringing a newer version of the launcher. */
+    private var updating: Job? = null
 
     /** Keeping the launcher running while it downloads. */
     private var carrying: Job? = null
@@ -88,6 +92,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { if (request?.isActive != true) turn.show() }
         run { upkeep.scanDaily() }
         run { upkeep.refresh() }
+        run { updates.lookDaily() }
     }
 
     /** Another app, or nothing, is on the screen now. A conversation goes on there: Android lets that begin only at this moment, so it can't wait for its turn. */
@@ -149,6 +154,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.Drop -> run { keeper.drop(event.use) }
             Event.ShareLog -> run { modules.logbook.use { it.share() } }
             Event.ClearLog -> run { modules.logbook.use { it.clear() }; showLog() }
+            Event.LookForUpdate -> run { notice("Asking GitHub"); notice(if (updates.look()) "" else "You have the newest version.") }
+            Event.TakeUpdate -> updating = run { updates.install() }
+            Event.LeaveUpdate -> run { updating?.cancelAndJoin(); updates.later() }
             is Event.TryAgain -> run { modules.tryAgain(event.module); start() }
         }
     }
@@ -158,6 +166,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         val to = if (page == Page.SETTINGS && !view.value.choices.setUp) Page.SETUP else page
         val visits = if (to == Page.CONNECTIONS) modules.connection.use { it.visits() } else emptyList()
         if (to == Page.TALKING) { run { keeper.look() }; if (view.value.choices.server != null) run { upkeep.checkServer() } }
+        if (to == Page.UPDATES) notice("")
         if (to == Page.LOG) run { showLog() }
         if (to == Page.CALENDARS) run { showCalendars() }
         if (to == Page.ADD_WIDGET) run { val offers = modules.widgets.use { it.offers() }; view.update { it.copy(widgetOffers = offers) } }
