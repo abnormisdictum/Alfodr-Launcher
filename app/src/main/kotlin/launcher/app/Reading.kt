@@ -76,10 +76,10 @@ class Reading(private val modules: Modules, private val phone: Phone, private va
         }
     }
 
-    private suspend fun picturesOf(mail: Mail): List<Attachment> = modules.maildroid.useAside { it.pictures(mail) }.ifEmpty { throw Problem("Maildroid gave none.") }
+    private suspend fun picturesOf(mail: Mail): List<Attachment> = modules.maildroid.useAside { it.pictures(mail) }.ifEmpty { throw Problem("MailDaemon gave none.") }
 
     private fun inWords(mail: Mail, whole: WholeMail): String =
-        listOf("From: ${mail.from} <${mail.fromAddress}>", "To: ${whole.to.joinToString()}", "Subject: ${mail.subject}", if (whole.files.isEmpty()) "" else "Files: ${whole.files.joinToString()}", whole.text.ifBlank { "(Maildroid found no text in this mail.)" }, if (whole.cut) "(The rest is left out.)" else "").filter(String::isNotEmpty).joinToString("\n")
+        listOf("From: ${mail.from} <${mail.fromAddress}>", "To: ${whole.to.joinToString()}", "Subject: ${mail.subject}", if (whole.files.isEmpty()) "" else "Files: ${whole.files.joinToString()}", whole.text.ifBlank { "(MailDaemon found no text in this mail.)" }, if (whole.cut) "(The rest is left out.)" else "").filter(String::isNotEmpty).joinToString("\n")
 
     suspend fun place(): String {
         phone.need(Access.LOCATION)

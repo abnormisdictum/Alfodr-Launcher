@@ -570,7 +570,7 @@ class LauncherTest {
         waitFor("the switch") { Access.MAIL_PICTURES in view.granted }
         type("Have another look at it")
         answered("No picture.")
-        assertTrue("isn't switched on in Maildroid" in fake.agentWasTold().last())
+        assertTrue("isn't switched on in MailDaemon" in fake.agentWasTold().last())
         door.pictures = listOf("top", "bottom").map { File(app.cacheDir, it).apply { writeText("JPEG $it") } }
         app.orchestrator.on(Event.Choose(view.choices.copy(asks = Asks.EVERY_TIME)))
         waitFor("the choice") { view.choices.asks == Asks.EVERY_TIME }
@@ -600,7 +600,7 @@ class LauncherTest {
         assertTrue(fake.agentWasTold().none { "481516" in it })
     }
 
-    @Test fun `an email goes out through Maildroid once, after a yes that names both sides`() {
+    @Test fun `an email goes out through MailDaemon once, after a yes that names both sides`() {
         choices = choices.copy(agent = helper, switches = choices.switches + (Access.MAILDROID to true))
         val door = FakeMaildroid("""{"accounts":[{"id":"w","name":"Work","address":"me@work.example"}],"note":""}""")
         installMaildroid(app, door)
@@ -608,7 +608,7 @@ class LauncherTest {
         fake.agentReplies += listOf("PHONE email", """PHONE send_mail {"to":"sam@example.org","subject":"Late","message":"I am late."}""", "It is on its way.")
         type("Let sam know by mail that I am late")
         asked("Send this email?")
-        assertTrue("PHONE send_mail {" in fake.agentWasTold()[1] && "Accounts in Maildroid: Work" in fake.agentWasTold()[1])
+        assertTrue("PHONE send_mail {" in fake.agentWasTold()[1] && "Accounts in MailDaemon: Work" in fake.agentWasTold()[1])
         val shown = (view.card as Card.Confirm).details.toMap()
         assertEquals(listOf("me@work.example", "sam@example.org", "Late", "I am late."), listOf("From", "To", "Subject", "Message").map(shown::get))
         picture("mail-send")

@@ -46,7 +46,7 @@ class AndroidPhone(private val context: Context) : Phone {
         Access.entries.filter { permissions.toList().containsAll(permissions(it)) && (it != Access.NOTIFICATIONS || listener != null) }.toSet()
     }
 
-    /** Maildroid opens its door to the launcher only while the person has it switched on there. */
+    /** MailDaemon opens its door to the launcher only while the person has it switched on there. */
     private fun maildroidIsOn() = context.packageManager.resolveContentProvider(Maildroid.AUTHORITY, 0) != null
 
     /** The part of the launcher that Android shows notifications to, if this edition has it. */
@@ -63,7 +63,7 @@ class AndroidPhone(private val context: Context) : Phone {
 
     override suspend fun allow(access: Access): Boolean {
         if (has(access)) return true
-        if (access in IN_MAILDROID) throw Problem("The launcher isn't switched on in Maildroid. You can do that in Maildroid's settings.")
+        if (access in IN_MAILDROID) throw Problem("The launcher isn't switched on in MailDaemon. You can do that in MailDaemon's settings.")
         if (access !in offered) throw Problem("This edition of the launcher was built without that, so that Play Protect lets you install it.")
         when (access) {
             Access.BRIGHTNESS -> ask(StartActivityForResult(), Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
@@ -153,7 +153,7 @@ class AndroidPhone(private val context: Context) : Phone {
     private companion object {
         const val ANSWER = 1
 
-        /** What only works while the launcher is switched on in Maildroid. */
+        /** What only works while the launcher is switched on in MailDaemon. */
         val IN_MAILDROID = setOf(Access.MAILDROID, Access.MAIL_PICTURES)
     }
 }

@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 class EditionTest {
     private val app = RuntimeEnvironment.getApplication()
 
-    @Test fun `the whole edition offers everything, but Maildroid only while it is switched on there`() = assertEquals(Access.entries.toSet() - Access.MAILDROID - Access.MAIL_PICTURES, AndroidPhone(app).offered)
+    @Test fun `the whole edition offers everything, but MailDaemon only while it is switched on there`() = assertEquals(Access.entries.toSet() - Access.MAILDROID - Access.MAIL_PICTURES, AndroidPhone(app).offered)
 
     @Test fun `an edition built without reading texts and notifications says so and offers the rest`() {
         val built = shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName)

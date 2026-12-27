@@ -183,7 +183,7 @@ sealed interface Action {
     /** Tells all of the mail [id]. What it says is [text], once it is known, with [pictures] of how it looks if it needs them. */
     data class ReadWholeMail(val id: String, val text: String = "", val pictures: List<Attachment> = emptyList()) : Action
 
-    /** Sends an email through Maildroid. With [answers], the name of a mail in this chat, it is a reply to whom that is from. [mail] is all of it, once it is known. */
+    /** Sends an email through MailDaemon. With [answers], the name of a mail in this chat, it is a reply to whom that is from. [mail] is all of it, once it is known. */
     data class SendMail(val to: List<Person>, val cc: List<Person>, val bcc: List<Person>, val subject: String, val text: String, val accountSaid: String = "", val answers: String = "", val mail: NewMail? = null, val from: String = "") : Action
     data class MoveMail(val id: String, val folderSaid: String, val mail: Mail? = null, val folder: MailFolder? = null) : Action
     data class DeleteMail(val id: String, val alsoOnServer: Boolean = false, val mail: Mail? = null) : Action

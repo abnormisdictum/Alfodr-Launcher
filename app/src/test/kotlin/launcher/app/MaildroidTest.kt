@@ -26,7 +26,7 @@ import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowApplicationPackageManager
 import org.robolectric.shadows.ShadowContentResolver
 
-/** Maildroid's side of the door, which gives [answer] to everything. */
+/** MailDaemon's side of the door, which gives [answer] to everything. */
 class FakeMaildroid(var answer: String?) : EmptyProvider() {
     val asked = mutableListOf<Pair<String, JSONObject>>()
 
@@ -54,7 +54,7 @@ class SignedPackages : ShadowApplicationPackageManager() {
 
 const val REAL_MAILDROID = "aff9f629f19d9c9822a4b7e32c0807a56ca61b7ddc33a1d8680a1f08db3720dd"
 
-/** Puts [fake] on the simulated phone as the Maildroid app. */
+/** Puts [fake] on the simulated phone as the MailDaemon app. */
 fun installMaildroid(context: Context, fake: FakeMaildroid, signedWith: String = REAL_MAILDROID) {
     SignedPackages.signedWith = signedWith
     val door = ProviderInfo().apply { packageName = "mail"; name = "Door"; authority = Maildroid.AUTHORITY; exported = true }
@@ -76,9 +76,9 @@ class MaildroidTest {
 
     private fun problem(block: () -> Unit) = assertThrows(Problem::class.java, block).message
 
-    @Test fun `says where to switch it on when the door is closed`() = assertTrue("Maildroid's settings" in problem { Maildroid(context).accounts() })
+    @Test fun `says where to switch it on when the door is closed`() = assertTrue("MailDaemon's settings" in problem { Maildroid(context).accounts() })
 
-    @Test fun `asks nothing of an app that isn't the real Maildroid`() {
+    @Test fun `asks nothing of an app that isn't the real MailDaemon`() {
         val door = installed(signedWith = "00ff")
         assertTrue("isn't the real one" in problem { door.accounts() })
         assertEquals(0, fake.asked.size)
