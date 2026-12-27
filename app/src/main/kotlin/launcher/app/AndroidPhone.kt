@@ -47,7 +47,7 @@ class AndroidPhone(private val context: Context) : Phone {
     }
 
     /** MailDaemon opens its door to the launcher only while the person has it switched on there. */
-    private fun maildroidIsOn() = context.packageManager.resolveContentProvider(Maildroid.AUTHORITY, 0) != null
+    private fun maildroidIsOn() = context.packageManager.resolveContentProvider(Maildroid.DOOR, 0) != null
 
     /** The part of the launcher that Android shows notifications to, if this edition has it. */
     private val listener: ComponentName? by lazy {

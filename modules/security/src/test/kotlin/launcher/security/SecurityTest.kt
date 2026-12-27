@@ -4,8 +4,11 @@ import java.time.LocalDateTime
 import launcher.contracts.Action
 import launcher.contracts.Alert
 import launcher.contracts.App
+import launcher.contracts.AppTool
 import launcher.contracts.Appointment
+import launcher.contracts.Domain
 import launcher.contracts.Person
+import launcher.contracts.Tool
 import launcher.contracts.Verdict
 import launcher.contracts.Whose
 import org.junit.Assert.assertEquals
@@ -24,6 +27,13 @@ class SecurityTest {
 
     @Test fun `always asks before reaching someone or keeping something`() {
         listOf(Action.Call(dad), Action.SendText(dad, "Hi"), Action.WriteInApp(dad, null, "Hi"), Action.Reply(Alert("Anna"), "Hi"), Action.Remember("x"), Action.AddAppointment(Appointment("x", LocalDateTime.MIN, LocalDateTime.MIN))).forEach { assertEquals(Verdict.Ask, check(it)) }
+    }
+
+    @Test fun `asks before another app changes something, unless it says that it only looks`() {
+        fun use(looks: Boolean) = Action.UseAppTool(AppTool(App("p", "Phone"), "door", Tool("x", ""), "X", Domain.CONTACTS, looks), emptyMap())
+        assertEquals(Verdict.Ask, check(use(looks = false)))
+        assertEquals(Verdict.Go, check(use(looks = true)))
+        assertEquals(Whose.PRIVATE, security.wordsOf(use(looks = true)))
     }
 
     @Test fun `does nothing on a locked phone`() {

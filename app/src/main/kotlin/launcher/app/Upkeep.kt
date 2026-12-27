@@ -12,6 +12,7 @@ import launcher.contracts.Problem
 import launcher.contracts.Server
 import launcher.contracts.ServerChat
 import launcher.contracts.ServerCheck
+import launcher.contracts.Theme
 import launcher.contracts.Use
 import launcher.contracts.View
 import launcher.contracts.firstFor
@@ -33,6 +34,22 @@ class Upkeep(private val modules: Modules) {
         show { it.copy(choices = choices) }
         return choices
     }
+
+    /** The apps that belong to the launcher may look like it. */
+    suspend fun shareTheme() {
+        val name = when (modules.settings.use { it.read() }.theme) {
+            Theme.FOLLOW_PHONE -> "phone"
+            Theme.LIGHT -> "light"
+            Theme.DARK -> "dark"
+            Theme.BLACK -> "black"
+            Theme.HIGH_CONTRAST -> "contrast"
+            Theme.WALLPAPER -> "wallpaper"
+        }
+        modules.appTools.useAside { it.shareTheme(name) }
+    }
+
+    /** Asks the other apps on this phone which tools they lend now. */
+    suspend fun borrowTools() { modules.lent = modules.appTools.useAside { it.all() } }
 
     /** Keeps [habit] from now on, in place of what was kept for the same thing. */
     fun keep(habit: Habit) = choose { it.copy(habits = it.habits.filter { old -> old.key != habit.key } + habit) }

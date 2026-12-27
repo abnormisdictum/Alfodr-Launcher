@@ -8,6 +8,7 @@ import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import launcher.apptools.AppTools
 import launcher.backend.Agents
 import launcher.backend.Library
 import launcher.backend.Models
@@ -22,6 +23,7 @@ import launcher.clock.Clock
 import launcher.communication.Communication
 import launcher.connection.ConnectionManager
 import launcher.contacts.Contacts
+import launcher.contracts.AppTool
 import launcher.contracts.Event
 import launcher.contracts.Mind
 import launcher.contracts.PhoneUse
@@ -66,6 +68,9 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     /** What apps offer, as of the last scan. */
     @Volatile var shortcuts: List<Shortcut> = emptyList()
 
+    /** The tools that other apps on this phone lend, as of the last time they were asked; null before that. */
+    @Volatile var lent: List<AppTool>? = null
+
     private val slots = mutableListOf<Slot<*>>()
 
     val logbook: Slot<Logbook> = slot("Debug log") { Logbook(context, { view.value.choices.verbose }) { view.value.choices.server?.let { listOf(it.apiKey, hostOf(it.address)) }.orEmpty() } }
@@ -83,7 +88,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val wakeWord = slot("Wake word") { WakeWord(context.assets) }
     val presence = slot("Staying awake") { Presence(context) }
     val scanner = slot("App scanner") { AppScanner(context) }
-    val catalogue = slot("Actions") { Catalogue({ view.value.apps }) { shortcuts } }
+    val catalogue = slot("Actions") { Catalogue({ view.value.apps }, lent = { lent.orEmpty() }) { shortcuts } }
     val security = slot("Security") { Security() }
     val translator = slot("Translator") { Translator() }
     val links = slot("App links") { DeepLinks(context) }
@@ -95,7 +100,8 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val timers = slot("Timers") { Timers(context) }
     val location = slot("Location") { Location(context) }
     val media = slot("Music control") { Media(context, ComponentName(context, Listener::class.java)) }
-    val maildroid = slot("MailDaemon") { Maildroid(context) }
+    val appTools = slot("Tools of other apps") { AppTools(context, ::note) }
+    val maildroid = slot("MailDaemon") { Maildroid { tool, arguments, looks -> appTools.use { it.use(Maildroid.DOOR, tool, arguments, looks) } } }
     val phoneStatus = slot("Phone status") { Status(context) }
     val calls = slot("Calls") { Calls(context) }
     val calendar = slot("Calendar") { PhoneCalendar(context) }

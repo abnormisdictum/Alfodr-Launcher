@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The one door of MailDaemon that is made for this launcher. It is there only while the person has it switched on in MailDaemon. -->
+    <!-- The doors of other apps that are made for this launcher. Each is there only while the person has it switched on in that app. -->
     <queries>
+        <intent><action android:name="io.github.abnormisdictum.TOOLS" /></intent>
         <provider android:authorities="io.github.abnormisdictum.maildaemon.launcher" />
     </queries>
 </manifest>
