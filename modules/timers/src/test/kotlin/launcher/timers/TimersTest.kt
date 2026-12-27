@@ -71,7 +71,8 @@ class TimersTest {
     @Test fun `brings back those that still run when the phone starts anew`() {
         timers.start(tea, 0)
         timers.start(pasta, 0)
-        alarms.scheduledAlarms.toList().forEach { app.getSystemService(AlarmManager::class.java).cancel(it.operation!!) }
+        listOf(tea, pasta).forEach { app.getSystemService(AlarmManager::class.java).cancel(ringing(app, it)) }
+        assertEquals(0, alarms.scheduledAlarms.size)
         Timers(app).restore(300_000)
         assertEquals(listOf(600_000L), alarms.scheduledAlarms.map { it.triggerAtMs })
     }
