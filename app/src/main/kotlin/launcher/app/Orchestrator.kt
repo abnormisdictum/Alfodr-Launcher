@@ -67,6 +67,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     fun start() {
         run { upkeep.loadChoices(); keepSwitches(); if (!view.value.choices.setUp) go(Page.SETUP) }
         run { view.map(::state).distinctUntilChanged().collect(modules::detail) }
+        run { modules.timers.use { it.restore(System.currentTimeMillis()) } }
         run { upkeep.scanApps() }
         run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() } } } }
         run { if (view.value.choices.server != null) upkeep.checkServer() }
@@ -99,8 +100,14 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         } catch (problem: Problem) {
             notice(problem.message)
         }
-        view.update { it.copy(bubble = Access.BUBBLE in phone.granted) }
-        run { while (request?.isActive == true) request?.join(); stay() }
+        run {
+            // Other apps cover the launcher for a blink when it asks them for something.
+            delay(BLINK_MS)
+            if (view.value.onScreen) return@run
+            view.update { it.copy(bubble = Access.BUBBLE in phone.granted) }
+            while (request?.isActive == true) request?.join()
+            stay()
+        }
     }
 
     private fun conversing() = spoken && Access.MICROPHONE in phone.granted && (request?.isActive == true || SystemClock.elapsedRealtime() - spokenUntil < MOMENT_MS)
@@ -337,5 +344,6 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         const val MOST_PINNED = 4
         const val REST_MS = 5_000L
         const val MOMENT_MS = 3_000L
+        const val BLINK_MS = 700L
     }
 }

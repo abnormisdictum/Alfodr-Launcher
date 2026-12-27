@@ -3,7 +3,7 @@ package launcher.contracts
 /** What the launcher may use, one switch for each ability: its [label], and [why] it is needed. */
 enum class Access(val label: String, val why: String) {
     MICROPHONE("Microphone", "Hear you, only while you talk to it or while it waits for the wake word"),
-    NOTIFY("Show notifications", "Show how downloads go, and that it listens for the wake word in every app"),
+    NOTIFY("Show notifications", "Run timers and ring when they end, show how downloads go, and that it listens for the wake word in every app"),
     HOME_NETWORK("Home network", "Reach a server at home, on Android 17 or newer"),
     CONTACTS("Read contacts", "Find people, so that “call Dad” works. It never changes them"),
     CALENDAR("Read calendar", "Tell you what is on"),

@@ -1,5 +1,6 @@
 package launcher.app
 
+import launcher.communication.nameOf
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.Alert
@@ -20,6 +21,7 @@ import launcher.contracts.Person
 import launcher.contracts.PickedFile
 import launcher.contracts.Preference
 import launcher.contracts.Problem
+import launcher.contracts.RunningTimer
 import launcher.contracts.Sim
 import launcher.contracts.Use
 import launcher.contracts.Which
@@ -53,6 +55,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         is Action.ChangeAppointment -> appointment(action.id).let { old -> modules.calendar.use { it.edited(old, action.edit) }.let { new -> action.copy(old = old, new = new, which = which(old, action.which, aloud), guests = modules.calendar.use { it.guests(old) }, overlaps = reading.overlaps(new)) } }
         is Action.DeleteAppointment -> appointment(action.id).let { old -> action.copy(old = old, which = which(old, action.which, aloud), guests = modules.calendar.use { it.guests(old) }) }
         is Action.AnswerInvitation -> action.copy(old = appointment(action.id))
+        is Action.StopTimer -> action.copy(timers = timersToStop(action, aloud))
         is Action.PressButton -> alert(action.of).let { alert -> action.copy(alert = alert, button = alert.buttons.find { it.equals(action.button.trim(), ignoreCase = true) } ?: throw Problem("That notification has no such button. It has: ${alert.buttons.joinToString().ifEmpty { "none" }}.")) }
         is Action.OpenNotification -> action.copy(alert = alert(action.of))
         is Action.SnoozeNotification -> action.copy(alert = alert(action.of))
@@ -64,6 +67,16 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         val request = modules.translator.use { it.request(text, language) }
         val reply = modules.router.use { router -> router.ask(Use.CHAT) { it.answer(request, emptyList()) } }
         return modules.translator.use { it.read(text, reply) }
+    }
+
+    /** Those that ring, or else the one that is meant. */
+    private suspend fun timersToStop(action: Action.StopTimer, aloud: Boolean): List<RunningTimer> {
+        val now = System.currentTimeMillis()
+        val active = modules.timers.use { it.active(now) }
+        if (active.isEmpty()) throw Problem("The launcher has no timer that runs. A timer that you set in your clock app can only be stopped there.")
+        if (action.all || action.said.isEmpty() && active.first().ends <= now) return active
+        val end = decider.one("Which timer?", "", "", active.map { Option(it.ends.toString(), nameOf(it).replaceFirstChar(Char::uppercase)) }, aloud, action.said).id
+        return active.filter { it.ends.toString() == end }
     }
 
     /** [text] as it is sent, and as it was said when that is something else. */

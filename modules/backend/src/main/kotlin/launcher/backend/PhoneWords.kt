@@ -66,7 +66,7 @@ fun phoneCall(answer: String): ToolCall? {
 /** The call of the last of the [names] with its [values]; an agent may write the part of the phone before the tool. */
 private fun read(names: String, values: String): ToolCall? {
     val json = try { JSONObject(values.ifEmpty { "{}" }) } catch (_: JSONException) { return null }
-    // Chats that began before version 0.2.1 learned {"tool":"call","values":{"person":"Anna"}}.
+    // Chats that began before version 0.2.2 learned {"tool":"call","values":{"person":"Anna"}}.
     // Without values it is a call only when it looks like one, unlike "PHONE is on".
     val tool = NAME.findAll(names).map { it.value }.lastOrNull { values.isNotEmpty() || '_' in it || isPart(it) } ?: json.text("tool")
     val inputs = readValues((json.optJSONObject("values") ?: json).toString()).mapKeys { it.key.removeSuffix("?") }

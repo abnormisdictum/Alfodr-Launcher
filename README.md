@@ -205,7 +205,7 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 | `texts`, `notifications` | SMS, and what waits in the notifications |
 | `contacts`, `calendar` | People and events |
 | `maildroid` | Email through the Maildroid app |
-| `clock`, `timers` | The next alarm, and the timers the launcher started |
+| `clock`, `timers` | The next alarm, and the launcher's own timers |
 | `media`, `location` | What plays, and where you are |
 | `files` | Files you pick, new photos and the clipboard |
 | `phonesettings` | Volume, brightness, do not disturb and the like |

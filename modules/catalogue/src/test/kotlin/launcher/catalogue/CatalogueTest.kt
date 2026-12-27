@@ -40,7 +40,20 @@ class CatalogueTest {
         said(Action.Timer(5400), "set a timer for an hour and a half", "set a timer for 1 hour 30 minutes")
         said(Action.Timer(1800), "set a timer for half an hour")
         said(Action.Timer(1500), "Set a twenty-five minute timer")
-        said(null, "cancel the timer", "set a timer")
+        said(null, "set a timer")
+    }
+
+    @Test fun `understands which timer to stop`() {
+        said(Action.StopTimer(), "stop the timer", "Cancel my timer.", "Please turn off the timer")
+        said(Action.StopTimer("pasta"), "Stop the pasta timer", "cancel the timer called pasta")
+        said(Action.StopTimer("5 minutes"), "stop the five minute timer", "cancel the timer for 5 minutes")
+        said(Action.StopTimer("1 minute"), "stop the one minute timer")
+        said(Action.StopTimer(all = true), "stop all timers", "cancel my timers")
+        said(null, "stop the timer and set one for 5 minutes", "stop the alarm")
+        fun action(tool: String, vararg values: Pair<String, String>) = catalogue.action(ToolCall("1", tool, mapOf(*values)))
+        assertEquals(Action.StopTimer("12 minutes"), action("stop_timer", "timer" to "12 minutes"))
+        assertEquals(Action.StopTimer(all = true), action("stop_timer", "timer" to "all"))
+        assertEquals(Action.StopTimer(), action("stop_timer"))
     }
 
     @Test fun `understands the end of a conversation`() {
@@ -53,7 +66,7 @@ class CatalogueTest {
     @Test fun `understands questions about what is set`() {
         said(Action.SeeTimers, "What timer did I set?", "what timers did I just set", "How long is left on my timer?", "How much time is left on the pasta timer?", "is there a timer running", "Do I have any timers?", "What timer did I set for 5 minutes?")
         said(Action.SeeTimers, "What did I just set?", "What reminders did I just set?", "how much time is left", "When is my next alarm?", "What alarms are set?", "Did you set the timer?", "Show my timers", "check my timer")
-        said(null, "How do I set a timer?", "What is a good timer app?", "What reminders do I have about the dentist?", "stop my timer")
+        said(null, "How do I set a timer?", "What is a good timer app?", "What reminders do I have about the dentist?")
         said(Action.Timer(300), "Set my timer for 5 minutes")
     }
 

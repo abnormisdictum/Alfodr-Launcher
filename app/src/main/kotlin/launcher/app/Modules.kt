@@ -92,7 +92,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val chooser = slot("Chooser") { Chooser() }
     val files = slot("Files") { Files(context) }
     val clock = slot("Clock") { Clock(context) }
-    val timers = slot("Timers") { Timers(File(context.filesDir, "timers.json")) }
+    val timers = slot("Timers") { Timers(context) }
     val location = slot("Location") { Location(context) }
     val media = slot("Music control") { Media(context, ComponentName(context, Listener::class.java)) }
     val maildroid = slot("Maildroid") { Maildroid(context) }

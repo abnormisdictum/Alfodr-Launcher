@@ -13,12 +13,10 @@ import launcher.contracts.Way
 
 /** The link that makes another app do [action], or null when no link does. */
 internal fun linkFor(action: Action, apps: List<App>): Link? = when (action) {
-    is Action.Timer -> Link("android.intent.action.SET_TIMER", extras = mapOf(ALARM + "LENGTH" to action.seconds, ALARM + "MESSAGE" to action.label, ALARM + "SKIP_UI" to true))
     is Action.Alarm -> Link("android.intent.action.SET_ALARM", extras = mapOf(ALARM + "HOUR" to action.hour, ALARM + "MINUTES" to action.minute, ALARM + "MESSAGE" to action.label, ALARM + "SKIP_UI" to true) + if (action.days.isEmpty()) emptyMap() else mapOf(ALARM + "DAYS" to action.days.map(::androidDay)))
     is Action.DismissAlarm -> Link("android.intent.action.DISMISS_ALARM", extras = searched(action))
     is Action.SnoozeAlarm -> Link("android.intent.action.SNOOZE_ALARM", extras = action.minutes?.let { mapOf(ALARM + "SNOOZE_DURATION" to it) }.orEmpty())
-    is Action.StopTimer -> Link("android.intent.action.DISMISS_TIMER")
-    is Action.ShowClock -> Link("android.intent.action.SHOW_" + if (action.timers) "TIMERS" else "ALARMS")
+    is Action.ShowAlarms -> Link("android.intent.action.SHOW_ALARMS")
     is Action.Navigate -> route(action, apps)
     is Action.ShowPlace -> Link(VIEW, "geo:0,0?q=" + encoded(action.place))
     is Action.ShareText -> Link(SEND, app = action.app?.id.orEmpty(), extras = mapOf(TEXT to action.text), type = "text/plain")
