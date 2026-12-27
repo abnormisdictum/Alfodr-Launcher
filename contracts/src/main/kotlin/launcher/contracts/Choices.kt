@@ -55,7 +55,7 @@ data class Choices(
     val showThinking: Boolean = false,
     /** Whether the debug log has every small step. */
     val verbose: Boolean = false,
-    /** Whether it looks on GitHub for a newer version of itself, and when it does so next. */
-    val updates: Boolean = false,
+    /** After how many minutes it looks on GitHub for a newer version of itself again; 0 is never. And when it does so next. */
+    val lookEvery: Int = 0,
     val nextLook: Long = 0,
 )

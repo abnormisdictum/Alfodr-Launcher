@@ -62,4 +62,6 @@ internal fun minutesIn(hours: String): Int? = hours.trim().replace(',', '.').toD
 private const val DAY = 24 * 60
 private const val MOST_HOURS = 999
 private const val CUSTOM = "Custom"
-private val LENGTHS = listOf(15, 30, 60, 2 * 60, 4 * 60, 8 * 60, 16 * 60, DAY, 2 * DAY, 3 * DAY, 4 * DAY, 5 * DAY)
+
+/** The lengths of time to choose from, in minutes. */
+internal val LENGTHS = listOf(15, 30, 60, 2 * 60, 4 * 60, 8 * 60, 16 * 60, DAY, 2 * DAY, 3 * DAY, 4 * DAY, 5 * DAY)

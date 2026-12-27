@@ -10,12 +10,13 @@ import launcher.contracts.View
 /** Keeps this app new: the connection manager asks GitHub and downloads, the releases module reads the answer, the installer hands the file to Android. */
 class UpdateKeeper(private val modules: Modules, private val upkeep: Upkeep, private val view: MutableStateFlow<View>) {
 
-    /** Looks once a day, if the person wants that. Without a connection it is tried again an hour later, and nothing is said. */
-    suspend fun lookDaily() {
+    /** Looks when it is time to, as often as the person chose. Without a connection it is tried again within the hour, and nothing is said. */
+    suspend fun lookWhenDue() {
         val choices = modules.settings.use { it.read() }
-        if (!choices.updates || view.value.update != null || choices.nextLook - System.currentTimeMillis() in 1..DAY_MS) return
-        rest(HOUR_MS)
-        try { if (!look()) rest(DAY_MS) } catch (problem: Problem) { modules.detail("No look for updates: ${problem.message}") }
+        val wait = choices.lookEvery * MINUTE_MS
+        if (wait == 0L || view.value.update != null || choices.nextLook - System.currentTimeMillis() in 1..maxOf(wait, DAY_MS)) return
+        rest(minOf(wait, HOUR_MS))
+        try { if (!look()) rest(wait) } catch (problem: Problem) { modules.detail("No look for updates: ${problem.message}") }
     }
 
     /** Asks GitHub for a newer version, and shows it if there is one. */
@@ -60,7 +61,8 @@ class UpdateKeeper(private val modules: Modules, private val upkeep: Upkeep, pri
     private fun rest(time: Long) = upkeep.choose { it.copy(nextLook = System.currentTimeMillis() + time) }
 
     private companion object {
-        const val HOUR_MS = 60 * 60_000L
+        const val MINUTE_MS = 60_000L
+        const val HOUR_MS = 60 * MINUTE_MS
         const val DAY_MS = 24 * HOUR_MS
     }
 }
