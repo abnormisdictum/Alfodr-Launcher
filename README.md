@@ -1,113 +1,272 @@
+<div align="center">
+
+<img src="docs/line.svg" width="96" alt="">
+
 # LocalAI Launcher
 
-An Android home screen that you talk or type to. It uses your own [LocalAI](https://localai.io) server to understand you, speak, remember and look things up, and it connects to that one server only.
+**An Android home screen that you talk or type to.**<br>
+It runs on your own [LocalAI](https://localai.io) server, and talks to that one server only.
 
-It does not manage the server. For that, use [LocalAI Android](https://github.com/abnormisdictum/LocalAI-Android).
+[![Build](https://github.com/abnormisdictum/LocalAI-Android-Launcher/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/abnormisdictum/LocalAI-Android-Launcher/actions/workflows/android.yml)
+[![Release](https://img.shields.io/github/v/release/abnormisdictum/LocalAI-Android-Launcher)](https://github.com/abnormisdictum/LocalAI-Android-Launcher/releases/latest)
+[![License](https://img.shields.io/github/license/abnormisdictum/LocalAI-Android-Launcher)](LICENSE)
 
-## What it does
+[Features](#features) · [Install](#install) · [Principles](#principles) · [Exceptions](#exceptions) · [Code](#the-code) · [Build](#build) · [Licenses](#licenses)
 
-- **Talk or type.** Tap the microphone and speak, or type. It notices when you stop talking, and you choose how long a pause may be. Replies are shown and can be spoken, and the conversation can go on without another tap until you say goodbye or nothing.
-- **Wake word.** Pick your own words, such as "Hey Luna", and speak without touching the phone: on the home screen only, or in every app. Off until you turn it on.
-- **Phone actions.** Calls (also in other apps, and from the SIM card you name), texts, group messages, files, contacts, calendar, timers and alarms, music, places, the camera, apps and their shortcuts, and phone settings. The AI sees the parts of the phone first and asks for the tools of one part when it needs them.
-- **Asks which one, once.** With several SIM cards, numbers, calendars or apps for the same thing it goes by what you said, then by what you chose before, then by Android's own choice, and otherwise asks. Say or tap "Always" and it remembers; Settings lists what it remembers.
-- **Contacts.** It opens your own contacts app with the form filled in, and you save it there. Before that it shows people who may be the same.
-- **Email.** Through [Maildroid](https://github.com/abnormisdictum/maildaemon-android) once you switch the launcher on in Maildroid: search, read, sort, and send after your yes. An email that came without plain text can also go to your agent as pictures, once you switch that on in both apps; they stay in the chat's files on your server, and the agent's model must be able to see pictures. With any other mail app it opens a filled-in email, and you press Send.
-- **One switch for each thing.** Settings, Phone access, has a switch for everything the launcher may use, such as seeing SIM cards or your location. It never uses one that is off, even where Android allows several together.
-- **Notifications.** "Read my notifications", "Reply to Anna: on my way" (WhatsApp too, while her message waits), "Clear my notifications". Only in the full edition, and off until you allow it.
-- **Calendar.** Ask what is on ("What's on tomorrow?"), or have something added. It uses the calendars that your apps, such as DAVx5, put into Android's shared store; Settings, Calendars, lists them. New events go to the one you choose there; until then it asks.
-- **Bubble.** Open an app by voice, and the assistant stays over it as a bubble: it finishes its answer, and you go on talking or tap yes there. Drag it out of the way, or close it. Only once you allow it.
-- **Your agent.** Talk to an AI model, or to an agent that you made in LocalAI, with the tools, MCP servers and Knowledge you gave it there. LocalAI decides what the agent may do on the server. On the phone it follows the launcher's rules like any model: calls and messages need your yes, and so does handing it your texts, notifications, missed calls, contacts, mail or calendar: every time, once for each part of the phone in a chat, or once in a chat, as you choose in Settings.
-- **Thinking.** Off until you switch it on: a bulb beside an answer opens what the AI thought and which tools it used. It is never read aloud.
-- **Debug log.** Settings has a log of crashes and faults to share when something fails, with a verbose switch. It stays on the phone until you share it.
-- **Asks first.** It always asks before it calls, sends, remembers or adds anything to your calendar. Say yes or no, or tap.
-- **Translates.** Say "translate...", send a message in another language after seeing both versions, or select text in any app and choose Translate.
-- **All apps.** A normal app drawer with search, for when you'd rather not talk: a list, names only, by letter, a grid or a large grid. It updates when apps come and go.
-- **Widgets.** Put widgets of your other apps on the home screen: in Settings, or with a long press on an empty part.
-- **Your way.** Write how the AI should talk and behave. It can't change what needs your yes.
-- **Assistant.** It can be the phone's digital assistant. The gesture opens the home screen, listening.
-- **Chats** are saved on the server in a project named "Launcher". Conversations of one day go into one chat; Settings, Chats on your server, has other lengths. What the launcher does without the AI is only saved there if you want that.
-- **Themes:** light, dark, black, high contrast, your wallpaper, or as the phone.
+<img src="docs/home.png" width="19%" alt="The home screen in the dark theme: the time, the voice line, a text field with a microphone, and three apps"> <img src="docs/call.png" width="19%" alt="The launcher asks “Call Sam Reyes?” and shows the number, with the buttons Call and Don't call"> <img src="docs/translate.png" width="19%" alt="A WhatsApp message in Spanish, shown with its English meaning before it is written"> <img src="docs/thinking.png" width="19%" alt="An open bubble above an answer lists what the AI thought and which tools it used"> <img src="docs/access.png" width="19%" alt="Phone access: one switch for each thing the launcher may use">
 
-### Server or phone
+</div>
 
-Thinking, listening and the voice each have their own choice in Settings, Models and voice: your server, your server and then the phone when it is away, or this phone. The phone needs a model for each, which you download on the same page. Nothing is downloaded until you ask for it there. You can ask for several: they come one after the other, and each can be stopped. They go on while you use other apps or the screen is off, and by themselves after a restart.
+## Features
 
-| For | Tried with the launcher | Download |
-|---|---|---|
-| Thinking | Qwen3 1.7B | 1.1 GB |
-| Listening | Moonshine tiny (English), or Whisper base (many languages) | 108 MB, 208 MB |
-| Voice | Supertonic 2 | 85 MB |
+| Talk to it | |
+|---|---|
+| **Voice or typing** | Notices when you stop talking, reads answers aloud while they are written, and can keep the conversation going. |
+| **Wake word** | Your own words, such as "Hey Luna". Heard on the phone, and off until you turn it on. |
+| **Bubble** | Stays with you over other apps when you open one by voice. |
+| **Assistant** | Can be the phone's digital assistant: the gesture opens it, listening. |
+| **Model or agent** | Talk to an AI model, or straight to an agent you made in LocalAI, with its own tools and Knowledge. |
+| **Your way** | Write how the AI should talk and behave. A bulb can show what it thought and which tools it used. |
 
-Other GGUF models, Moonshine and Whisper models and Supertonic voices work too: from a link, from the folder "Models" in your files on the server, or from a file on the phone. Small models are slower than a server and make more mistakes. Knowledge, and remembering new things, wait for the server.
+| Have it do things | |
+|---|---|
+| **About 80 phone tools** | Calls, messages, email, contacts, calendar, clock, notifications, apps, media, places, files and the phone's settings. |
+| **Works without AI too** | Simple commands such as "set a timer for 9 minutes" are done at once, without the AI. |
+| **Asks first** | Calls, messages, calendar changes and anything it should remember wait for your yes, by voice or tap. |
+| **Asks which one, once** | Several SIM cards, numbers or apps? Answer "Always", and it remembers. |
+| **Email** | Search, read, sort and send through [Maildroid](https://github.com/abnormisdictum/maildaemon-android). With other mail apps it fills in the email, and you press Send. |
+| **Translation** | Messages in another language, shown in both before they go. Also for text you select in any app. |
 
-### Not there yet
+| Make it yours | |
+|---|---|
+| **Works offline** | Thinking, listening and the voice can each run on the server, on the phone, or on the phone only when the server is away. |
+| **Home screen** | Widgets, pinned apps, and an app drawer in five styles. |
+| **Themes** | Light, dark, black, high contrast, your wallpaper's colours, or as your phone. |
+| **One switch for each thing** | Such as reading texts or your location. What is off is never used, even where Android allows it. |
+| **Chats on your server** | Saved in a project named "Launcher". |
 
-Pressing Send in other apps, two-person translation.
-
-## Security
-
-- Only the module `connection` can open connections. It refuses any address but your server's, and follows no redirects. The build fails if other code uses the network.
-- The one exception is a model file whose download you start yourself. It must be encrypted, may only be passed on to where Hugging Face or GitHub keep their files, and never carries your server's key.
-- A downloaded file is checked against its SHA-256 fingerprint when there is one. The AI runs in an isolated process, without network, files or permissions. Speech runs in a process of its own, but not an isolated one, because its engine has to open files by name.
-- Without encryption (`http`), it connects only to a server on your own network, and only after you agree.
-- The server's key is encrypted with a key that stays in Android's key storage. Nothing goes into backups.
-- Fixed rules, not the AI model, decide what needs your yes. If those rules fail, nothing is done.
-- The wake word is heard by a small model on the phone. Until then, sound is neither kept nor sent, and it doesn't listen while the phone is locked.
-- Login codes in texts and notifications are hidden before the model sees them.
-- Everything the app needs is inside the APK. The build checks every library against `gradle/verification-metadata.xml`.
+Not there yet: pressing Send in other apps, and two-person translation.
 
 ## Install
 
-Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. Google Play Protect blocks apps from the web that can read texts or notifications, so there are two editions: `minimal` does neither, though it can still send texts, and `full` does both. For texts, calls and notifications, Android may first want you to open the app's info page and choose **Allow restricted settings** from the menu.
+You need Android 10 or later on a 64-bit ARM phone, and a LocalAI server or a model on the phone.
 
-## How it is built
+1. Download an APK from the [latest release](https://github.com/abnormisdictum/LocalAI-Android-Launcher/releases/latest) and open it.
 
-`app` only starts the modules, passes work between them and handles their faults. A module that fails is made again up to three times, then switched off with a "Try again" button, and the home screen stays. Modules know only `contracts`, never each other.
+   | Edition | Reads texts and notifications | Google Play Protect |
+   |---|---|---|
+   | `minimal` | No, but it can send texts | Lets you install it |
+   | `full` | Yes, once you allow it | Blocks it, as it does all such apps from the web |
+
+2. Follow the setup: your server's address, the microphone, and the launcher as your home app.
+3. If Android refuses texts, calls, notifications or the bubble, open the app's info page and choose **Allow restricted settings** in its menu.
+
+<details>
+<summary><b>Models for the phone</b></summary>
+<br>
+
+Choose them in Settings, Models and voice. Nothing is downloaded until you ask for it there.
+
+| For | Tried with the launcher | Download | License |
+|---|---|---|---|
+| Thinking | [Qwen3 1.7B](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF) | 1.1 GB | Apache-2.0 |
+| Listening | [Moonshine tiny](https://github.com/moonshine-ai/moonshine), English | 108 MB | MIT |
+| Listening | [Whisper base](https://github.com/openai/whisper), many languages | 208 MB | MIT |
+| Voice | [Supertonic 2](https://huggingface.co/Supertone/supertonic-2) | 85 MB | OpenRAIL |
+
+Other GGUF models, Moonshine and Whisper models and Supertonic voices work too: from a link, from the folder "Models" in your files on the server, or from a file on the phone.
+
+</details>
+
+## Principles
+
+| | Principle | In the code |
+|---|---|---|
+| 1 | **Simple** | The plainest design that works. Small files, few libraries, and no framework for wiring things together. |
+| 2 | **Modular** | Each function does one thing, so a fault stays where it began. |
+| 3 | **Secure** | One server, the one you chose. Everything the app needs is in the APK. Fixed rules, not the AI, decide what needs your yes. |
+| 4 | **Works without the server** | The engines for AI, listening and voice are built in. You choose the models. |
+| 5 | **Isolated** | One module for each feature. Modules never use each other, and the app only connects them. |
+
+The build itself guards two of these. `./gradlew checkRules` fails when Kotlin code outside `connection` uses the network, or when a module depends on another module.
+
+**How your data is kept safe**
+
+- `connection` refuses every address but your server's, and follows no redirects away from it.
+- The server's key is encrypted with a key that stays in Android's key storage. Nothing goes into backups.
+- Login codes in texts, notifications and emails are hidden before an AI sees them, as far as they can be recognised.
+- After the AI has read other people's words, such as a text or a web page, more actions need your yes.
+- On a locked phone, it carries out no actions.
+- The debug log stays on the phone until you share it.
+
+## Exceptions
+
+Every place where the code departs from a principle, and why.
+
+| Principle | Exception | Why it is needed |
+|---|---|---|
+| **Secure** | A model can be downloaded from Hugging Face, GitHub or a link of yours. | The phone needs models to work offline. Only you can start it. It must be encrypted, never carries your server's key, and is checked against its SHA-256 fingerprint when there is one. |
+| **Secure** | Unencrypted `http` is possible. | Many home servers have no certificate. It works only for addresses on a private network, and only after you agree. |
+| **Secure** | The speech engine has a process of its own, but not an isolated one like the AI. | It must open its model files by name, which Android forbids in an isolated process. |
+| **Secure** | Other apps use the internet for you: the browser, maps, or Maildroid. | You asked for something only they can do. The launcher hands over the request and opens no connection itself. |
+| **Secure** | `checkRules` reads Kotlin, not the engines' native code. | It is a text search. The native libraries in the APK were checked by hand instead: none imports a function for opening network connections. |
+| **Works without the server** | The APK has engines, but only two small models: one hears speech, the other the wake word. | The rest would add over a gigabyte, and you may want others. |
+| **Works without the server** | Agents, Knowledge and remembering new things wait for the server. | They live there. |
+| **Isolated** | `app` also holds the course of a conversation: the instructions for the AI, its tool calls, and the way from a wish to your yes. | Each step needs several modules, and no module may know another. |
+| **Isolated** | `app` calls a few functions of `backend`, `communication` and `sound` directly, outside their safety net. | They only turn one thing into another, such as an action into words. They keep nothing, so there is nothing to restart. |
+| **Isolated** | `contracts` has a little code: how messages and tools look as JSON. | The server and the phone's AI both need the same format. |
+| **Isolated** | `engine` thinks, listens, speaks and hears the wake word. | Its speech parts share one native library. The AI still runs in a process of its own. |
+| **Modular** | A few functions are long lists, such as `act` in `Doer.kt`. | One line for each action. The compiler reports any action that is missing. |
+| **Simple** | Models and agents ask for phone tools in two different ways. | LocalAI's saved chats, which agents need, take no tools from an app. So an agent writes a line that begins with `PHONE`. |
+
+## The code
+
+```mermaid
+flowchart LR
+    You([You]) <--> UI["drawing · bubble<br>communication · sound"]
+    UI <--> App{{"app<br>orchestrator"}}
+    App <--> Rules["catalogue · chooser<br>security"]
+    App <--> Router["router"]
+    App <--> Phone["calls · texts · calendar<br>and other parts of the phone"]
+    Router --> Backend["backend"] --> Connection["connection"] --> Server[("Your LocalAI<br>server")]
+    Router --> Engine["engine<br>on the phone"]
+```
+
+The arrows show the way of a request. In the code, modules know only `contracts`, and `app` hands each one what it needs.
+
+`app` keeps every module in a [slot](app/src/main/kotlin/launcher/app/Slot.kt). A module that fails is made again up to three times. Then it is switched off with a "Try again" button, and the home screen stays.
+
+| Folder | Its one job |
+|---|---|
+| [`app`](app/src/main/kotlin/launcher/app) | Starts the modules, passes work between them and handles their faults |
+| [`contracts`](contracts/src/main/kotlin/launcher/contracts) | The shared words: all that modules know of each other |
+| [`modules`](modules) | One folder for each feature, listed below |
+
+<details open>
+<summary><b>Talking with you</b></summary>
 
 | Module | Its one job |
 |---|---|
-| `connection` | The only way to the server |
-| `backend` | What LocalAI's calls look like |
-| `router` | Picks who answers: the server or the phone |
-| `catalogue` | What can be asked for, and simple commands that need no AI |
-| `security` | What needs a yes, and hiding login codes |
-| `communication` | The question on screen and its answer |
 | `drawing` | Every screen and theme |
+| `communication` | The question on the screen, and your answer |
 | `bubble` | The window that floats over other apps |
 | `sound` | Microphone and speaker |
-| `engine` | The engines on the phone: AI, listening, voice, and hearing when you stop talking |
-| `downloads` | The download manager: one download at a time, the others queue |
-| `models` | Checks, unpacks and keeps downloaded models |
-| `scanner`, `deeplink` | Lists apps and shortcuts; opens them |
 | `widgets` | Widgets of other apps |
-| `logbook` | Keeps the debug log on the phone, and shares it when the person asks |
-| `presence` | Stays running for the wake word, a conversation over other apps and downloads, and knows whether the phone is in use |
-| `chooser` | Which SIM card, app, number or account is meant, or that you must be asked |
+| `presence` | Keeps the launcher running for the wake word, a conversation or a download |
+
+</details>
+
+<details open>
+<summary><b>Understanding and deciding</b></summary>
+
+| Module | Its one job |
+|---|---|
+| `catalogue` | What can be asked for, and the simple commands that need no AI |
+| `security` | What needs your yes, and hiding login codes |
+| `chooser` | Which SIM card, app, number or account is meant |
+| `router` | Who answers: the server or the phone |
+| `translator` | Asks an AI for a translation and checks the reply |
+
+</details>
+
+<details open>
+<summary><b>Server and engines</b></summary>
+
+| Module | Its one job |
+|---|---|
+| `connection` | The only way to the network |
+| `backend` | What LocalAI's calls look like |
+| `engine` | The AI, listening, voice and wake word on the phone |
+| `downloads` | One download at a time, while the others wait |
+| `models` | Checks, unpacks and keeps downloaded models |
+
+</details>
+
+<details open>
+<summary><b>Keeping things</b></summary>
+
+| Module | Its one job |
+|---|---|
+| `settings` | Your choices, with the server's key encrypted |
+| `chats` | Conversations, and which still need a copy on the server |
+| `memory` | The phone's copy of what it should remember about you |
+| `logbook` | The debug log |
+
+</details>
+
+<details open>
+<summary><b>The phone</b></summary>
+
+| Module | Its one job |
+|---|---|
+| `scanner` | Lists apps and their shortcuts |
+| `deeplink` | Opens apps and links |
+| `calls`, `sims` | Calls, and telling SIM cards apart |
+| `texts`, `notifications` | SMS, and what waits in the notifications |
+| `contacts`, `calendar` | People and events |
 | `maildroid` | Email through the Maildroid app |
-| `files` | The files you pick, new photos and the clipboard |
-| `contacts`, `calls`, `sims`, `texts`, `notifications`, `calendar`, `clock`, `media`, `location`, `phonesettings` | One part of the phone each |
-| `timers` | Remembers the timers that the launcher started, as Android shows none |
-| `chats`, `memory`, `settings`, `translator` | As named |
+| `clock`, `timers` | The next alarm, and the timers the launcher started |
+| `media`, `location` | What plays, and where you are |
+| `files` | Files you pick, new photos and the clipboard |
+| `phonesettings` | Volume, brightness, do not disturb and the like |
 
+</details>
+
+## Build
+
+You need **JDK 21** and the **Android SDK** with its licenses accepted. Gradle fetches the rest, including the NDK, CMake and the source of the AI engine.
+
+```bash
+git clone https://github.com/abnormisdictum/LocalAI-Android-Launcher.git
+cd LocalAI-Android-Launcher
+export ANDROID_HOME=/path/to/your/android-sdk
+
+./gradlew assembleRelease                         # full edition
+./gradlew assembleRelease -PwithoutReadingTexts   # minimal edition
 ```
-./gradlew checkRules test lintRelease   # what every pull request must pass
-./gradlew assembleRelease               # the full edition, in app/build/outputs/apk/release
-./gradlew assembleRelease -PwithoutReadingTexts   # the minimal edition, which Play Protect lets you install
+
+The APK is `app/build/outputs/apk/release/app-release.apk`. Each edition replaces the one before. Install it with `adb install`, and uninstall a release from GitHub first, as that has another signature.
+
+Before a pull request, run what GitHub runs:
+
+```bash
+./gradlew checkRules test lintRelease
 ```
 
-After changing a library's version, run the same tasks once with `--write-verification-metadata sha256` and review the difference.
+<details>
+<summary><b>Sign it with your own key</b></summary>
+<br>
 
-### On GitHub
+Without a key of your own, the APK is signed with your computer's debug key. Make one once and keep a copy: without it, no later version can update the app.
 
-Every pull request and every change to `main` is tested and linted, and the minimal APK is built. It is at the bottom of the run's page under Artifacts, for 14 days, to anyone signed in to GitHub. Changes to `main` also build the full one. A tag such as `v0.1.0` publishes both as a release: `LocalAI-Launcher-0.1.0-minimal.apk`, which Play Protect lets you install, and `LocalAI-Launcher-0.1.0-full.apk`.
-
-Releases need a signing key, in the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. Without them, test builds still work, but each has a key of its own and can't update the one before. Make a key once, and keep a copy: without it, no later version can update the app.
-
-```
+```bash
 keytool -genkeypair -keystore launcher.jks -alias launcher -keyalg RSA -keysize 4096 -validity 10000
-base64 -w0 launcher.jks   # the value of KEYSTORE_BASE64
 ```
 
-## Licence
+- **On your computer:** put `storeFile`, `storePassword`, `keyAlias` and `keyPassword` into `keystore.properties` in the project's main folder. Git ignores that file.
+- **On GitHub:** set the repository secrets `KEYSTORE_BASE64` (from `base64 -w0 launcher.jks`), `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
 
-GPL-3.0. Packed in: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) with ONNX Runtime (MIT), [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) with JSON for Modern C++ (MIT), Apache Commons Compress, IO, Lang and Codec (Apache-2.0), [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), the wake word model [KWS Zipformer zh-en 3M](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models) (Apache-2.0), and the typefaces Bricolage Grotesque and Hanken Grotesk (OFL). Their licence texts are in `assets/licenses`.
+</details>
+
+<details>
+<summary><b>Releases and test builds on GitHub</b></summary>
+<br>
+
+- A tag such as `v1.0.0` publishes both editions as a release.
+- A pull request builds the minimal edition, and a change to `main` builds both. They are under Artifacts on the run's page for 14 days, for anyone signed in to GitHub.
+
+</details>
+
+<details>
+<summary><b>Change a library's version</b></summary>
+<br>
+
+The build checks every library against its SHA-256 in [`verification-metadata.xml`](gradle/verification-metadata.xml). After a change, run the tasks above once with `--write-verification-metadata sha256` and review the difference.
+
+</details>
+
+## Licenses
+
+LocalAI Launcher is free software under the [GPL-3.0](LICENSE).
+
+It is built on the work of others, above all [llama.cpp](https://github.com/ggml-org/llama.cpp), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [ONNX Runtime](https://github.com/microsoft/onnxruntime), [Silero VAD](https://github.com/snakers4/silero-vad) and [Jetpack Compose](https://developer.android.com/compose). **[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)** lists every part, its license, and the code that uses it.
