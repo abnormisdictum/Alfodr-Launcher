@@ -1,7 +1,11 @@
 # Gets a job ready to run Gradle: checks the wrapper, picks the Java version and brings back earlier downloads and results.
-# The job itself saves them again, and only on main: pull requests and tags start from what main saved.
+# They come from an artifact that the "keep" action made, because GitHub's own cache can't be shared between pull requests.
 name: Prepare Gradle
-description: Checks the Gradle wrapper, sets up Java and restores the cache
+description: Checks the Gradle wrapper, sets up Java and restores what earlier builds kept
+inputs:
+  cache:
+    description: Name of the cache, as given to "keep"
+    required: true
 
 runs:
   using: composite
@@ -11,8 +15,11 @@ runs:
       with:
         distribution: temurin
         java-version: "21"
-    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ env.CACHED }}
-        key: ${{ github.job }}-${{ github.sha }}
-        restore-keys: ${{ github.job }}-
+    - name: Restore the cache
+      continue-on-error: true # without it, the build only takes longer
+      shell: bash
+      env:
+        CACHE: ${{ inputs.cache }}
+      run: |
+        id=$(.github/scripts/find-artifact.sh "$CACHE.tar.zst")
+        if [ -n "$id" ]; then gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" | tar --zstd -x -C ~; fi
