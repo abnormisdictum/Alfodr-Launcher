@@ -253,8 +253,9 @@ keytool -genkeypair -keystore launcher.jks -alias launcher -keyalg RSA -keysize 
 <summary><b>Releases and test builds on GitHub</b></summary>
 <br>
 
-- A tag such as `v1.0.0` publishes both editions as a release.
-- A pull request builds the minimal edition, and a change to `main` builds both. They are under Artifacts on the run's page for 14 days, for anyone signed in to GitHub.
+- A pull request tests the code and builds both editions, signed. They are under Artifacts on the run's page for 90 days, for anyone signed in to GitHub.
+- Merging it builds nothing: the APKs of the pull request are used again. Only when `main` changed in the meantime are they built anew.
+- To publish a release, raise `versionName` in `gradle.properties` in the pull request. Merging it makes the tag and the release.
 
 </details>
 

@@ -1,55 +1,79 @@
-# Every pull request and every change to main: test, lint, and build the APK. Pull requests skip the full
-# edition, because Play Protect blocks it and it takes another two minutes.
-# A version tag such as v1.0.0 (pushed, or made by creating a release on GitHub) does the same,
-# and then attaches the signed APKs to that tag's GitHub Release.
+# Builds each version of the code once: tested, and signed as the minimal and the full edition.
 #
-#   check ─────────────┐
-#   build ──── sign ───┴── publish (version tags only)
+#   Pull request:  check ──┬── sign         tests and lint, and side by side with them both APKs
+#                  build ──┘
+#   Merge:         reuse ───── release      takes the APKs the pull request made, and builds nothing
+#
+# A merge publishes a GitHub Release when versionName in gradle.properties is new.
+# A merge only builds when no APKs exist for exactly this code, for example because main changed in the meantime.
+# Keep this file's name: the version code is its run number, and a new file would start again at 1.
 name: Android
 
 on:
+  pull_request:
+    paths: &app ["**", "!.github/**", "!docs/**", "!*.md"]
   push:
     branches: [main]
-    tags: ["v*"]
-  pull_request:
+    paths: *app
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read # to find earlier APKs and the cache
 
-# A newer push to a pull request stops the older run. Runs on main and tags always finish.
+# A newer push to a pull request stops the older run. Merges never stop each other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 env:
+  GH_TOKEN: ${{ github.token }}
   # New checkouts start on "main", which keeps git's default-branch hint out of the logs.
   GIT_CONFIG_COUNT: 1
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
-  # What a job keeps for the next run: Gradle, libraries, build results, Robolectric's Android, compiled C++.
-  CACHED: |
-    ~/.gradle/caches
-    ~/.gradle/wrapper
-    ~/.m2/repository
-    ~/.cache/ccache
 
 jobs:
+  # Looks for what the pull request already made.
+  reuse:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read # to find the pull request that was merged
+    outputs:
+      minimal: ${{ steps.find.outputs.minimal }}
+      full: ${{ steps.find.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: .github/scripts/wait-for-pull-request.sh
+      - id: find
+        run: |
+          for edition in minimal full; do
+            echo "$edition=$(.github/scripts/find-artifact.sh "$(.github/scripts/apk-name.sh "$edition")")" >> "$GITHUB_OUTPUT"
+          done
+
   check:
+    needs: reuse
+    if: ${{ !cancelled() && !(needs.reuse.outputs.minimal && needs.reuse.outputs.full) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/prepare
+        with:
+          cache: cache-check
       - name: Test and lint
         run: ./gradlew --no-daemon checkRules test lintRelease
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main'
+      - uses: ./.github/actions/keep
         with:
-          path: ${{ env.CACHED }}
-          key: ${{ github.job }}-${{ github.sha }}
+          cache: cache-check
 
   build:
+    needs: reuse
+    if: ${{ !cancelled() && !(needs.reuse.outputs.minimal && needs.reuse.outputs.full) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -60,109 +84,107 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/prepare
+        with:
+          cache: cache-build
       - name: Install ccache
         run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends ccache
-      - name: Name the version
-        # v1.2.0 -> 1.2.0; anything else is a test build, named by its run.
-        run: |
-          case "$GITHUB_REF" in
-            refs/tags/v*) echo "VERSION=${GITHUB_REF_NAME#v}" ;;
-            *) echo "VERSION=test-$GITHUB_RUN_NUMBER" ;;
-          esac >> "$GITHUB_ENV"
-      - name: Build the editions
+      - name: Build both editions
         # The run number is the version code, so a newer build always installs over an older one.
         # The check job does the linting.
         run: |
           build() {
-            ./gradlew --no-daemon :app:assembleRelease -x :app:lintVitalRelease -PversionName="$VERSION" -PversionCode="$GITHUB_RUN_NUMBER" "${@:2}"
-            mv app/build/outputs/apk/release/app-release.apk "$1"
+            ./gradlew --no-daemon :app:assembleRelease -x :app:lintVitalRelease -PversionCode="$GITHUB_RUN_NUMBER" "${@:2}"
+            mv app/build/outputs/apk/release/app-release.apk "$(.github/scripts/apk-name.sh "$1")"
           }
-          build "LocalAI-Launcher-$VERSION-minimal.apk" -PwithoutReadingTexts
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then build "LocalAI-Launcher-$VERSION-full.apk"; fi
+          build minimal -PwithoutReadingTexts
+          build full
           ccache --show-stats
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
           path: LocalAI-Launcher-*.apk
           compression-level: 0
-          retention-days: 1
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main'
+          retention-days: 7
+      - uses: ./.github/actions/keep
         with:
-          path: ${{ env.CACHED }}
-          key: ${{ github.job }}-${{ github.sha }}
+          cache: cache-build
 
   # The only job that sees the signing key. It runs none of the project's code and no Gradle plugin.
+  # It waits for the tests, so a signed APK is always a tested one. Pull requests from forks don't get the key.
   sign:
-    needs: build
+    needs: [check, build]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.build.result == 'success' && !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      minimal: ${{ steps.minimal.outputs.artifact-id }}
+      full: ${{ steps.full.outputs.artifact-id }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unsigned
       - name: Sign
+        id: sign
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          # The certificate of every release so far. With another one, the APK could not update the launcher.
+          CERTIFICATE: 91296253c8e1e4d199cb0b6599f374c5808684ca105f7a962e457dcb05bc2057
           JDK_JAVA_OPTIONS: --enable-native-access=ALL-UNNAMED # apksigner loads a library of its own
         run: |
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner"
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
-            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-            for apk in *.apk; do
-              "$apksigner" sign --v4-signing-enabled false --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KEYSTORE_PASSWORD \
-                --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD "$apk"
-            done
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "::error::A release needs the repository secrets KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD."
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Add the repository secrets KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD, then run this job again."
             exit 1
-          else
-            echo "::warning::No signing secrets, so this build has a throwaway test key: uninstall the launcher before installing it."
           fi
-          for apk in *.apk; do "$apksigner" verify --print-certs "$apk"; done
-      - name: Find the APKs
-        id: apk
-        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner"
+          trap 'rm -f "$RUNNER_TEMP/key.jks"' EXIT
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/key.jks"
+          for apk in *.apk; do
+            "$apksigner" sign --v4-signing-enabled false --ks "$RUNNER_TEMP/key.jks" --ks-pass env:KEYSTORE_PASSWORD \
+              --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD "$apk"
+            if ! "$apksigner" verify --print-certs "$apk" | grep "$CERTIFICATE"; then
+              echo "::error::This is not the key of the earlier releases, so $apk could not update them."
+              exit 1
+            fi
+          done
           echo "minimal=$(ls *-minimal.apk)" >> "$GITHUB_OUTPUT"
-          echo "full=$(ls *-full.apk || true)" >> "$GITHUB_OUTPUT"
+          echo "full=$(ls *-full.apk)" >> "$GITHUB_OUTPUT"
       # Not zipped, so that a phone can download and open them directly.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: minimal
         with:
-          path: ${{ steps.apk.outputs.minimal }}
+          path: ${{ steps.sign.outputs.minimal }}
           archive: false
-          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.apk.outputs.full != ''
+        id: full
         with:
-          path: ${{ steps.apk.outputs.full }}
+          path: ${{ steps.sign.outputs.full }}
           archive: false
-          retention-days: 14
 
-  publish:
-    needs: [check, sign]
-    if: startsWith(github.ref, 'refs/tags/v')
+  release:
+    needs: [reuse, sign]
+    if: ${{ !cancelled() && github.event_name == 'push' && (needs.sign.result == 'success' || (needs.reuse.outputs.minimal && needs.reuse.outputs.full)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write # to publish the GitHub Release
+      actions: read
+    env:
+      GH_REPO: ${{ github.repository }}
+      ARTIFACTS: ${{ needs.sign.outputs.minimal || needs.reuse.outputs.minimal }} ${{ needs.sign.outputs.full || needs.reuse.outputs.full }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: LocalAI-Launcher-*
-          merge-multiple: true
-      - name: Publish GitHub Release
-        # A release made on GitHub first (which also makes the tag) gets the APKs added;
-        # a tag pushed on its own gets a new release.
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - name: Publish, if this version is new
         run: |
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" LocalAI-Launcher-*.apk --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" LocalAI-Launcher-*.apk --title "$GITHUB_REF_NAME" --generate-notes
-          fi
+          for id in $ARTIFACTS; do
+            name=$(gh api "repos/$GH_REPO/actions/artifacts/$id" --jq .name)
+            version=$(echo "$name" | sed -E 's/^LocalAI-Launcher-(.*)-[0-9a-f]{12}-(minimal|full)\.apk$/\1/')
+            if gh release view "v$version" > /dev/null 2>&1; then
+              echo "::notice::Version $version is already published. Raise versionName in gradle.properties to publish the next one."
+              exit 0
+            fi
+            # The published name leaves out the fingerprint.
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$(echo "$name" | sed -E 's/-[0-9a-f]{12}//')"
+          done
+          gh release create "v$version" *.apk --target "$GITHUB_SHA" --title "v$version" --generate-notes
