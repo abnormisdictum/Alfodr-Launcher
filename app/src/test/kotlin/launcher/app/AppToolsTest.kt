@@ -1,0 +1,190 @@
+package launcher.app
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.ProviderInfo
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import java.io.File
+import launcher.apptools.AppTools
+import launcher.contracts.MailSearch
+import launcher.contracts.NewMail
+import launcher.contracts.Problem
+import launcher.maildroid.Maildroid
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowApplicationPackageManager
+import org.robolectric.shadows.ShadowContentResolver
+
+/** An app that lends the launcher its [tools], and has [answer] as the data of everything it does. */
+open class FakeLender(var answer: String?, var tools: String = "[]") : EmptyProvider() {
+    /** The name and arguments of every tool that was used. */
+    val asked = mutableListOf<Pair<String, JSONObject>>()
+
+    /** Whether it still has the messages from before, as MailDaemon 0.8 does. */
+    var old = false
+
+    /** The ids that came with changes. */
+    val ids = mutableListOf<String>()
+
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+        assertEquals("mcp", method)
+        if (old) return Bundle().apply { putString("answer", """{"error":"bad_request"}""") }
+        val request = JSONObject(extras!!.getString("message")!!)
+        val params = request.getJSONObject("params")
+        assertEquals("2026-07-28", params.getJSONObject("_meta").getString("io.modelcontextprotocol/protocolVersion"))
+        if (request.getString("method") == "tools/list") return says("""{"tools":$tools}""")
+        asked += params.getString("name") to params.getJSONObject("arguments")
+        params.getJSONObject("_meta").optString("io.github.abnormisdictum/requestId").takeIf(String::isNotEmpty)?.let(ids::add)
+        return used(params.getString("name"))
+    }
+
+    open fun used(tool: String): Bundle? = answer?.let { says("""{"content":[{"type":"text","text":"Done there."}],"structuredContent":$it}""") }
+
+    fun says(result: String) = Bundle().apply { putString("message", """{"jsonrpc":"2.0","id":1,"result":$result}""") }
+
+    fun fails(words: String) = says("""{"isError":true,"content":[{"type":"text","text":"$words"}]}""")
+}
+
+class FakeMaildroid(answer: String?) : FakeLender(answer) {
+    /** The files that it gives as pictures of a mail; null while that is switched off there. */
+    var pictures: List<File>? = null
+
+    override fun used(tool: String): Bundle? {
+        if (tool != "picture") return super.used(tool)
+        val files = pictures ?: return fails("Pictures aren't switched on in MailDaemon.")
+        val links = files.indices.joinToString { """{"type":"resource_link","uri":"fd:$it","name":"mail-${it + 1}.jpg","mimeType":"image/jpeg"}""" }
+        return says("""{"content":[$links],"structuredContent":{}}""").apply { putParcelableArrayList("files", ArrayList(files.map { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) })) }
+    }
+}
+
+/** Robolectric can't check signatures, so this says which one the installed app has. */
+@Implements(className = "android.app.ApplicationPackageManager", isInAndroidSdk = false)
+class SignedPackages : ShadowApplicationPackageManager() {
+    @Implementation
+    fun hasSigningCertificate(name: String, certificate: ByteArray, kind: Int) = kind == PackageManager.CERT_INPUT_SHA256 && certificate.joinToString("") { "%02x".format(it) } == signedWith
+
+    /** Whether the app [other] has the launcher's own key. */
+    @Implementation
+    override fun checkSignatures(own: String, other: String) = if (other in ours) PackageManager.SIGNATURE_MATCH else PackageManager.SIGNATURE_NO_MATCH
+
+    companion object {
+        var signedWith = ""
+        var ours = emptySet<String>()
+    }
+}
+
+const val REAL_MAILDROID = "aff9f629f19d9c9822a4b7e32c0807a56ca61b7ddc33a1d8680a1f08db3720dd"
+
+/** Puts [fake] on the simulated phone as the MailDaemon app. */
+fun installMaildroid(context: Context, fake: FakeMaildroid, signedWith: String = REAL_MAILDROID) {
+    SignedPackages.signedWith = signedWith
+    install(context, fake, "io.github.abnormisdictum.maildaemon", "MailDaemon")
+}
+
+/** Puts [fake] on the simulated phone as an app of the launcher's family, or as one with another key. */
+fun installLender(context: Context, fake: FakeLender, ours: Boolean = true) {
+    val id = "io.github.abnormisdictum.freewill.phone"
+    SignedPackages.ours = if (ours) setOf(id) else emptySet()
+    val door = install(context, fake, id, "FreeWill Phone")
+    shadowOf(context.packageManager).addIntentFilterForProvider(ComponentName(id, door.name), IntentFilter("io.github.abnormisdictum.TOOLS"))
+}
+
+private fun install(context: Context, fake: FakeLender, id: String, label: String): ProviderInfo {
+    val app = ApplicationInfo().apply { packageName = id; name = label; nonLocalizedLabel = label }
+    val door = ProviderInfo().apply { packageName = id; name = "Door"; authority = "$id.launcher"; exported = true; applicationInfo = app }
+    shadowOf(context.packageManager).installPackage(PackageInfo().apply { packageName = id; applicationInfo = app })
+    shadowOf(context.packageManager).addOrUpdateProvider(door)
+    fake.attachInfo(context, door)
+    ShadowContentResolver.registerProviderInternal(door.authority, fake)
+    return door
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], shadows = [SignedPackages::class], application = android.app.Application::class)
+class AppToolsTest {
+    private val context = RuntimeEnvironment.getApplication()
+    private val tools = AppTools(context) { _, _ -> }
+    private val mails = Maildroid { tool, arguments, looks -> tools.use(Maildroid.DOOR, tool, arguments, looks) }
+    private val find = """{"name":"find_contact","title":"Find a person","description":"Find people.","inputSchema":{"type":"object","properties":{"person":{"type":"string"}},"required":["person"]},"annotations":{"readOnlyHint":true},"_meta":{"io.github.abnormisdictum/part":"contacts"}}"""
+    private val soon = """{"name":"upcoming_birthdays","description":"Who has a birthday.","inputSchema":{"type":"object","properties":{"days":{"type":"integer"}},"required":["days"]},"_meta":{"io.github.abnormisdictum/part":"contacts"}}"""
+    private val theme = """{"name":"set_theme","inputSchema":{},"_meta":{"io.github.abnormisdictum/part":"contacts","io.github.abnormisdictum/use":"launcher"}}"""
+
+    private fun problem(block: () -> Unit) = assertThrows(Problem::class.java, block).message
+
+    @Test fun `says where to switch it on when the door is closed`() = assertTrue("in that app's settings" in problem { mails.accounts() })
+
+    @Test fun `asks nothing of an app that isn't the real MailDaemon`() {
+        val fake = FakeMaildroid("{}")
+        installMaildroid(context, fake, signedWith = "00ff")
+        assertTrue("isn't the real one" in problem { mails.accounts() })
+        assertEquals(0, fake.asked.size)
+    }
+
+    @Test fun `searches mail with only what was given`() {
+        val fake = FakeMaildroid("""{"mails":[{"id":"7","account":"a","from":"Anna","fromAddress":"anna@example.org","subject":"Hi","at":5,"unread":true,"start":"Are"}]}""")
+        installMaildroid(context, fake)
+        assertEquals("anna@example.org", mails.search(MailSearch(words = "hi")).single().fromAddress)
+        assertEquals("search", fake.asked.single().first)
+        assertEquals(setOf("words", "unreadOnly", "limit"), fake.asked.single().second.keys().asSequence().toSet())
+        assertTrue("looking needs no id", fake.ids.isEmpty())
+    }
+
+    @Test fun `sends once, and never says that a lost answer means it failed`() {
+        val fake = FakeMaildroid(null)
+        installMaildroid(context, fake)
+        assertTrue("nobody can tell" in problem { mails.send(NewMail("a", listOf("anna@example.org"), emptyList(), emptyList(), "", "Sorry")) })
+        assertEquals("""["anna@example.org"]""", fake.asked.single().second.getJSONArray("to").toString())
+        assertEquals("MailDaemon wants a subject, even an empty one", "", fake.asked.single().second.getString("subject"))
+        assertFalse(fake.asked.single().second.has("replyTo"))
+        assertEquals(1, fake.ids.size)
+    }
+
+    @Test fun `says so when an app is too old for these messages`() {
+        installMaildroid(context, FakeMaildroid("{}").apply { old = true })
+        assertTrue("Please update it" in problem { mails.accounts() })
+    }
+
+    @Test fun `takes tools only from apps with its own key, and leaves out its own ones`() {
+        val fake = FakeLender("{}", "[$find,$soon,$theme]")
+        installLender(context, fake, ours = false)
+        assertEquals(emptyList<Any>(), tools.all("dark"))
+        installLender(context, fake)
+        val (people, birthdays) = tools.all("dark")
+        assertEquals(listOf("find_contact", "upcoming_birthdays"), tools.all("dark").map { it.tool.name })
+        assertEquals("Find a person" to true, people.title to people.looks)
+        assertEquals("what doesn't say so changes something", "upcoming birthdays" to false, birthdays.title to birthdays.looks)
+        assertEquals("FreeWill Phone", people.app.label)
+        tools.use(birthdays, mapOf("days" to "7"))
+        assertEquals(7L, fake.asked.single { it.first == "upcoming_birthdays" }.second.getLong("days"))
+        assertTrue("whole number" in problem { tools.use(birthdays, mapOf("days" to "soon")) })
+    }
+
+    @Test fun `hands on its theme`() {
+        val fake = FakeLender("{}")
+        installLender(context, fake)
+        tools.shareTheme("dark")
+        assertEquals("dark", fake.asked.single().second.getString("theme"))
+        fake.tools = "[$theme]"
+        repeat(2) { tools.all("dark") }
+        assertEquals("it has that one already", 1, fake.asked.size)
+        repeat(2) { tools.all("light") }
+        assertEquals("light", fake.asked.last().second.getString("theme"))
+        assertEquals(2, fake.asked.size)
+    }
+}

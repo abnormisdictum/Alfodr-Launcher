@@ -570,7 +570,7 @@ class LauncherTest {
         waitFor("the switch") { Access.MAIL_PICTURES in view.granted }
         type("Have another look at it")
         answered("No picture.")
-        assertTrue("isn't switched on in MailDaemon" in fake.agentWasTold().last())
+        assertTrue("Pictures aren't switched on in MailDaemon" in fake.agentWasTold().last())
         door.pictures = listOf("top", "bottom").map { File(app.cacheDir, it).apply { writeText("JPEG $it") } }
         app.orchestrator.on(Event.Choose(view.choices.copy(asks = Asks.EVERY_TIME)))
         waitFor("the choice") { view.choices.asks == Asks.EVERY_TIME }
@@ -616,6 +616,29 @@ class LauncherTest {
         app.orchestrator.on(Event.Answer(true))
         answered("It is on its way.")
         assertEquals("w", door.asked.single { it.first == "send" }.second.getString("account"))
+    }
+
+    @Test fun `another app's tools go to the agent, and a change waits for a yes that shows it`() {
+        choices = choices.copy(agent = helper)
+        fun tool(name: String, looks: Boolean, vararg inputs: String) = """{"name":"$name","title":"Change a contact","description":"About $name.","inputSchema":{"type":"object","properties":{${inputs.joinToString { "\"$it\":{\"type\":\"string\"}" }}},"required":[${inputs.joinToString { "\"$it\"" }}]},"annotations":{"readOnlyHint":$looks},"_meta":{"io.github.abnormisdictum/part":"contacts"}}"""
+        val lender = FakeLender("""{"people":[{"id":"12","name":"Sam Okafor"}]}""", "[${tool("find_contact", true, "person")},${tool("change_contact", false, "person_id", "person", "old", "new")}]")
+        installLender(app, lender)
+        open()
+        fake.agentReplies += listOf("PHONE contacts", """PHONE find_contact {"person":"Sam"}""", """PHONE change_contact {"person_id":"12","person":"Sam Okafor","old":"","new":"555 0163"}""", "Sam has a new number.")
+        type("I wonder if you could give Sam a new number, 555 0163")
+        asked("Give this to your agent?")
+        assertTrue("PHONE find_contact {person} About find_contact." in fake.agentWasTold()[1])
+        assertEquals("only the app's own", 1, Regex("PHONE change_contact").findAll(fake.agentWasTold()[1].substringBefore("Now answer")).count())
+        assertTrue("\"id\":\"12\"" in (view.card as Card.Confirm).details.first().second)
+        app.orchestrator.on(Event.Answer(true))
+        asked("Change a contact?")
+        assertEquals(listOf("Person" to "Sam Okafor", "Old" to "(nothing)", "New" to "555 0163", "App" to "FreeWill Phone"), (view.card as Card.Confirm).details)
+        picture("app-tool")
+        assertTrue(lender.asked.none { it.first == "change_contact" })
+        app.orchestrator.on(Event.Answer(true))
+        answered("Sam has a new number.")
+        assertEquals("12", lender.asked.single { it.first == "change_contact" }.second.getString("person_id"))
+        assertEquals(1, lender.ids.size)
     }
 
     @Test fun `a new contact is compared with those who are there`() {

@@ -45,9 +45,13 @@ fun question(action: Action): Card.Confirm = when (action) {
     is Action.DismissAlarm -> Card.Confirm("Switch this alarm off?", listOf("Alarm" to (action.time?.toString() ?: action.label.ifEmpty { "The next one" })), "Switch off", "Leave it on")
     is Action.SnoozeAlarm -> Card.Confirm("Snooze the alarm?", listOf("Again in" to (action.minutes?.let { "$it minutes" } ?: "As long as your clock app does")), "Snooze", "Don't")
     is Action.PressButton -> Card.Confirm("Press “${action.button}”?", listOf(action.alert?.from.orEmpty() to action.alert?.text.orEmpty(), "App" to action.alert?.app.orEmpty()), "Press it", "Don't")
+    is Action.UseAppTool -> Card.Confirm("${action.tool.title}?", shown(action.values) + ("App" to action.tool.app.label), "Yes", "No")
     is Action.AskAgent -> Card.Confirm("Give this to your agent?", pictures(action.pictures.size) + listOf("On your server" to action.text) + fromNowOn(action), "Give it", "Don't")
     else -> Card.Confirm("Do this?", listOf("What" to doing(action)), "Yes", "No")
 }
+
+/** The [values] for another app, as a person can check them. An id says nothing to anyone, and always comes with a name. */
+private fun shown(values: Map<String, String>) = values.filterKeys { !it.endsWith("_id") }.map { (name, value) -> name.replace('_', ' ').replaceFirstChar(Char::uppercase) to value.ifEmpty { "(nothing)" } }
 
 private fun about(one: Appointment) = optional("What" to one.title, "When" to whenIs(one), "Where" to one.place, "Notes" to one.notes)
 
@@ -166,6 +170,7 @@ fun doing(action: Action): String = when (action) {
     is Action.SnoozeNotification -> "It comes back in ${length(action.minutes * 60)}"
     is Action.RecentCalls -> "Looking at your calls"
     is Action.ListCalendars -> "Looking at your calendars"
+    is Action.UseAppTool -> "${action.tool.title}, in ${action.tool.app.label}"
     is Action.SearchTools -> "Looking at what the phone can do"
     is Action.FindApp -> "Looking through your apps"
     is Action.SearchKnowledge -> "Searching Knowledge"

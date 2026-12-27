@@ -5,38 +5,52 @@ import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.App
 import launcher.contracts.AppKind
+import launcher.contracts.AppTool
 import launcher.contracts.Domain
 import launcher.contracts.Link
+import launcher.contracts.Problem
 import launcher.contracts.Shortcut
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 
-/** Everything the launcher can be asked to do, and which of it fits what someone said. It only knows the actions; others do them. */
-class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = LocalDate::now, private val shortcuts: () -> List<Shortcut>) {
+/** Everything the launcher can be asked to do, and which of it fits what someone said. It only knows the actions; others do them. A tool that another app has [lent] takes the place of the launcher's own with the same name. */
+class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = LocalDate::now, private val lent: () -> List<AppTool> = { emptyList() }, private val shortcuts: () -> List<Shortcut>) {
     private val commands = Commands(apps, today)
     private val offers = Tools(apps, shortcuts, today)
 
     /** What an AI model may ask for with the access that is [allowed]: less when it is a [small] one, and more in the domains it has [found]. */
     fun tools(small: Boolean, allowed: Set<Access>, found: Set<Domain> = emptySet()): List<Tool> =
-        if (small) offers.few(allowed) else (found.flatMap { offers.of(it, allowed) } + offers.basic(allowed)).distinctBy(Tool::name)
+        if (small) offers.few(allowed).map(::best) else (found.flatMap { tools(it, allowed) } + offers.basic(allowed).map(::best)).distinctBy(Tool::name)
 
     /** What an AI may ask for besides, while a conversation goes on by itself. */
     fun endingTool(): Tool = ENDING_TOOL.tool
 
     /** What there is for one part of the phone. */
-    fun tools(domain: Domain, allowed: Set<Access>): List<Tool> = offers.of(domain, allowed)
+    fun tools(domain: Domain, allowed: Set<Access>): List<Tool> = (offers.of(domain, allowed).map(::best) + lent().filter { it.domain == domain }.map(AppTool::tool)).distinctBy(Tool::name)
 
     /** The parts of the phone that have any tool. */
-    fun domains(allowed: Set<Access>): List<Domain> = Domain.entries.filter { offers.of(it, allowed).isNotEmpty() }
+    fun domains(allowed: Set<Access>): List<Domain> = Domain.entries.filter { tools(it, allowed).isNotEmpty() }
 
     /** The part of the phone that [call] is about, if any. */
-    fun domainOf(call: ToolCall): Domain? = offers.domainOf(call.tool)
+    fun domainOf(call: ToolCall): Domain? = lentAs(call.tool)?.domain ?: offers.domainOf(call.tool)
 
     /** The action a simple command asks for, or null when it takes an AI to understand it. */
     fun command(said: String): Action? = commands.read(said)
 
     /** The action a model asks for. */
-    fun action(call: ToolCall): Action = offers.action(call)
+    fun action(call: ToolCall): Action = lentAs(call.tool)?.let { useOf(it, call.values) } ?: offers.action(call)
+
+    private fun best(own: Tool): Tool = lentAs(own.name)?.tool ?: own
+
+    private fun lentAs(name: String): AppTool? = lent().find { it.tool.name == name }
+
+    /** Values that the tool doesn't know would get lost without a word, so they are refused. */
+    private fun useOf(lent: AppTool, values: Map<String, String>): Action {
+        val inputs = lent.tool.inputs.keys
+        (inputs - lent.tool.optional - values.keys).firstOrNull()?.let { throw Problem("$it is missing.") }
+        (values.keys - inputs).firstOrNull()?.let { throw Problem("There is no $it here, only: ${inputs.joinToString()}.") }
+        return Action.UseAppTool(lent, values)
+    }
 
     fun link(action: Action): Link? = linkFor(action, apps())
 

@@ -27,6 +27,7 @@ class Security {
     /** What stays: in the server's memory, in a calendar that others may see, among the contacts, or in what the launcher does from now on. */
     private fun keepsSomething(action: Action) = when (action) {
         is Action.Remember, is Action.AddAppointment, is Action.AddContact, is Action.ChangeContact, is Action.Prefer, is Action.Keep, is Action.ChangeAppointment, is Action.DeleteAppointment, is Action.AnswerInvitation, is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.PressButton, is Action.MoveMail, is Action.DeleteMail -> true
+        is Action.UseAppTool -> !action.tool.looks
         else -> false
     }
 
@@ -39,6 +40,7 @@ class Security {
     /** Whose words are in what [action] gives back. */
     fun wordsOf(action: Action): Whose = when (action) {
         is Action.ReadTexts, is Action.ReadNotifications, is Action.RecentCalls, is Action.ReadMail, is Action.FindContact, is Action.ReadCalendar, is Action.FindAppointment, is Action.FindFreeTime, is Action.SearchMail, is Action.ReadWholeMail, is Action.SeeTimers -> Whose.PRIVATE
+        is Action.UseAppTool -> if (action.tool.looks) Whose.PRIVATE else Whose.OWN
         is Action.AskAgent, is Action.GiveFile -> Whose.STRANGE
         else -> Whose.OWN
     }

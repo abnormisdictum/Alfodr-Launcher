@@ -204,6 +204,7 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 | `calls`, `sims` | Calls, and telling SIM cards apart |
 | `texts`, `notifications` | SMS, and what waits in the notifications |
 | `contacts`, `calendar` | People and events |
+| `apptools` | Talks to MailDaemon and the FreeWill apps, only on this phone |
 | `maildroid` | Email through the MailDaemon app |
 | `clock`, `timers` | The next alarm, and the launcher's own timers |
 | `media`, `location` | What plays, and where you are |

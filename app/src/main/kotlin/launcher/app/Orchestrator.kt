@@ -274,7 +274,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     private suspend fun choose(choices: Choices) {
         val before = view.value.choices.wake
+        val theme = view.value.choices.theme
         upkeep.choose { now -> choices.copy(server = now.server, projectId = now.projectId, agentChat = if (choices.agent == now.agent) now.agentChat else "", agentChatAt = now.agentChatAt) }
+        if (choices.theme != theme) upkeep.shareTheme()
         if (choices.wake == before) return
         if (choices.wake != Wake.NEVER) phone.allow(Access.MICROPHONE)
         if (choices.wake == Wake.ALWAYS) phone.allow(Access.NOTIFY)

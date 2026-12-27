@@ -5,6 +5,7 @@ import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.Alert
 import launcher.contracts.App
+import launcher.contracts.AppTool
 import launcher.contracts.Appointment
 import launcher.contracts.Days
 import launcher.contracts.Domain
@@ -16,6 +17,7 @@ import launcher.contracts.Problem
 import launcher.contracts.SettingsPage
 import launcher.contracts.Shortcut
 import launcher.contracts.Theme
+import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -28,11 +30,29 @@ class CatalogueTest {
     private val spotify = App("com.spotify.music", "Spotify")
     private val notes = App("org.notes", "Simple Notes")
     private val apps = listOf(maps, spotify, notes, App("org.clock", "Clock"))
-    private val catalogue = Catalogue({ apps }, { LocalDate.of(2026, 12, 24) }, { listOf(Shortcut(notes, "new", "New note"), Shortcut(spotify, "find", "Search")) })
+    private val catalogue = Catalogue({ apps }, { LocalDate.of(2026, 12, 24) }, { lent }, { listOf(Shortcut(notes, "new", "New note"), Shortcut(spotify, "find", "Search")) })
+
+    private var lent = emptyList<AppTool>()
 
     private val all = Access.entries.toSet()
 
     private fun said(expected: Action?, vararg words: String) = words.forEach { assertEquals(it, expected, catalogue.command(it)) }
+
+    @Test fun `a tool of another app takes the place of its own, and others come along`() {
+        val phone = App("org.phone", "FreeWill Phone")
+        val find = AppTool(phone, "door", Tool("find_contact", "Theirs.", mapOf("who" to "")), "Find", Domain.CONTACTS, looks = true)
+        val join = AppTool(phone, "door", Tool("join_contacts", "Joins.", mapOf("person" to "", "note" to ""), setOf("note")), "Join", Domain.CONTACTS, looks = false)
+        lent = listOf(find, join)
+        val contacts = catalogue.tools(Domain.CONTACTS, all)
+        assertEquals("Theirs.", contacts.single { it.name == "find_contact" }.about)
+        assertTrue(contacts.any { it.name == "join_contacts" } && contacts.any { it.name == "add_contact" })
+        assertEquals(Action.UseAppTool(join, mapOf("person" to "Sam")), catalogue.action(ToolCall("1", "join_contacts", mapOf("person" to "Sam"))))
+        assertEquals(Domain.CONTACTS, catalogue.domainOf(ToolCall("1", "join_contacts", emptyMap())))
+        assertThrows(Problem::class.java) { catalogue.action(ToolCall("1", "find_contact", emptyMap())) }
+        assertThrows(Problem::class.java) { catalogue.action(ToolCall("1", "find_contact", mapOf("who" to "Sam", "city" to "Oslo"))) }
+        lent = emptyList()
+        assertEquals(Action.FindContact("Sam"), catalogue.action(ToolCall("1", "find_contact", mapOf("person" to "Sam"))))
+    }
 
     @Test fun `understands timers`() {
         said(Action.Timer(540), "Set a timer for nine minutes", "set a 9 minute timer", "Timer for 9 minutes.")

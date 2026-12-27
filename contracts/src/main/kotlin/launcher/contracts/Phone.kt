@@ -196,6 +196,9 @@ sealed interface Action {
     /** Gives [text] to the person's agent in its [chat] on the server, where it can search and use files. [about] is the part of the phone that [text] was read from, and [asks] how often the person is asked about that. [file] and [pictures] go with it. */
     data class AskAgent(val chat: String, val text: String, val about: Domain? = null, val asks: Asks = Asks.ONCE_PER_PART, val file: PickedFile? = null, val pictures: List<Attachment> = emptyList()) : Action
 
+    /** Has another app on this phone do one of its tools with these [values]. */
+    data class UseAppTool(val tool: AppTool, val values: Map<String, String>) : Action
+
     /** Tells an AI which tools there are for one part of the phone. */
     data class SearchTools(val domain: Domain) : Action
     data class FindApp(val words: String, val kind: AppKind? = null) : Action

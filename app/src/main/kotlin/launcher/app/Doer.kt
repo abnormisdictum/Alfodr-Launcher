@@ -107,7 +107,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.PreferApp -> throw Problem("The launcher doesn't know what to remember.")
             is Action.Torch -> modules.phoneSettings.use { it.torch(action.on) }
             is Action.OpenSettings -> modules.phoneSettings.use { it.open(action.page) }
-            is Action.UseTheme -> upkeep.choose { it.copy(theme = action.theme) }
+            is Action.UseTheme -> { upkeep.choose { it.copy(theme = action.theme) }; upkeep.shareTheme() }
             is Action.Remember -> upkeep.remember(action.note)
             is Action.Translate -> return completer.translate(action.text, action.language)
             is Action.ReadTexts -> return reading.texts(action)
@@ -124,9 +124,17 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.AskAgent -> return askAgent(action, onThoughts, onWords)
             is Action.FindAppActions -> return modules.catalogue.use { it.find(action.words) }
             is Action.FindApp -> return if (action.kind == null) modules.catalogue.use { it.findApp(action.words) } else appsFor(action.kind!!).filter { it.contains(action.words, ignoreCase = true) }.joinToString("\n").ifEmpty { "There is no such app on this phone." }
+            is Action.UseAppTool -> return lent(action)
             is Action.SearchTools -> return choices(action.domain).joinToString("\n")
         }
         return doing(action)
+    }
+
+    /** What another app says, with the data behind it: an AI needs the ids in there for the next step. */
+    private suspend fun lent(action: Action.UseAppTool): String {
+        val answer = modules.appTools.useAside { it.use(action.tool, action.values) }
+        val whole = listOf(answer.text, answer.data.takeIf { it != "{}" }.orEmpty()).filter(String::isNotEmpty).joinToString("\n")
+        return if (action.tool.domain == Domain.MESSAGES) modules.security.use { it.hideCodes(whole) } else whole
     }
 
     private fun start(timer: Action.Timer) {
