@@ -1,0 +1,72 @@
+# Third-party licenses
+
+What LocalAI Launcher is built from, under which license, and which of its code uses it. The launcher itself is under the [GPL-3.0](LICENSE).
+
+The license texts are in the repository and inside the APK, under `assets/licenses`. Versions are those in the build files.
+
+## Engines and models in the APK
+
+| Part | License | Used by |
+|---|---|---|
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) b13689, with ggml | [MIT](modules/engine/src/main/assets/licenses/llama.cpp-MIT.txt) | `engine`: [`thinker.cpp`](modules/engine/src/main/cpp/thinker.cpp), [`jni.cpp`](modules/engine/src/main/cpp/jni.cpp) |
+| [JSON for Modern C++](https://github.com/nlohmann/json) | [MIT](modules/engine/src/main/assets/licenses/nlohmann-json-MIT.txt) | Inside llama.cpp and sherpa-onnx |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4 | [Apache-2.0](modules/engine/src/main/assets/licenses/sherpa-onnx-Apache-2.0.txt) | `engine`: [`Speech.kt`](modules/engine/src/main/kotlin/launcher/engine/Speech.kt), [`SpeechDetector.kt`](modules/engine/src/main/kotlin/launcher/engine/SpeechDetector.kt), [`WakeWord.kt`](modules/engine/src/main/kotlin/launcher/engine/WakeWord.kt) |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.28.2 | [MIT](modules/engine/src/main/assets/licenses/onnxruntime-MIT.txt), with [notices for its own parts](modules/engine/src/main/assets/licenses/onnxruntime-third-party-notices.txt) | Runs the models for sherpa-onnx |
+| [Silero VAD](https://github.com/snakers4/silero-vad), a model | [MIT](modules/engine/src/main/assets/licenses/silero-vad-MIT.txt) | `engine`: [`SpeechDetector.kt`](modules/engine/src/main/kotlin/launcher/engine/SpeechDetector.kt), which hears when you stop talking |
+| [KWS Zipformer zh-en 3M](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models), a model | [Apache-2.0](modules/engine/src/main/assets/licenses/sherpa-onnx-Apache-2.0.txt) | `engine`: [`WakeWord.kt`](modules/engine/src/main/kotlin/launcher/engine/WakeWord.kt) |
+
+### Libraries that sherpa-onnx is built with
+
+| Part | License |
+|---|---|
+| [kaldi-native-fbank](https://github.com/csukuangfj/kaldi-native-fbank), [kaldi-decoder](https://github.com/k2-fsa/kaldi-decoder), [kaldi-hmm-gmm](https://github.com/csukuangfj/kaldi-hmm-gmm), [kaldi_native_io](https://github.com/csukuangfj/kaldi_native_io), [kaldifst](https://github.com/k2-fsa/kaldifst), [OpenFst](https://github.com/csukuangfj/openfst), [simple-sentencepiece](https://github.com/pkufool/simple-sentencepiece) | [Apache-2.0](modules/engine/src/main/assets/licenses/sherpa-onnx-Apache-2.0.txt) |
+| [Eigen](https://gitlab.com/libeigen/eigen) | [MPL-2.0](modules/engine/src/main/assets/licenses/eigen-MPL-2.0.txt) |
+| [KISS FFT](https://github.com/mborgerding/kissfft) | [BSD-3-Clause](modules/engine/src/main/assets/licenses/kissfft-BSD-3-Clause.txt) |
+| [hclust-cpp](https://github.com/csukuangfj/hclust-cpp) | [BSD-2-Clause](modules/engine/src/main/assets/licenses/hclust-cpp-BSD-2-Clause.txt) |
+| [utf8proc](https://github.com/JuliaStrings/utf8proc) | [MIT and Unicode](modules/engine/src/main/assets/licenses/utf8proc-MIT.txt) |
+
+## Kotlin and Android libraries in the APK
+
+All are under the [Apache-2.0](modules/engine/src/main/assets/licenses/sherpa-onnx-Apache-2.0.txt) license.
+
+| Part | Used by |
+|---|---|
+| [Jetpack Compose](https://developer.android.com/jetpack/androidx/releases/compose) with Material 3 | `drawing`: every screen |
+| [AndroidX Activity](https://developer.android.com/jetpack/androidx/releases/activity) | `app`: [`MainActivity.kt`](app/src/main/kotlin/launcher/app/MainActivity.kt) |
+| [AndroidX Core](https://developer.android.com/jetpack/androidx/releases/core) | `drawing`, `files`, `logbook` |
+| Other [AndroidX](https://github.com/androidx/androidx) libraries, such as Lifecycle and SavedState | Come with Compose and Activity |
+| [Kotlin](https://github.com/JetBrains/kotlin) standard library | All Kotlin code |
+| [Kotlin coroutines](https://github.com/Kotlin/kotlinx.coroutines) | `contracts`, and through it `app` and the modules |
+| [Kotlin serialization](https://github.com/Kotlin/kotlinx.serialization), [JetBrains annotations](https://github.com/JetBrains/java-annotations), [JSpecify](https://github.com/jspecify/jspecify), [Guava ListenableFuture](https://github.com/google/guava) | Come with the libraries above |
+| [Commons Compress](https://commons.apache.org/proper/commons-compress/), with Commons [IO](https://commons.apache.org/proper/commons-io/), [Lang](https://commons.apache.org/proper/commons-lang/) and [Codec](https://commons.apache.org/proper/commons-codec/) ([notice](app/src/main/assets/licenses/apache-commons-NOTICE.txt)) | `models`: [`Archive.kt`](modules/models/src/main/kotlin/launcher/models/Archive.kt), which unpacks speech models |
+
+## Typefaces in the APK
+
+| Part | License | Used by |
+|---|---|---|
+| [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) | [OFL-1.1](modules/drawing/src/main/assets/licenses/BricolageGrotesque-OFL.txt) | `drawing`: [`Type.kt`](modules/drawing/src/main/kotlin/launcher/drawing/Type.kt) |
+| [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) | [OFL-1.1](modules/drawing/src/main/assets/licenses/HankenGrotesk-OFL.txt) | `drawing`: [`Type.kt`](modules/drawing/src/main/kotlin/launcher/drawing/Type.kt) |
+
+## Models you can download in Settings
+
+These are not in the APK. They come from their publishers when you ask for them. The list is in [`Offers.kt`](modules/models/src/main/kotlin/launcher/models/Offers.kt).
+
+| Model | License |
+|---|---|
+| [Qwen3 1.7B](https://huggingface.co/Qwen/Qwen3-1.7B) | Apache-2.0 |
+| [Moonshine tiny](https://github.com/moonshine-ai/moonshine), English | MIT |
+| [Whisper base](https://github.com/openai/whisper) | MIT |
+| [Supertonic 2](https://huggingface.co/Supertone/supertonic-2) | OpenRAIL, which limits some uses |
+
+## Only for building and testing
+
+These are not in the APK.
+
+| Part | License | Used for |
+|---|---|---|
+| [Gradle](https://github.com/gradle/gradle), with its wrapper in [`gradle/wrapper`](gradle/wrapper) | Apache-2.0 | Building |
+| [Android Gradle plugin](https://developer.android.com/build) and the Kotlin plugins | Apache-2.0 | Building |
+| [JUnit 4](https://github.com/junit-team/junit4) | EPL-1.0 | Tests |
+| [Robolectric](https://github.com/robolectric/robolectric) | MIT | Tests on a simulated phone |
+| Compose UI test, coroutines test | Apache-2.0 | Tests |
+| [JSON-java](https://github.com/stleary/JSON-java) (`org.json`) | Public domain | Tests, and compiling modules without Android; the phone has its own |
