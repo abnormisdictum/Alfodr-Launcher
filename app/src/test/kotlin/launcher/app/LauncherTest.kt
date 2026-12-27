@@ -113,7 +113,7 @@ class LauncherTest {
         OpeningApps.opened.clear()
         install(app, "com.google.android.apps.maps" to "Maps", "org.notes" to "Notes", "org.clock" to "Clock", "org.music" to "Music")
         know("Dad" to "+447700900147", "Sam Okafor" to "+447700900162", "Sam Reyes" to "+447700900163", "Lucía Marín" to "+34600000118")
-        shadowOf(app as Application).grantPermissions(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
+        shadowOf(app as Application).grantPermissions(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.POST_NOTIFICATIONS)
     }
 
     @After fun stop() = fake.close()
@@ -159,9 +159,51 @@ class LauncherTest {
         picture("home")
         type("Set a timer for the pasta, nine minutes")
         answered("9 minutes, starting now")
-        val timer = nextStarted()!!
-        assertEquals("android.intent.action.SET_TIMER 540", "${timer.action} ${timer.getIntExtra("android.intent.extra.alarm.LENGTH", 0)}")
+        assertNull("no other app is needed", nextStarted())
+        assertEquals("Pasta", timerNotices().single().extras.getString("android.title"))
         assertFalse(fake.asked.any { "completions" in it.first })
+    }
+
+    private fun timerNotices() = shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).allNotifications.filter { it.category == "alarm" }
+
+    @Test fun `stops a timer by voice, and asks which when there are two`() {
+        open()
+        type("Stop the timer")
+        waitFor("words about it") { "has no timer that runs" in view.notice }
+        type("Set a timer for the pasta, nine minutes")
+        answered("9 minutes, starting now")
+        type("Set a timer for 12 minutes")
+        answered("12 minutes, starting now")
+        assertEquals(2, timerNotices().size)
+        type("Stop the timer")
+        asked("Which timer?")
+        picture("choose-timer")
+        rule.onNodeWithText("Timer for 12 minutes", substring = true).performClick()
+        answered("Your timer for 12 minutes is stopped")
+        type("Stop the pasta timer")
+        answered("Your pasta timer for 9 minutes is stopped")
+        assertEquals(0, timerNotices().size)
+    }
+
+    @Test fun `an agent can stop a timer`() {
+        choices = choices.copy(agent = helper)
+        open()
+        type("Set a timer for 12 minutes")
+        answered("12 minutes, starting now")
+        fake.agentReplies += listOf("PHONE clock", "PHONE stop_timer", "It is stopped.")
+        type("I don't need that countdown any more")
+        answered("It is stopped.")
+        assertTrue("timer for 12 minutes is stopped" in fake.agentWasTold()[2])
+        assertEquals(0, timerNotices().size)
+    }
+
+    @Test fun `an app that covers the launcher for a blink brings no bubble`() {
+        ShadowSettings.setCanDrawOverlays(true)
+        coveredWhileAnswering()
+        val shown = mutableListOf(view.bubble)
+        app.orchestrator.shown()
+        repeat(12) { Thread.sleep(100); shown += view.bubble }
+        assertFalse(shown.any { it })
     }
 
     @Test fun `answers a question with what it remembers`() {
@@ -880,7 +922,7 @@ class LauncherTest {
         app.modules.router.make = { DataRouter(ServerMind(object : Wire { override suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T = throw Problem("away", unreachable = true) }) { Models("llama", "", "") }, { small }) { PhoneUse.WHEN_AWAY } }
         type("I need twelve minutes for the pasta")
         answered("Your pasta timer runs.")
-        assertEquals(720, nextStarted()!!.getIntExtra("android.intent.extra.alarm.LENGTH", 0))
+        assertEquals(720, app.modules.timers.use { it.latest(0) }.single().seconds)
         val (messages, tools) = small.asked.first()
         assertTrue(messages.last().text.startsWith("I need twelve minutes for the pasta\n(It is "))
         assertTrue("search_knowledge" !in tools.map { it.name })

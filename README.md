@@ -86,7 +86,7 @@ Needs Android 10 or later on a 64-bit ARM phone. Install the APK from Releases. 
 | `maildroid` | Email through the Maildroid app |
 | `files` | The files you pick, new photos and the clipboard |
 | `contacts`, `calls`, `sims`, `texts`, `notifications`, `calendar`, `clock`, `media`, `location`, `phonesettings` | One part of the phone each |
-| `timers` | Remembers the timers that the launcher started, as Android shows none |
+| `timers` | Runs the launcher's own timers: counts down, rings and stops, as Android lets no app stop the timers of a clock app |
 | `chats`, `memory`, `settings`, `translator` | As named |
 
 ```

@@ -42,8 +42,8 @@ internal val CLOCK_TOOLS = listOf(
     Offer(Tool("see_timers", "See the timers that are set, with the time left, and the next alarm."), Domain.CLOCK) { Action.SeeTimers },
     Offer(Tool("dismiss_alarm", "Switch an alarm off, else the next one.", mapOf("time" to "", "label" to ""), setOf("time", "label")), Domain.CLOCK) { Action.DismissAlarm(if (maybe("time").isEmpty()) null else time(), maybe("label")) },
     Offer(Tool("snooze_alarm", "Snooze the ringing alarm.", mapOf("minutes" to ""), setOf("minutes")), Domain.CLOCK) { Action.SnoozeAlarm(if (maybe("minutes").isEmpty()) null else number("minutes", 1..60)) },
-    Offer(Tool("stop_timer", "Stop timers that have run out. For others: open_clock."), Domain.CLOCK) { Action.StopTimer },
-    Offer(Tool("open_clock", "Show the clock app, only when the user wants to see it.", mapOf("page" to "alarms or timers")), Domain.CLOCK) { Action.ShowClock(timers = need("page").startsWith("timer", ignoreCase = true)) },
+    Offer(Tool("stop_timer", "Stop a timer that runs or rings.", mapOf("timer" to "its name or length, only if said, or all"), setOf("timer")), Domain.CLOCK) { stopTimer(maybe("timer")) },
+    Offer(Tool("open_clock", "Show the alarms in the clock app, only when the user wants to see them."), Domain.CLOCK) { Action.ShowAlarms },
     Offer(Tool("set_alarm", "Set an alarm for the next time it is that time.", mapOf("time" to "such as 7:30 pm or a quarter to seven", "label" to "what for"), setOf("label")), null, basic = true) { time().let { Action.Alarm(it.hour, it.minute, maybe("label")) } },
 )
 

@@ -15,7 +15,7 @@ import launcher.contracts.Theme
  */
 internal class Commands(private val apps: () -> List<App>, private val today: () -> LocalDate) {
 
-    private val rules: List<(String) -> Action?> = listOf(::ending, ::whatIsSet, ::timer, ::alarm, ::text, ::call, ::theme, ::torch, ::volume, ::settings, ::missed, ::notifications, ::clear, ::reply, ::calendar, ::translate, ::navigate, ::play, ::open)
+    private val rules: List<(String) -> Action?> = listOf(::ending, ::whatIsSet, ::stop, ::timer, ::alarm, ::text, ::call, ::theme, ::torch, ::volume, ::settings, ::missed, ::notifications, ::clear, ::reply, ::calendar, ::translate, ::navigate, ::play, ::open)
 
     fun read(said: String): Action? = rules.firstNotNullOfOrNull { rule -> rule(said.trim().trimEnd('.', '!', '?').replace('’', '\'')) }
 
@@ -23,6 +23,8 @@ internal class Commands(private val apps: () -> List<App>, private val today: ()
 
     /** Comes before [timer], which would take "What timer did I set for 5 minutes?" for a wish. */
     private fun whatIsSet(said: String): Action? = Action.SeeTimers.takeIf { SET.any { it.matches(said) } && !Regex("(?i)\\b(how (do|can|to)|stop|cancel|and|then)\\b").containsMatchIn(said) }
+
+    private fun stop(said: String): Action? = single(said, "(?:please )?(?:stop|cancel|end|delete|dismiss|silence|turn off|switch off) ((?:.+ )?timers?(?: (?:for|called) .+)?)")?.let(::stopTimer)
 
     private fun timer(said: String): Action? {
         if (!Regex("(?i)^(set|start|make)?\\s*(a|an|the|my)?\\b.*\\btimer\\b.*").matches(said) || Regex("(?i)\\b(stop|cancel|how)\\b").containsMatchIn(said)) return null

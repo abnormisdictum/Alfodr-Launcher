@@ -1,5 +1,7 @@
 package launcher.catalogue
 
+import launcher.contracts.Action
+
 /** Numbers and times as people say them. */
 
 private val UNITS = listOf(
@@ -59,4 +61,12 @@ internal fun timeOfDay(text: String): Pair<Int, Int>? {
     val said = hour.toInt()
     val at = when { half.startsWith("p") && said < 12 -> said + 12; half.startsWith("a") && said == 12 -> 0; else -> said }
     return (at to (minute.ifEmpty { spoken }.toIntOrNull() ?: 0)).takeIf { it.first in 0..23 && it.second in 0..59 }
+}
+
+/** Stopping the timer that [said] names, such as "the pasta timer", "5 minute" or "all timers". */
+internal fun stopTimer(said: String): Action.StopTimer {
+    val name = withDigits(said).lowercase().replace(Regex("\\b(my|the|a|for|that|called|timers?)\\b"), " ").trim()
+    val all = Regex("(?i).*\\b(all|both|every|timers)\\b.*").matches(said)
+    // Lengths are written as the person sees them: "5 minutes", but "1 minute".
+    return Action.StopTimer(if (all) "" else name.replace(Regex("(?<!\\b1 )\\b(second|minute|hour)\\b"), "$1s").replace(Regex("\\s+"), " "), all)
 }

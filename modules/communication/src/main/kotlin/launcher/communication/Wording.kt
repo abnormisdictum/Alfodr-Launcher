@@ -159,8 +159,8 @@ fun doing(action: Action): String = when (action) {
     is Action.SeeTimers -> "Looking at your timers and alarms"
     is Action.DismissAlarm -> "Asked your clock app to switch it off"
     is Action.SnoozeAlarm -> "Asked your clock app to ring again later"
-    is Action.StopTimer -> "Asked your clock app to stop the timers that have run out"
-    is Action.ShowClock -> if (action.timers) "Opening your timers" else "Opening your alarms"
+    is Action.StopTimer -> action.timers.joinToString(" ") { "Your ${nameOf(it)} is stopped." }.removeSuffix(".")
+    is Action.ShowAlarms -> "Opening your alarms"
     is Action.PressButton -> "Pressed ${action.button}"
     is Action.OpenNotification -> "Opening the notification"
     is Action.SnoozeNotification -> "It comes back in ${length(action.minutes * 60)}"

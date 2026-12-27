@@ -1,0 +1,7 @@
+<resources>
+    <string name="running_channel">Running timers</string>
+    <string name="ringing_channel">Timers that ring</string>
+    <string name="timer">Timer</string>
+    <string name="over">Time is up</string>
+    <string name="stop">Stop</string>
+</resources>

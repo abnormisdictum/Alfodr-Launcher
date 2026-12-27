@@ -42,7 +42,7 @@ data class PickedFile(val name: String, val address: String, val type: String, v
 enum class FileKind { FILE, PHOTO, CAMERA }
 
 /** What a person can choose an app of their own for. */
-enum class AppKind(val label: String) { MAIL("mail"), CLOCK("alarms and timers"), MAPS("maps"), MUSIC("music"), BROWSER("web pages"), NOTES("notes") }
+enum class AppKind(val label: String) { MAIL("mail"), CLOCK("alarms"), MAPS("maps"), MUSIC("music"), BROWSER("web pages"), NOTES("notes") }
 
 /** What can be remembered for one person. */
 enum class Preference { NUMBER, SIM_FOR_CALLS, SIM_FOR_TEXTS, APP }
@@ -164,8 +164,10 @@ sealed interface Action {
     /** Ends the alarm at [time] or called [label], or else the next one. */
     data class DismissAlarm(val time: LocalTime? = null, val label: String = "") : Action
     data class SnoozeAlarm(val minutes: Int? = null) : Action
-    data object StopTimer : Action
-    data class ShowClock(val timers: Boolean) : Action
+
+    /** Stops the timer that was [said] by its name or length, or [all]. Before it is done, [timers] are the ones that it means. */
+    data class StopTimer(val said: String = "", val all: Boolean = false, val timers: List<RunningTimer> = emptyList()) : Action
+    data object ShowAlarms : Action
 
     /** Presses [button] on the notification [of], which is its name in this chat or whom it is from. */
     data class PressButton(val of: String, val button: String, val alert: Alert? = null) : Action
@@ -215,7 +217,7 @@ enum class Whose { OWN, STRANGE, PRIVATE }
 /** Where the phone is: degrees, how many [metres] that may be off, and when that was. */
 data class Position(val latitude: Double, val longitude: Double, val metres: Int, val at: Long)
 
-/** A timer for [seconds] that the launcher started, which [ends] at that time (milliseconds). */
+/** A timer of the launcher for [seconds], which [ends] at that time (milliseconds). */
 data class RunningTimer(val ends: Long, val seconds: Int, val label: String)
 
 /** The tool that ends a conversation. An AI knows it without searching, and only while the conversation goes on by itself. */
