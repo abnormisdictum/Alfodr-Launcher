@@ -58,6 +58,9 @@ internal fun namesOf(result: JSONObject, count: Int): List<Pair<String, String>>
 
 private fun content(result: JSONObject) = result.optJSONArray("content").objects()
 
+/** Whether the app with the tools in [result] can take the launcher's theme now. */
+internal fun takesTheme(result: JSONObject): Boolean = result.optJSONArray("tools").objects().any { it.optString("name") == "set_theme" }
+
 /** The tools in [result] that an AI may be told of. */
 internal fun toolsIn(result: JSONObject, app: App, door: String): List<AppTool> = result.optJSONArray("tools").objects().filter { about(it, "use") != "launcher" }.mapNotNull { toolIn(it, app, door) }
 

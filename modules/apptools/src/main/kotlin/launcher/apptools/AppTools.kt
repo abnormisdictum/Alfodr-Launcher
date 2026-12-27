@@ -21,10 +21,15 @@ import org.json.JSONObject
 class AppTools(private val context: Context, private val note: (String, Throwable) -> Unit) {
     private val packages = context.packageManager
 
-    /** What the apps lend now that are signed with the launcher's own key. One that fails doesn't hide the others. */
-    fun all(): List<AppTool> = doors().flatMap { door ->
+    /** The theme that each door took last. */
+    private val themes = mutableMapOf<String, String>()
+
+    /** What the apps lend now that are signed with the launcher's own key. One that fails doesn't hide the others. An app that takes a theme gets the present [theme], if it hasn't yet. */
+    fun all(theme: String): List<AppTool> = doors().flatMap { door ->
         try {
-            toolsOf(door)
+            val tools = toolsOf(door)
+            if (takesTheme(tools) && themes[door] != theme) giveTheme(door, theme)
+            toolsIn(tools, App(owner(door), nameOf(owner(door))), door)
         } catch (away: Problem) {
             note("An app didn't tell its tools", away)
             emptyList()
@@ -35,16 +40,22 @@ class AppTools(private val context: Context, private val note: (String, Throwabl
     }
 
     /** Hands the launcher's theme, by its [name], to every app that takes it. */
-    fun shareTheme(name: String) = doors().forEach { door ->
-        try { use(door, "set_theme", JSONObject().put("theme", name), looks = false) } catch (no: Problem) { note("An app didn't take the theme", no) }
+    fun shareTheme(name: String) = doors().forEach { giveTheme(it, name) }
+
+    private fun giveTheme(door: String, name: String) {
+        try {
+            use(door, "set_theme", JSONObject().put("theme", name), looks = false)
+            themes[door] = name
+        } catch (no: Problem) {
+            note("An app didn't take the theme", no)
+        }
     }
 
     private fun doors(): List<String> = packages.queryIntentContentProviders(Intent(ACTION), 0).map { it.providerInfo }.filter { isOurs(it.packageName) }.map { it.authority }
 
-    private fun toolsOf(door: String): List<AppTool> {
-        val app = App(owner(door), nameOf(owner(door)))
-        val answer = send(door, toolsRequest(version())) ?: throw Problem("${app.label} gave no answer.")
-        return toolsIn(resultOf(answer, app.label), app, door)
+    private fun toolsOf(door: String): JSONObject {
+        val app = nameOf(owner(door))
+        return resultOf(send(door, toolsRequest(version())) ?: throw Problem("$app gave no answer."), app)
     }
 
     fun use(tool: AppTool, values: Map<String, String>): AppAnswer = use(tool.door, tool.tool.name, argumentsOf(tool, values), tool.looks)

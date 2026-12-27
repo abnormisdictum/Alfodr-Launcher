@@ -163,15 +163,15 @@ class AppToolsTest {
     @Test fun `takes tools only from apps with its own key, and leaves out its own ones`() {
         val fake = FakeLender("{}", "[$find,$soon,$theme]")
         installLender(context, fake, ours = false)
-        assertEquals(emptyList<Any>(), tools.all())
+        assertEquals(emptyList<Any>(), tools.all("dark"))
         installLender(context, fake)
-        val (people, birthdays) = tools.all()
-        assertEquals(listOf("find_contact", "upcoming_birthdays"), tools.all().map { it.tool.name })
+        val (people, birthdays) = tools.all("dark")
+        assertEquals(listOf("find_contact", "upcoming_birthdays"), tools.all("dark").map { it.tool.name })
         assertEquals("Find a person" to true, people.title to people.looks)
         assertEquals("what doesn't say so changes something", "upcoming birthdays" to false, birthdays.title to birthdays.looks)
         assertEquals("FreeWill Phone", people.app.label)
         tools.use(birthdays, mapOf("days" to "7"))
-        assertEquals(7L, fake.asked.single().second.getLong("days"))
+        assertEquals(7L, fake.asked.single { it.first == "upcoming_birthdays" }.second.getLong("days"))
         assertTrue("whole number" in problem { tools.use(birthdays, mapOf("days" to "soon")) })
     }
 
@@ -179,6 +179,12 @@ class AppToolsTest {
         val fake = FakeLender("{}")
         installLender(context, fake)
         tools.shareTheme("dark")
-        assertEquals("dark", fake.asked.single { it.first == "set_theme" }.second.getString("theme"))
+        assertEquals("dark", fake.asked.single().second.getString("theme"))
+        fake.tools = "[$theme]"
+        repeat(2) { tools.all("dark") }
+        assertEquals("it has that one already", 1, fake.asked.size)
+        repeat(2) { tools.all("light") }
+        assertEquals("light", fake.asked.last().second.getString("theme"))
+        assertEquals(2, fake.asked.size)
     }
 }

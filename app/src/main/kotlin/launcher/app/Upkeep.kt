@@ -36,20 +36,20 @@ class Upkeep(private val modules: Modules) {
     }
 
     /** The apps that belong to the launcher may look like it. */
-    suspend fun shareTheme() {
-        val name = when (modules.settings.use { it.read() }.theme) {
-            Theme.FOLLOW_PHONE -> "phone"
-            Theme.LIGHT -> "light"
-            Theme.DARK -> "dark"
-            Theme.BLACK -> "black"
-            Theme.HIGH_CONTRAST -> "contrast"
-            Theme.WALLPAPER -> "wallpaper"
-        }
-        modules.appTools.useAside { it.shareTheme(name) }
+    suspend fun shareTheme() = themeName().let { name -> modules.appTools.useAside { it.shareTheme(name) } }
+
+    /** The theme as the other apps call it. */
+    private fun themeName() = when (modules.settings.use { it.read() }.theme) {
+        Theme.FOLLOW_PHONE -> "phone"
+        Theme.LIGHT -> "light"
+        Theme.DARK -> "dark"
+        Theme.BLACK -> "black"
+        Theme.HIGH_CONTRAST -> "contrast"
+        Theme.WALLPAPER -> "wallpaper"
     }
 
     /** Asks the other apps on this phone which tools they lend now. */
-    suspend fun borrowTools() { modules.lent = modules.appTools.useAside { it.all() } }
+    suspend fun borrowTools() { modules.lent = themeName().let { theme -> modules.appTools.useAside { it.all(theme) } } }
 
     /** Keeps [habit] from now on, in place of what was kept for the same thing. */
     fun keep(habit: Habit) = choose { it.copy(habits = it.habits.filter { old -> old.key != habit.key } + habit) }
