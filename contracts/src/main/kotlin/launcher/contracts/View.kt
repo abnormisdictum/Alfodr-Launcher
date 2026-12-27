@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -44,6 +44,8 @@ data class View(
     val broken: List<String> = emptyList(),
     val offline: Offline = Offline(),
     val calendars: List<OwnCalendar> = emptyList(),
+    /** A newer version of the launcher, while the person is asked about it. */
+    val update: Update? = null,
     /** The debug log, while its page is open. */
     val log: String = "",
 )
@@ -86,5 +88,10 @@ sealed interface Event {
     data class Drop(val use: Use) : Event
     data object ShareLog : Event
     data object ClearLog : Event
+    data object LookForUpdate : Event
+    data object TakeUpdate : Event
+
+    /** Not now: also stops one that is on its way. */
+    data object LeaveUpdate : Event
     data class TryAgain(val module: String) : Event
 }

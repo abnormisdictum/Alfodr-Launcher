@@ -61,6 +61,8 @@ import launcher.sound.SoundBox
 import launcher.texts.Texts
 import launcher.timers.Timers
 import launcher.translator.Translator
+import launcher.updates.Installer
+import launcher.updates.Releases
 import launcher.widgets.Widgets
 
 /** Every module, each in its own [Slot]. This is the only place that knows how they are made and what each is handed. */
@@ -110,6 +112,8 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val phoneSettings = slot("Phone settings") { PhoneSettings(context) }
     val widgets = slot("Widgets") { Widgets(context) }
     val bubble = slot("Bubble") { Bubble(context, { left -> view.update { it.copy(bubbleLeft = left) } }) { window -> fillBubble(window, view, on) } }
+    val releases = slot("Releases") { Releases(BuildConfig.VERSION_NAME, "https://api.github.com/repos/$REPOSITORY/releases/latest", "https://github.com/$REPOSITORY/releases/download/") { version -> "LocalAI-Launcher-$version-${BuildConfig.EDITION}.apk" } }
+    val installer = slot("Installer") { Installer(context) }
     val chats = slot("Chats") { Chats(File(context.filesDir, "chats")) }
     val memory = slot("Memory") { Memory(File(context.filesDir, "memory.md")) }
 
@@ -160,5 +164,10 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
                 throw failure
             }
         }
+    }
+
+    private companion object {
+        /** Where new versions of the launcher come from. */
+        const val REPOSITORY = "abnormisdictum/LocalAI-Android-Launcher"
     }
 }

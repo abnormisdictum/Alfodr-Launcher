@@ -23,7 +23,7 @@ import launcher.contracts.WebRequest
 /**
  * Opens every connection the app makes. All of them go to the server that [server] names now, and
  * redirects are never followed, so nothing can lead anywhere else. The one exception is [fetch], for
- * a model file whose link the person chose in the settings.
+ * a file that the person asked for in the settings: a model, or a newer version of the launcher.
  */
 class ConnectionManager(private val server: () -> Server?) {
     private val visits = ConcurrentHashMap<String, Long>()
@@ -70,6 +70,8 @@ class ConnectionManager(private val server: () -> Server?) {
             useCaches = false
             connectTimeout = CONNECT_MS
             readTimeout = patienceMs
+            // Android's own would tell strangers which phone this is.
+            if (server == null) setRequestProperty("User-Agent", "LocalAI-Launcher")
             if (!server?.apiKey.isNullOrBlank()) setRequestProperty("Authorization", "Bearer ${server.apiKey}")
         }
     }
