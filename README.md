@@ -34,7 +34,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Works without AI too** | Simple commands such as "set a timer for 9 minutes" are done at once, without the AI. |
 | **Asks first** | Calls, messages, calendar changes and anything it should remember wait for your yes, by voice or tap. |
 | **Asks which one, once** | Several SIM cards, numbers or apps? Answer "Always", and it remembers. |
-| **Email** | Search, read, sort and send through [Maildroid](https://github.com/abnormisdictum/maildaemon-android). With other mail apps it fills in the email, and you press Send. |
+| **Email** | Search, read, sort and send through [MailDaemon](https://github.com/abnormisdictum/maildaemon-android). With other mail apps it fills in the email, and you press Send. |
 | **Translation** | Messages in another language, shown in both before they go. Also for text you select in any app. |
 
 | Make it yours | |
@@ -108,7 +108,7 @@ Every place where the code departs from a principle, and why.
 | **Secure** | A model can be downloaded from Hugging Face, GitHub or a link of yours. | The phone needs models to work offline. Only you can start it. It must be encrypted, never carries your server's key, and is checked against its SHA-256 fingerprint when there is one. |
 | **Secure** | Unencrypted `http` is possible. | Many home servers have no certificate. It works only for addresses on a private network, and only after you agree. |
 | **Secure** | The speech engine has a process of its own, but not an isolated one like the AI. | It must open its model files by name, which Android forbids in an isolated process. |
-| **Secure** | Other apps use the internet for you: the browser, maps, or Maildroid. | You asked for something only they can do. The launcher hands over the request and opens no connection itself. |
+| **Secure** | Other apps use the internet for you: the browser, maps, or MailDaemon. | You asked for something only they can do. The launcher hands over the request and opens no connection itself. |
 | **Secure** | `checkRules` reads Kotlin, not the engines' native code. | It is a text search. The native libraries in the APK were checked by hand instead: none imports a function for opening network connections. |
 | **Works without the server** | The APK has engines, but only two small models: one hears speech, the other the wake word. | The rest would add over a gigabyte, and you may want others. |
 | **Works without the server** | Agents, Knowledge and remembering new things wait for the server. | They live there. |
@@ -204,7 +204,7 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 | `calls`, `sims` | Calls, and telling SIM cards apart |
 | `texts`, `notifications` | SMS, and what waits in the notifications |
 | `contacts`, `calendar` | People and events |
-| `maildroid` | Email through the Maildroid app |
+| `maildroid` | Email through the MailDaemon app |
 | `clock`, `timers` | The next alarm, and the launcher's own timers |
 | `media`, `location` | What plays, and where you are |
 | `files` | Files you pick, new photos and the clipboard |
