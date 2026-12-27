@@ -10,11 +10,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import launcher.contracts.App
 import launcher.contracts.Event
 import launcher.contracts.Page
 import launcher.contracts.PlacedWidget
 import launcher.drawing.LauncherScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The one screen. It draws what there is to see and passes on what the person does. */
 class MainActivity : ComponentActivity() {
@@ -30,6 +35,8 @@ class MainActivity : ComponentActivity() {
             BackHandler { app.orchestrator.on(Event.Go(behind(view.page))) }
             LauncherScreen(view, ::icon, ::widget, app.orchestrator::on)
         }
+        // As long as this is in front, it is time to look every now and then.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { app.orchestrator.lookForUpdate(); delay(60_000) } } }
         if (savedInstanceState == null) handle(intent)
     }
 

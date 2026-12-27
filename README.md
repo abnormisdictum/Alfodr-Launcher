@@ -44,7 +44,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Themes** | Light, dark, black, high contrast, your wallpaper's colours, or as your phone. |
 | **One switch for each thing** | Such as reading texts or your location. What is off is never used, even where Android allows it. |
 | **Chats on your server** | Saved in a project named "Launcher". |
-| **Updates** | Can look for a new version once a day and install it with a tap, or leave you alone for a day. Off until you turn it on. |
+| **Updates** | Can look for a new version as often as you choose, from every 15 minutes to every 5 days, and install it with a tap, or leave you alone for a day. Off until you turn it on. |
 
 Not there yet: pressing Send in other apps, and two-person translation.
 

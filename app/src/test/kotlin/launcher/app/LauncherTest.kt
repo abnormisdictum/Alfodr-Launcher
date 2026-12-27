@@ -1011,24 +1011,44 @@ class LauncherTest {
         picture("updates")
         assertTrue(fake.asked.none { it.first == "GET /latest" })
         rule.onNodeWithText("Look for new versions").performClick()
-        waitFor("the switch") { view.choices.updates }
-        app.orchestrator.shown()
+        waitFor("the switch, at every hour") { view.choices.lookEvery == 60 }
+        app.orchestrator.lookForUpdate()
         waitFor("the question") { view.update != null }
         rule.onNodeWithText("Not today").performClick()
         waitFor("no question") { view.update == null && view.choices.nextLook > System.currentTimeMillis() + 23 * 60 * 60_000L }
         val looks = fake.asked.count { it.first == "GET /latest" }
-        app.orchestrator.shown()
+        app.orchestrator.lookForUpdate()
         go(Page.HOME)
         assertEquals(looks, fake.asked.count { it.first == "GET /latest" })
         assertTrue(fake.asked.none { it.first == "GET /new.apk" })
         app.orchestrator.on(Event.Choose(view.choices.copy(nextLook = 0)))
-        app.orchestrator.shown()
+        app.orchestrator.lookForUpdate()
         waitFor("the question a day later") { view.update != null }
         val print = java.security.MessageDigest.getInstance("SHA-256").digest("apk".toByteArray()).joinToString("") { "%02x".format(it) }
         app.view.value = view.copy(update = Update(Release("0.2.5", "", 41_300_000, print)))
         bubblePicture("update")
         app.view.value = view.copy(update = Update(Release("0.2.5", "", 41_300_000, print), percent = 42))
         bubblePicture("update-coming")
+    }
+
+    @Test fun `looks as often as the person chose, and never when they chose Never`() {
+        fake.answers["GET /latest"] = """{"tag_name":"v0.1","assets":[]}"""
+        app.modules.releases.make = { Releases("0.1", fake.address + "/latest", fake.address) { it } }
+        open()
+        go(Page.UPDATES)
+        rule.onNodeWithText("How often").performClick()
+        rule.onNodeWithText("Every 5 days").performClick()
+        waitFor("5 days") { view.choices.lookEvery == 5 * 24 * 60 }
+        app.orchestrator.lookForUpdate()
+        waitFor("the next look in 5 days") { view.choices.nextLook > System.currentTimeMillis() + 119 * 60 * 60_000L }
+        picture("updates-on")
+        rule.onNodeWithText("How often").performClick()
+        rule.onAllNodesWithText("Never")[0].performClick()
+        waitFor("never") { view.choices.lookEvery == 0 }
+        val looks = fake.asked.count { it.first == "GET /latest" }
+        app.orchestrator.lookForUpdate()
+        go(Page.HOME)
+        assertEquals(looks, fake.asked.count { it.first == "GET /latest" })
     }
 
     @Test fun `a file that isn't what GitHub promised is never installed`() {

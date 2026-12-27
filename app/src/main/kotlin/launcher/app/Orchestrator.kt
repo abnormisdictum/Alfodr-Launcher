@@ -92,8 +92,10 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { if (request?.isActive != true) turn.show() }
         run { upkeep.scanDaily() }
         run { upkeep.refresh() }
-        run { updates.lookDaily() }
     }
+
+    /** Looks for a newer version of this app, if it is time to. */
+    fun lookForUpdate() { run { updates.lookWhenDue() } }
 
     /** Another app, or nothing, is on the screen now. A conversation goes on there: Android lets that begin only at this moment, so it can't wait for its turn. */
     fun hidden() {
