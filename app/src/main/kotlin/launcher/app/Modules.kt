@@ -95,7 +95,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val timers = slot("Timers") { Timers(context) }
     val location = slot("Location") { Location(context) }
     val media = slot("Music control") { Media(context, ComponentName(context, Listener::class.java)) }
-    val maildroid = slot("Maildroid") { Maildroid(context) }
+    val maildroid = slot("MailDaemon") { Maildroid(context) }
     val phoneStatus = slot("Phone status") { Status(context) }
     val calls = slot("Calls") { Calls(context) }
     val calendar = slot("Calendar") { PhoneCalendar(context) }

@@ -137,14 +137,14 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     /** What there is to choose from in one part of the phone, as far as the launcher may see it already. */
     private suspend fun choices(domain: Domain): List<String> = when (domain) {
         Domain.CALLS, Domain.MESSAGES -> if (Access.SIM_CARDS in phone.granted) listOf("SIM cards: " + modules.sims.use { it.all() }.joinToString { it.name }) else emptyList()
-        Domain.EMAIL -> listOf("Mail apps: " + appsFor(AppKind.MAIL).joinToString()) + if (Access.MAILDROID in phone.granted) listOf("Accounts in Maildroid: " + mailAccounts()) else emptyList()
+        Domain.EMAIL -> listOf("Mail apps: " + appsFor(AppKind.MAIL).joinToString()) + if (Access.MAILDROID in phone.granted) listOf("Accounts in MailDaemon: " + mailAccounts()) else emptyList()
         Domain.PLACES -> listOf("Maps apps: " + appsFor(AppKind.MAPS).joinToString())
         Domain.MEDIA -> listOf("Music apps: " + appsFor(AppKind.MUSIC).joinToString())
         Domain.CALENDAR -> if (Access.CALENDAR in phone.granted) listOf("Calendars: " + reading.calendars().joinToString { it.name }) else emptyList()
         else -> emptyList()
     }
 
-    /** The other tools of the domain work without Maildroid too. */
+    /** The other tools of the domain work without MailDaemon too. */
     private suspend fun mailAccounts(): String = try {
         modules.maildroid.useAside { it.accounts() }.joinToString { it.name }
     } catch (away: Problem) {

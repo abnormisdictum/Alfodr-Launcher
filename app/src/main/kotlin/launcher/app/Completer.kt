@@ -115,7 +115,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
     private suspend fun mailAccount(said: String, aloud: Boolean): MailAccount {
         phone.need(Access.MAILDROID)
         val all = modules.maildroid.useAside { it.accounts() }
-        if (all.isEmpty()) throw Problem("Maildroid has no mail account yet.")
+        if (all.isEmpty()) throw Problem("MailDaemon has no mail account yet.")
         val id = decider.one("Which mail account?", "mail account", "Account for new emails", all.map { Option(it.id, "${it.name}, ${it.address}") }, aloud, said).id
         return all.first { it.id == id }
     }
