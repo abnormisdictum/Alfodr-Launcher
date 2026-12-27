@@ -29,12 +29,15 @@ fun moment(at: LocalDateTime, today: LocalDate = LocalDate.now()): String = "${n
 /** What the [timers] and the next [alarm] are at [now], in words. */
 fun timersAndAlarm(timers: List<RunningTimer>, alarm: LocalDateTime?, now: Long): String {
     val running = timers.joinToString(" ") { timer ->
-        val name = "Your ${timer.label.lowercase()} timer for ${length(timer.seconds)}".replace("  ", " ")
+        val name = "Your ${nameOf(timer)}"
         val left = ((timer.ends - now) / 1000).toInt()
         if (left > 0) "$name has ${length(left)} left." else "$name is over."
-    }.ifEmpty { "The launcher set no timer in the last day." }
+    }.ifEmpty { "There is no timer." }
     return running + if (alarm == null) " No alarm is set." else " The next alarm rings ${moment(alarm)}."
 }
+
+/** "pasta timer for 9 minutes". */
+fun nameOf(timer: RunningTimer): String = "${timer.label.lowercase()} timer for ${length(timer.seconds)}".trim()
 
 /** "Tomorrow, Friday 25 December". */
 private fun nameOf(day: LocalDate, today: LocalDate): String {

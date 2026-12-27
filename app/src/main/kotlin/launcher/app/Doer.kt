@@ -67,8 +67,9 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.Prefer -> throw Problem("The launcher doesn't know what to remember.")
             is Action.Keep -> upkeep.keep(action.habit)
             is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.AddContact, is Action.ChangeContact, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb,
-            is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.StopTimer, is Action.ShowClock, is Action.ShowPlace, is Action.ShareText, is Action.OpenPage, is Action.OpenCamera -> openLink(action, aloud)
-            is Action.Timer -> { openLink(action, aloud); keep(action) }
+            is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.ShowAlarms, is Action.ShowPlace, is Action.ShareText, is Action.OpenPage, is Action.OpenCamera -> openLink(action, aloud)
+            is Action.Timer -> { phone.need(Access.NOTIFY); start(action) }
+            is Action.StopTimer -> action.timers.forEach { timer -> modules.timers.use { it.stop(timer) } }
             is Action.FindAppointment -> return reading.appointments(action.words, action.days)
             is Action.FindFreeTime -> return reading.freeTimes(action.gap)
             is Action.ChangeAppointment -> modules.calendar.use { it.change(requireNotNull(action.old), requireNotNull(action.new), requireNotNull(action.which)) }
@@ -128,14 +129,9 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         return doing(action)
     }
 
-    /** Remembers a timer that was just started. It runs all the same when that fails. */
-    private fun keep(timer: Action.Timer) {
+    private fun start(timer: Action.Timer) {
         val now = System.currentTimeMillis()
-        try {
-            modules.timers.use { it.add(RunningTimer(now + timer.seconds * 1000L, timer.seconds, timer.label), now) }
-        } catch (broken: Problem) {
-            modules.note("A timer wasn't remembered", broken)
-        }
+        modules.timers.use { it.start(RunningTimer(now + timer.seconds * 1000L, timer.seconds, timer.label), now) }
     }
 
     /** What there is to choose from in one part of the phone, as far as the launcher may see it already. */
@@ -176,7 +172,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
 
     /** The kind of app that does [action], when the person may have several of them and one of their own choice. */
     private fun kindOf(action: Action): AppKind? = when (action) {
-        is Action.Timer, is Action.Alarm, is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.StopTimer, is Action.ShowClock -> AppKind.CLOCK
+        is Action.Alarm, is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.ShowAlarms -> AppKind.CLOCK
         is Action.ShowPlace -> AppKind.MAPS
         is Action.OpenPage -> AppKind.BROWSER
         is Action.ShareText -> AppKind.NOTES

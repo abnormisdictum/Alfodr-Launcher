@@ -42,7 +42,7 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
     }
 }
 
-/** The part of the phone called [name], which is all that an agent needs to open it. Calls were called "phone" before version 0.2.1. */
+/** The part of the phone called [name], which is all that an agent needs to open it. Calls were called "phone" before version 0.2.2. */
 internal fun areaNamed(name: String): Domain? = if (name == "phone") Domain.CALLS else Domain.entries.find { it.name.equals(name, ignoreCase = true) }
 
 /** What the model calls a shortcut by. */

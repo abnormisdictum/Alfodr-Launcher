@@ -32,7 +32,7 @@ class Security {
 
     /** What could carry private words to another app, or do something in it. */
     private fun leavesTheLauncher(action: Action) = when (action) {
-        is Action.SearchWeb, is Action.Navigate, is Action.ShowPlace, is Action.Play, is Action.OpenShortcut, is Action.Timer, is Action.Alarm -> true
+        is Action.SearchWeb, is Action.Navigate, is Action.ShowPlace, is Action.Play, is Action.OpenShortcut, is Action.Alarm -> true
         else -> false
     }
 
