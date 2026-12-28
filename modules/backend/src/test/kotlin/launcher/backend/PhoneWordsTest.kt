@@ -32,6 +32,8 @@ class PhoneWordsTest {
         val last = "Now answer with the one line that does what the user asked, filled in like PHONE call {\"person\":\"…\"}"
         assertEquals("$lines\nSIM cards: Work, Home\n$last", toolsInWords(listOf(call), "SIM cards: Work, Home"))
         assertEquals("$lines\n$last", toolsInWords(listOf(call), ""))
+        assertTrue("person is missing.\nThe tool is: $lines\n" in phoneRefusal("person is missing.", call))
+        assertEquals("Phone's result: not done. There is no tool x.", phoneRefusal("There is no tool x.", null))
     }
 
     @Test fun `finds what an agent wants from the phone`() {
