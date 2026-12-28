@@ -23,7 +23,7 @@ class NewsDoor : ContentProvider() {
     override fun onCreate() = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
-        val context = requireContext()
+        val context = context ?: throw SecurityException("Not ready")
         val caller = callingPackage ?: throw SecurityException("Nobody")
         if (context.packageManager.checkSignatures(context.packageName, caller) != PackageManager.SIGNATURE_MATCH) throw SecurityException("Not for $caller")
         val uri = if (method == "mcp") changedIn(extras?.getString("message").orEmpty()) else null
