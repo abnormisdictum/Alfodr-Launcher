@@ -8,6 +8,7 @@ import launcher.backend.endingInWords
 import launcher.backend.phoneBriefing
 import launcher.backend.phoneCall
 import launcher.backend.phoneCorrection
+import launcher.backend.phoneRefusal
 import launcher.backend.phoneReminder
 import launcher.backend.phoneResult
 import launcher.backend.toolsInWords
@@ -24,6 +25,7 @@ import launcher.contracts.PickedFile
 import launcher.contracts.Problem
 import launcher.contracts.Role
 import launcher.contracts.Thought
+import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 import launcher.contracts.Use
 import launcher.contracts.Whose
@@ -161,23 +163,45 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     }
 
     /** What the agent is told came of its [call]: strangers may be behind it, as it reads the web and documents. */
-    private suspend fun onPhone(call: ToolCall, aloud: Boolean): Outcome = try {
+    private suspend fun onPhone(call: ToolCall, aloud: Boolean): Outcome {
         modules.detail("The agent wants ${call.tool} with ${call.values.keys}")
         thinking?.does(stepOf(call))
-        val action = actionOf(call)
+        val action = try {
+            actionOf(call)
+        } catch (wrong: Problem) {
+            modules.detail("${call.tool} was asked for wrongly: ${wrong.message}")
+            return Outcome(phoneRefusal(wrong.message, toolOf(call)))
+        }
+        return try {
+            done(action, call, aloud)
+        } catch (wrong: Problem) {
+            modules.detail("${call.tool} wasn't done: ${wrong.message}")
+            Outcome(phoneResult("not done. ${wrong.message}"))
+        }
+    }
+
+    /** What came of the [action] that the agent asked for with [call], in words for it. */
+    private suspend fun done(action: Action, call: ToolCall, aloud: Boolean): Outcome {
         val outcome = doer.perform(action, aloud, Whose.STRANGE)
         val text = if (action is Action.SearchTools) toolsInWords(modules.catalogue.use { it.tools(action.domain, phone.offered) }, outcome.text) else phoneResult(outcome.text)
         modules.detail("${call.tool} gave ${text.length} letters")
-        Outcome(text, outcome.words, file = outcome.file, pictures = outcome.pictures)
-    } catch (wrong: Problem) {
-        modules.detail("${call.tool} wasn't done: ${wrong.message}")
-        Outcome(phoneResult("not done. ${wrong.message}"))
+        return Outcome(text, outcome.words, file = outcome.file, pictures = outcome.pictures)
     }
 
-    /** Other apps are asked for their tools whenever the AI opens a part of the phone, as the person may have switched some on or off. A running chat may know them from before the launcher started. */
+    /** How the tool of [call] is used now, if there is one. */
+    private fun toolOf(call: ToolCall): Tool? = modules.catalogue.use { all -> all.domainOf(call)?.let { all.tools(it, phone.offered) }?.find { it.name == call.tool } }
+
+    /** Other apps are asked for their tools whenever the AI opens a part of the phone, as the person may have switched some on or off. And before a [call] is refused: an app may have been updated since. */
     private suspend fun actionOf(call: ToolCall): Action {
         if (modules.lent == null) upkeep.borrowTools()
-        return modules.catalogue.use { it.action(call) }.also { if (it is Action.SearchTools) upkeep.borrowTools() }
+        val action = try {
+            modules.catalogue.use { it.action(call) }
+        } catch (_: Problem) {
+            upkeep.borrowTools()
+            modules.catalogue.use { it.action(call) }
+        }
+        if (action is Action.SearchTools) upkeep.borrowTools()
+        return action
     }
 
     private fun domains() = modules.catalogue.use { it.domains(phone.offered) }

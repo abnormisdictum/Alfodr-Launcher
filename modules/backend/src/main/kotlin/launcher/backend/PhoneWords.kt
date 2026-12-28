@@ -42,6 +42,10 @@ fun phoneCorrection(): String = "Nothing reached the phone. Its tools are not am
 /** What an agent is told came of its call. */
 fun phoneResult(text: String): String = "Phone's result: $text"
 
+/** What an agent is told when its call can't be read, for the reason [why]: how the [tool] is used now, so that it tries again rather than asks the person. */
+fun phoneRefusal(why: String, tool: Tool?): String =
+    phoneResult("not done. $why") + if (tool == null) "" else "\nThe tool is: ${inWords(tool)}\nAnswer with that line again, complete. Choose a usual value for what the user left open. Ask the user only when you can't."
+
 /** What an agent is told when it opens a part of the phone: a line for each of the [tools], where "?" marks what may be left out, and the [choices] on this phone. */
 fun toolsInWords(tools: List<Tool>, choices: String): String =
     (tools.map(::inWords) + choices + "Now answer with the one line that does what the user asked, filled in like ${example(tools)}").filter(String::isNotEmpty).joinToString("\n")

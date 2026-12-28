@@ -644,6 +644,26 @@ class LauncherTest {
         assertEquals(1, lender.ids.size)
     }
 
+    @Test fun `an app that was updated during a chat is asked for its tools again, and a refusal says how the tool is used`() {
+        choices = choices.copy(agent = helper)
+        fun readSms(needed: String) = """[{"name":"read_sms","title":"Read texts","description":"Texts.","inputSchema":{"type":"object","properties":{"person":{"type":"string"},"days":{"type":"string"}},"required":[$needed]},"annotations":{"readOnlyHint":true},"_meta":{"io.github.abnormisdictum/part":"messages"}}]"""
+        val lender = FakeLender("{}", readSms(""""person","days""""))
+        installLender(app, lender)
+        open()
+        fake.agentReplies += listOf("PHONE messages", """PHONE read_sms {"person":"Sam"}""", "For how many days?")
+        type("I wonder what Sam wrote")
+        answered("For how many days?")
+        assertTrue(fake.agentWasTold().last().let { "days is missing" in it && "PHONE read_sms {person, days} Texts." in it })
+        assertTrue(lender.asked.isEmpty())
+        lender.tools = readSms("")
+        fake.agentReplies += listOf("""PHONE read_sms {"person":"Sam"}""", "Sam says hello.")
+        type("Have another look, I wonder what Sam wrote")
+        asked("Give this to your agent?")
+        app.orchestrator.on(Event.Answer(true))
+        answered("Sam says hello.")
+        assertEquals("Sam", lender.asked.single().second.getString("person"))
+    }
+
     @Test fun `a new contact is compared with those who are there`() {
         choices = choices.copy(agent = helper)
         know("Sam Frostberg Office" to "+46700000001")
