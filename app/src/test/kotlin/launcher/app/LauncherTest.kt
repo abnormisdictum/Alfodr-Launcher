@@ -242,7 +242,7 @@ class LauncherTest {
         type("Write down my secret plan")
         answered("Marmalade.")
         go(Page.LOG)
-        waitFor("the log") { "Page LOG" in view.log }
+        waitFor("the log") { "The AI wants open_app" in view.log }
         val all = app.modules.logbook.use { it.read() }
         listOf("The AI wants open_app with [app]", "The server answered POST /v1/chat/completions").forEach { assertTrue(it, it in all) }
         listOf("secret plan", "Marmalade", "127.0.0.1").forEach { assertFalse(it, it in all) }
