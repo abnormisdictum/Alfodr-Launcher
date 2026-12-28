@@ -31,8 +31,8 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | Have it do things | |
 |---|---|
 | **About 80 phone tools** | Calls, messages, email, contacts, calendar, clock, notifications, apps, media, places, files and the phone's settings. |
-| **Works without AI too** | Simple commands such as "set a timer for 9 minutes" are done at once, without the AI. |
-| **Asks first** | Calls, messages, calendar changes and anything it should remember wait for your yes, by voice or tap. |
+| **Works without AI too** | Turn on "Fixed phrases" in Settings, and simple commands such as "set a timer for 9 minutes" are done at once, without the AI. |
+| **Asks first** | Calls, messages, calendar changes and anything it should remember wait for your yes, by voice or tap. So does whatever an AI wants to end, clear or replace, and private things from the phone before an AI on your server gets them. |
 | **Asks which one, once** | Several SIM cards, numbers or apps? Answer "Always", and it remembers. |
 | **Email** | Search, read, sort and send through [MailDaemon](https://github.com/abnormisdictum/maildaemon-android). With other mail apps it fills in the email, and you press Send. |
 | **Translation** | Messages in another language, shown in both before they go. Also for text you select in any app. |

@@ -54,6 +54,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         asks = Asks.entries.find { it.name == text("asks") } ?: Choices().asks,
         habits = habits(),
         showThinking = store.getBoolean("showThinking", false),
+        fixedPhrases = store.getBoolean("fixedPhrases", false),
         verbose = store.getBoolean("verbose", false),
         lookEvery = store.getInt("lookEvery", 0),
         nextLook = store.getLong("nextLook", 0),
@@ -95,6 +96,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putString("asks", choices.asks.name)
         putString("habits", JSONArray(choices.habits.map { JSONArray(listOf(it.key, it.about, it.id, it.label)) }).toString())
         putBoolean("showThinking", choices.showThinking)
+        putBoolean("fixedPhrases", choices.fixedPhrases)
         putBoolean("verbose", choices.verbose)
         putInt("lookEvery", choices.lookEvery)
         putLong("nextLook", choices.nextLook)

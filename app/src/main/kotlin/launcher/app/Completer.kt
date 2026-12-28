@@ -56,7 +56,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         is Action.DeleteAppointment -> appointment(action.id).let { old -> action.copy(old = old, which = which(old, action.which, aloud), guests = modules.calendar.use { it.guests(old) }) }
         is Action.AnswerInvitation -> action.copy(old = appointment(action.id))
         is Action.StopTimer -> action.copy(timers = timersToStop(action, aloud))
-        is Action.PressButton -> alert(action.of).let { alert -> action.copy(alert = alert, button = alert.buttons.find { it.equals(action.button.trim(), ignoreCase = true) } ?: throw Problem("That notification has no such button. It has: ${alert.buttons.joinToString().ifEmpty { "none" }}.")) }
+        is Action.PressButton -> alert(action.of).let { alert -> action.copy(alert = alert, button = alert.buttons.find { it.equals(action.button.trim(), ignoreCase = true) } ?: throw Problem("That notification has no such button. It has: ${alert.buttons.joinToString().ifEmpty { "none" }}.", secret = true)) }
         is Action.OpenNotification -> action.copy(alert = alert(action.of))
         is Action.SnoozeNotification -> action.copy(alert = alert(action.of))
         else -> action
@@ -205,7 +205,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
             phone.need(Access.CONTACTS)
             val numbers = modules.contacts.use { it.find(name) }
             val end = action.value.filter(Char::isDigit)
-            val number = numbers.filter { if (end.isEmpty()) it.kind.contains(action.value, ignoreCase = true) else it.number.endsWith(end) }.singleOrNull() ?: throw Problem("Say which number of $name you mean. There is: ${numbers.joinToString { "${it.kind} ${it.number}" }.ifEmpty { "none" }}.")
+            val number = numbers.filter { if (end.isEmpty()) it.kind.contains(action.value, ignoreCase = true) else it.number.endsWith(end) }.singleOrNull() ?: throw Problem("Say which number of $name you mean. There is: ${numbers.joinToString { "${it.kind} ${it.number}" }.ifEmpty { "none" }}.", secret = true)
             return Action.Keep(Habit("number:${name.lowercase()}", "Number of $name", number.number, "${number.name}, ${number.kind} ending ${number.number.takeLast(4)}"))
         }
         val to = person(Person(name), aloud)
@@ -219,7 +219,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
     private suspend fun simHabit(uses: String, to: Person, said: String): Habit {
         phone.need(Access.SIM_CARDS)
         val all = modules.sims.use { it.all() }
-        val sim = all.singleOrNull { it.name.contains(said.trim(), ignoreCase = true) } ?: throw Problem("Say which SIM card. There is: ${all.joinToString { it.name }}.")
+        val sim = all.singleOrNull { it.name.contains(said.trim(), ignoreCase = true) } ?: throw Problem("Say which SIM card. There is: ${all.joinToString { it.name }}.", secret = true)
         return Habit("sim for $uses:${to.number}", "SIM card for $uses to ${to.name}", "${sim.id}", sim.name)
     }
 

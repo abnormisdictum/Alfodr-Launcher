@@ -112,7 +112,7 @@ class LauncherTest {
     private val fake = FakeLocalAI()
     private val app get() = RuntimeEnvironment.getApplication() as LauncherApp
     private val view get() = app.view.value
-    private var choices = Choices(Server(fake.address, plainAllowed = true), theme = Theme.LIGHT, pinned = listOf("com.google.android.apps.maps", "org.notes", "org.music"), setUp = true)
+    private var choices = Choices(Server(fake.address, plainAllowed = true), theme = Theme.LIGHT, pinned = listOf("com.google.android.apps.maps", "org.notes", "org.music"), setUp = true, fixedPhrases = true)
 
     @Before fun phone() {
         OpeningApps.opened.clear()
@@ -201,6 +201,10 @@ class LauncherTest {
         answered("12 minutes, starting now")
         fake.agentReplies += listOf("PHONE clock", "PHONE stop_timer", "It is stopped.")
         type("I don't need that countdown any more")
+        asked("Stop this timer?")
+        assertEquals(1, timerNotices().size)
+        picture("agent-stops-timer")
+        app.orchestrator.on(Event.Answer(true))
         answered("It is stopped.")
         assertTrue("timer for 12 minutes is stopped" in fake.agentWasTold()[2])
         assertEquals(0, timerNotices().size)
@@ -334,6 +338,61 @@ class LauncherTest {
         type("I wonder if I am busy later")
         asked("Give this to your agent?")
         assertTrue((view.card as Card.Confirm).details.any { "your calendar" in it.second })
+    }
+
+    @Test fun `the fixed phrases are off until the person turns them on, and then a call goes through the AI and still waits for a yes`() {
+        assertFalse(Choices().fixedPhrases)
+        choices = choices.copy(agent = helper, fixedPhrases = false)
+        open()
+        fake.agentReplies += listOf("PHONE call {\"person\":\"Dad\"}", "Not called.")
+        type("Call Dad")
+        asked("Call Dad?")
+        assertTrue(fake.agentWasTold().first().endsWith("Call Dad"))
+        app.orchestrator.on(Event.Answer(false))
+        answered("Not called.")
+        assertTrue(called().isEmpty())
+        go(Page.SETTINGS)
+        rule.onNodeWithText("Fixed phrases").performScrollTo()
+        picture("settings-phrases-off")
+        rule.onNodeWithText("Fixed phrases").performClick()
+        waitFor("the choice") { view.choices.fixedPhrases }
+        go(Page.HOME)
+        type("Set a timer for 5 minutes")
+        answered("5 minutes, starting now")
+        assertEquals("the agent wasn't needed", 2, fake.agentWasTold().size)
+    }
+
+    @Test fun `a model on the server gets private words only after a yes too, and not from what the launcher answered`() {
+        val others = FakeNotifications(app as Application)
+        others.arrives("Anna", "Are you coming?", canReply = true)
+        open()
+        type("Read my notifications")
+        waitFor("the phrase's answer") { view.lines.lastOrNull()?.let { !it.mine && "Are you coming?" in it.text } == true && view.doing.isEmpty() }
+        fake.wants("read_notifications")
+        fake.says("I don't know.")
+        type("I wonder what Anna wants")
+        asked("Give this to your AI?")
+        assertTrue(fake.asked.none { "Are you coming?" in it.second })
+        picture("model-private")
+        app.orchestrator.on(Event.Answer(false))
+        answered("I don't know.")
+        assertTrue(fake.asked.none { "Are you coming?" in it.second })
+        fake.wants("read_notifications")
+        fake.says("She asks if you come.")
+        type("I still wonder what Anna wants")
+        asked("Give this to your AI?")
+        app.orchestrator.on(Event.Answer(true))
+        answered("She asks if you come.")
+        assertTrue("Are you coming?" in fake.lastMessages().toString())
+    }
+
+    @Test fun `a refusal that names private things goes to the agent only after a yes`() {
+        choices = choices.copy(agent = helper)
+        open()
+        fake.agentReplies += listOf("""PHONE {"tool":"set_contact_preference","values":{"person":"Dad","what":"number","value":"holiday home"}}""", "Which one?")
+        type("I wonder which number you use for my father")
+        asked("Give this to your agent?")
+        assertTrue(fake.agentWasTold().none { "7700900147" in it })
     }
 
     @Test fun `an agent finds its tools by domain, and the person picks the number once`() {
@@ -617,7 +676,8 @@ class LauncherTest {
         fake.agentReplies += listOf("PHONE email", """PHONE send_mail {"to":"sam@example.org","subject":"Late","message":"I am late."}""", "It is on its way.")
         type("Let sam know by mail that I am late")
         asked("Send this email?")
-        assertTrue("PHONE send_mail {" in fake.agentWasTold()[1] && "Accounts in MailDaemon: Work" in fake.agentWasTold()[1])
+        assertTrue("PHONE send_mail {" in fake.agentWasTold()[1])
+        assertFalse("the names of accounts are private", "Work" in fake.agentWasTold()[1])
         val shown = (view.card as Card.Confirm).details.toMap()
         assertEquals(listOf("me@work.example", "sam@example.org", "Late", "I am late."), listOf("From", "To", "Subject", "Message").map(shown::get))
         picture("mail-send")

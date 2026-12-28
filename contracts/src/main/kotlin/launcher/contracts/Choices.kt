@@ -53,6 +53,8 @@ data class Choices(
     val habits: List<Habit> = emptyList(),
     /** Whether answers have a bulb that shows how the AI got there. */
     val showThinking: Boolean = false,
+    /** Whether the launcher does what fits its fixed phrases by itself, without the AI. */
+    val fixedPhrases: Boolean = false,
     /** Whether the debug log has every small step. */
     val verbose: Boolean = false,
     /** After how many minutes it looks on GitHub for a newer version of itself again; 0 is never. And when it does so next. */

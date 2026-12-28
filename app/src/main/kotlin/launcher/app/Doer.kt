@@ -122,6 +122,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.RecentCalls -> return reading.calls(action.kind)
             is Action.SearchKnowledge -> return knowledge(action.words)
             is Action.AskAgent -> return askAgent(action, onThoughts, onWords)
+            is Action.TellModel -> return action.text
             is Action.FindAppActions -> return modules.catalogue.use { it.find(action.words) }
             is Action.FindApp -> return if (action.kind == null) modules.catalogue.use { it.findApp(action.words) } else appsFor(action.kind!!).filter { it.contains(action.words, ignoreCase = true) }.joinToString("\n").ifEmpty { "There is no such app on this phone." }
             is Action.UseAppTool -> return lent(action)
@@ -142,21 +143,13 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         modules.timers.use { it.start(RunningTimer(now + timer.seconds * 1000L, timer.seconds, timer.label), now) }
     }
 
-    /** What there is to choose from in one part of the phone, as far as the launcher may see it already. */
-    private suspend fun choices(domain: Domain): List<String> = when (domain) {
+    /** What there is to choose from in one part of the phone, as far as the launcher may see it already. The names of mail accounts and calendars are private, so those aren't here. */
+    private fun choices(domain: Domain): List<String> = when (domain) {
         Domain.CALLS, Domain.MESSAGES -> if (Access.SIM_CARDS in phone.granted) listOf("SIM cards: " + modules.sims.use { it.all() }.joinToString { it.name }) else emptyList()
-        Domain.EMAIL -> listOf("Mail apps: " + appsFor(AppKind.MAIL).joinToString()) + if (Access.MAILDROID in phone.granted) listOf("Accounts in MailDaemon: " + mailAccounts()) else emptyList()
+        Domain.EMAIL -> listOf("Mail apps: " + appsFor(AppKind.MAIL).joinToString())
         Domain.PLACES -> listOf("Maps apps: " + appsFor(AppKind.MAPS).joinToString())
         Domain.MEDIA -> listOf("Music apps: " + appsFor(AppKind.MUSIC).joinToString())
-        Domain.CALENDAR -> if (Access.CALENDAR in phone.granted) listOf("Calendars: " + reading.calendars().joinToString { it.name }) else emptyList()
         else -> emptyList()
-    }
-
-    /** The other tools of the domain work without MailDaemon too. */
-    private suspend fun mailAccounts(): String = try {
-        modules.maildroid.useAside { it.accounts() }.joinToString { it.name }
-    } catch (away: Problem) {
-        "unknown. ${away.message}"
     }
 
     private fun appsFor(kind: AppKind): List<String> = modules.links.use { it.appsFor(modules.catalogue.use { all -> all.sample(kind) }) }.map { it.label }

@@ -6,8 +6,10 @@ import launcher.contracts.Alert
 import launcher.contracts.App
 import launcher.contracts.AppTool
 import launcher.contracts.Appointment
+import launcher.contracts.Asks
 import launcher.contracts.Domain
 import launcher.contracts.Person
+import launcher.contracts.RunningTimer
 import launcher.contracts.Tool
 import launcher.contracts.Verdict
 import launcher.contracts.Whose
@@ -51,6 +53,19 @@ class SecurityTest {
         assertEquals(Verdict.Go, check(Action.AskAgent("c", "And tomorrow?"), words = security.wordsOf(Action.AskAgent("c", "Will it rain?"))))
         assertEquals(Verdict.Ask, check(Action.SearchWeb("secret"), words = Whose.STRANGE))
         assertEquals(Verdict.Ask, check(Action.ClearNotifications(), words = Whose.STRANGE))
+    }
+
+    @Test fun `asks before an AI ends or loses something, but does it at once for the person`() {
+        val now = System.currentTimeMillis()
+        val losing = listOf(Action.EndCall, Action.AnswerCall, Action.ClearNotifications(), Action.OpenNotification("Anna"), Action.SnoozeNotification("Anna", 5), Action.CopyText("x"), Action.StopTimer(timers = listOf(RunningTimer(now + 60_000, 60, ""))))
+        losing.forEach { assertEquals("$it", Verdict.Go, check(it)); assertEquals("$it", Verdict.Ask, check(it, words = Whose.AI)) }
+        assertEquals("it rings", Verdict.Go, check(Action.StopTimer(timers = listOf(RunningTimer(now - 1, 60, ""))), words = Whose.STRANGE))
+        listOf(Action.Timer(60), Action.SearchWeb("x")).forEach { assertEquals(Verdict.Go, check(it, words = Whose.AI)) }
+    }
+
+    @Test fun `asks before a model on the server gets private words`() {
+        assertEquals(Verdict.Ask, check(Action.TellModel("secret", Domain.CALENDAR, Asks.ONCE_PER_PART), words = Whose.PRIVATE))
+        listOf(Action.ListCalendars, Action.FindAppActions("Anna"), Action.NowPlaying).forEach { assertEquals(Whose.PRIVATE, security.wordsOf(it)) }
     }
 
     @Test fun `hides login codes`() {

@@ -35,7 +35,7 @@ internal fun resultOf(answer: Bundle, app: String): JSONObject {
     val said = try { JSONObject(message) } catch (broken: JSONException) { throw Problem("$app gave an answer that can't be read.", cause = broken) }
     said.optJSONObject("error")?.let { throw Problem(problemFor(it.optInt("code"), app)) }
     val result = said.optJSONObject("result") ?: throw Problem("$app gave an answer that can't be read.")
-    if (result.optBoolean("isError")) throw Problem(textOf(result).ifEmpty { "$app couldn't do that." })
+    if (result.optBoolean("isError")) throw Problem(textOf(result).ifEmpty { "$app couldn't do that." }, secret = true)
     return result
 }
 
