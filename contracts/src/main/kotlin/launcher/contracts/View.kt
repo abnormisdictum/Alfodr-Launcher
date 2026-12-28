@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -26,6 +26,8 @@ data class View(
     val loudness: Float = 0f,
     val notice: String = "",
     val card: Card? = null,
+    /** Who calls now, if the launcher may say so. */
+    val ringing: Ringing? = null,
     val apps: List<App> = emptyList(),
     val menu: AppMenu? = null,
     val widgetOffers: List<WidgetOffer> = emptyList(),
@@ -35,6 +37,7 @@ data class View(
     val granted: Set<Access> = emptySet(),
     val offered: Set<Access> = Access.entries.toSet(),
     val isHome: Boolean = false,
+    val isAssistant: Boolean = false,
     /** Whether the launcher is on the screen, and whether the phone is unlocked and in use. */
     val onScreen: Boolean = false,
     val awake: Boolean = true,
@@ -63,6 +66,10 @@ sealed interface Event {
     data class Answer(val yes: Boolean) : Event
     data class Pick(val choice: Choice) : Event
     data class Go(val page: Page) : Event
+
+    /** Answers the call that rings. */
+    data class AnswerRing(val answer: CallAnswer) : Event
+    data class Announce(val who: SayWho) : Event
     data object NewChat : Event
     data object CloseBubble : Event
 

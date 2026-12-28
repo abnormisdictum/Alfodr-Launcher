@@ -54,6 +54,7 @@ internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", 
     SettingRow("Models and voice", "Who thinks, listens and speaks, and how you talk", { on(Event.Go(Page.TALKING)) })
     SettingRow("Fixed phrases", if (view.choices.fixedPhrases) "Simple commands are done at once, without your AI" else "Off: everything you say goes to your AI", { on(Event.Go(Page.PHRASES)) })
     SettingRow("Wake word", if (view.choices.wake == Wake.NEVER) "Off" else "“${view.choices.wakeWords}”", { on(Event.Go(Page.WAKE)) })
+    SettingRow("Calls", nameOf(view.choices.sayWho).let { "Say who calls: ${it.first.lowercase()}" }, { on(Event.Go(Page.CALLS)) })
     SettingRow("Chats on your server", "One chat for ${inWords(view.choices.chatMinutes)}", { on(Event.Go(Page.CHATS)) })
     SettingRow("How the AI treats you", view.choices.wishes.ifEmpty { "Tell it how to talk and behave" }.lineSequence().first(), { on(Event.Go(Page.WISHES)) })
     SettingRow("Phone access", "One switch for each thing it may use", { on(Event.Go(Page.ACCESS)) })

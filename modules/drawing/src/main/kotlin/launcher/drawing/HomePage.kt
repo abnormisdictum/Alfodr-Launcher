@@ -60,6 +60,7 @@ internal fun HomePage(view: View, on: (Event) -> Unit) {
         Top(talking = view.lines.isNotEmpty(), on)
         Middle(view, Modifier.weight(1f).fillMaxWidth(), on)
         Status(view, on)
+        view.ringing?.let { CallCard(it, on) }
         view.card?.let { CardOnScreen(it, on) }
         VoiceLine(view.listening, view.loudness)
         AskBar(view, on)

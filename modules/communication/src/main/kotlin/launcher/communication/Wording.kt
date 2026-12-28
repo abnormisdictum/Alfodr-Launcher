@@ -15,6 +15,7 @@ import launcher.contracts.Mail
 import launcher.contracts.Messenger
 import launcher.contracts.Person
 import launcher.contracts.Repeat
+import launcher.contracts.SayWho
 import launcher.contracts.Sim
 import launcher.contracts.Which
 
@@ -163,6 +164,7 @@ fun doing(action: Action): String = when (action) {
     is Action.Torch -> if (action.on) "Torch on" else "Torch off"
     is Action.OpenSettings -> "Opening that page in Android's settings. Apps can't switch it, so tap it there."
     is Action.UseTheme -> "Theme changed"
+    is Action.Announce -> when (action.who) { SayWho.ALWAYS -> "I'll always say who calls"; SayWho.HEADSET -> "I'll say who calls with a headset only"; SayWho.NEVER -> "I won't say who calls" }
     is Action.Translate -> "Translating"
     is Action.Remember -> "I'll remember that"
     is Action.ReadTexts -> "Reading your messages"

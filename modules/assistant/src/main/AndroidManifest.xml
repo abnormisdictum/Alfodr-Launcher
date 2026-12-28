@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Being the phone's digital assistant lets the launcher hear the person while another app is open or the phone rings. Only Android can reach these two. Before Android 12 this would need a speech service for all apps too, so there the ASSIST activity stays alone. -->
+        <service android:name=".AssistantService" android:exported="true" android:enabled="@bool/assistant_service" android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/assistant" />
+        </service>
+        <service android:name=".GestureService" android:exported="true" android:enabled="@bool/assistant_service" android:permission="android.permission.BIND_VOICE_INTERACTION" />
+    </application>
+</manifest>

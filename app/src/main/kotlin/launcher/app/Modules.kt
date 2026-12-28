@@ -8,7 +8,9 @@ import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import launcher.apptools.AppNews
 import launcher.apptools.AppTools
+import launcher.assistant.Assistant
 import launcher.backend.Agents
 import launcher.backend.Library
 import launcher.backend.Models
@@ -59,6 +61,7 @@ import launcher.security.Security
 import launcher.settings.SettingsHandler
 import launcher.sims.Sims
 import launcher.sound.SoundBox
+import launcher.surroundings.Surroundings
 import launcher.texts.Texts
 import launcher.timers.Timers
 import launcher.translator.Translator
@@ -90,6 +93,8 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val engine = slot("Listening") { SpeechDetector(context.assets) }
     val wakeWord = slot("Wake word") { WakeWord(context.assets) }
     val presence = slot("Staying awake") { Presence(context) }
+    val assistant = slot("Digital assistant") { Assistant(context) }
+    val surroundings = slot("Surroundings") { Surroundings(context) }
     val scanner = slot("App scanner") { AppScanner(context) }
     val catalogue = slot("Actions") { Catalogue({ view.value.apps }, lent = { lent.orEmpty() }) { shortcuts } }
     val phrases = slot("Fixed phrases") { Phrases() }
@@ -105,6 +110,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val location = slot("Location") { Location(context) }
     val media = slot("Music control") { Media(context, ComponentName(context, Listener::class.java)) }
     val appTools = slot("Tools of other apps") { AppTools(context, ::note) }
+    val news = slot("News of other apps") { AppNews(context, appTools.use { it }, ::note) }
     val maildroid = slot("MailDaemon") { Maildroid { tool, arguments, looks -> appTools.use { it.use(Maildroid.DOOR, tool, arguments, looks) } } }
     val phoneStatus = slot("Phone status") { Status(context) }
     val calls = slot("Calls") { Calls(context) }

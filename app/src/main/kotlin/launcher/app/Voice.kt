@@ -24,10 +24,10 @@ import launcher.sound.loudness
 class Voice(private val modules: Modules, private val phone: Phone, private val scope: CoroutineScope, private val ready: suspend () -> Unit) {
     @Volatile private var done = false
 
-    /** Hears one thing said, until a pause, and gives it as text; null when nothing was said. [speaking] when the launcher talks meanwhile. */
-    suspend fun listen(speaking: Boolean = false): String? {
+    /** Hears one thing said, until a pause, and gives it as text; null when nothing was said for [patience] seconds. [speaking] when the launcher talks meanwhile. */
+    suspend fun listen(speaking: Boolean = false, patience: Int = Take.PATIENCE_S): String? {
         if (!phone.allow(Access.MICROPHONE)) throw Problem("The launcher can't hear you until you allow the microphone.")
-        return record(speaking)?.let { text(it) }
+        return record(speaking, patience)?.let { text(it) }
     }
 
     /** Waits for the wake word [words], calls [heard], and gives what is said next, in the same breath or after a pause: see [text]. */
@@ -68,7 +68,7 @@ class Voice(private val modules: Modules, private val phone: Phone, private val 
     }
 
     /** Records what is said once [begins] is true of a piece of sound: at once, unless there is something to wait for. */
-    private suspend fun record(speaking: Boolean = false, begins: (FloatArray) -> Boolean = { true }): Deferred<String?>? = modules.engine.use { detector ->
+    private suspend fun record(speaking: Boolean = false, patience: Int = Take.PATIENCE_S, begins: (FloatArray) -> Boolean = { true }): Deferred<String?>? = modules.engine.use { detector ->
         val pause = modules.settings.use { it.read() }.pause
         detector.start()
         done = false
@@ -81,7 +81,7 @@ class Voice(private val modules: Modules, private val phone: Phone, private val 
         try {
             modules.sound.use { sound ->
                 sound.microphone(speaking).takeWhile { piece ->
-                    val now = take ?: if (begins(piece)) Take(pause, scope, ::understand).also { new -> take = new; before.forEach { add(it, new) } } else null
+                    val now = take ?: if (begins(piece)) Take(pause, scope, patience, ::understand).also { new -> take = new; before.forEach { add(it, new) } } else null
                     before = (before + piece).takeLast(LATE_PIECES)
                     now?.let { add(piece, it) } ?: true
                 }.collect()

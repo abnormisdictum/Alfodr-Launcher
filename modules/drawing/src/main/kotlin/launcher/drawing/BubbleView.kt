@@ -76,9 +76,9 @@ private class AlwaysOn : SavedStateRegistryOwner {
 /** The bubble, with what is going on below it. A tap opens that and listens; when all is quiet it closes by itself. */
 @Composable
 internal fun BubbleOnScreen(view: View, on: (Event) -> Unit) {
-    val busy = view.listening || view.doing.isNotEmpty() || view.card != null || view.notice.isNotEmpty()
+    val busy = view.listening || view.doing.isNotEmpty() || view.card != null || view.ringing != null || view.notice.isNotEmpty()
     var open by remember { mutableStateOf(true) }
-    LaunchedEffect(busy, view.card) {
+    LaunchedEffect(busy, view.card, view.ringing) {
         if (busy) open = true else { delay(CLOSE_MS + view.lines.lastOrNull()?.text.orEmpty().length * LETTER_MS); open = false }
     }
     Column(Modifier.padding(6.dp), Arrangement.spacedBy(8.dp), if (view.bubbleLeft) Alignment.Start else Alignment.End) {
@@ -102,9 +102,10 @@ private fun Panel(view: View, on: (Event) -> Unit) {
     val colours = LocalPalette.current
     Column(Modifier.width(320.dp).raised(RoundedCornerShape(28.dp)).background(colours.surface).padding(16.dp), Arrangement.spacedBy(10.dp)) {
         val words = view.writing.ifEmpty { view.lines.lastOrNull()?.text.orEmpty() }
-        if (words.isNotEmpty() && view.card == null) Text(words, Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), style = Type.body, color = colours.ink)
+        if (words.isNotEmpty() && view.card == null && view.ringing == null) Text(words, Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), style = Type.body, color = colours.ink)
         if (view.notice.isNotEmpty()) Text(view.notice, Modifier.clickable { on(Event.ReadNotice) }, style = Type.body, color = colours.accent)
         if (view.doing.isNotEmpty() && view.card == null) Text(view.doing, style = Type.small, color = colours.soft)
+        view.ringing?.let { CallCard(it, on) }
         view.card?.let { CardOnScreen(it, on) }
         if (view.listening) VoiceLine(true, view.loudness)
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {

@@ -17,15 +17,16 @@ private const val OWN = "io.github.abnormisdictum/"
 
 internal fun toolsRequest(launcher: String) = request("tools/list", JSONObject(), launcher)
 
-/** [once] names this one use of a tool that changes something, so that the app never does it twice. */
-internal fun callRequest(tool: String, arguments: JSONObject, launcher: String, once: String) = request("tools/call", JSONObject().put("name", tool).put("arguments", arguments), launcher, once)
+/** [once] names this one use of a tool that changes something, so that the app never does it twice. [callId] is the ringing call that it is meant for, if it is for one. */
+internal fun callRequest(tool: String, arguments: JSONObject, launcher: String, once: String, callId: String = "") = request("tools/call", JSONObject().put("name", tool).put("arguments", arguments), launcher, once, callId)
 
-private fun request(method: String, params: JSONObject, launcher: String, once: String = ""): JSONObject {
+internal fun request(method: String, params: JSONObject, launcher: String, once: String = "", callId: String = ""): JSONObject {
     val about = JSONObject()
         .put("io.modelcontextprotocol/protocolVersion", VERSION)
         .put("io.modelcontextprotocol/clientInfo", JSONObject().put("name", "LocalAI Launcher").put("version", launcher))
         .put("io.modelcontextprotocol/clientCapabilities", JSONObject())
     if (once.isNotEmpty()) about.put("${OWN}requestId", once)
+    if (callId.isNotEmpty()) about.put("${OWN}callId", callId)
     return JSONObject().put("jsonrpc", "2.0").put("id", 1).put("method", method).put("params", params.put("_meta", about))
 }
 
@@ -94,4 +95,4 @@ internal fun argumentsOf(tool: AppTool, values: Map<String, String>) = JSONObjec
     }
 }
 
-private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length(), ::getJSONObject)
+internal fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length(), ::getJSONObject)

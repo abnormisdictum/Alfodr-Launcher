@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <!-- The doors of other apps that are made for this launcher. Each is there only while the person has it switched on in that app. -->
     <queries>
         <intent><action android:name="io.github.abnormisdictum.TOOLS" /></intent>
         <provider android:authorities="io.github.abnormisdictum.maildaemon.launcher" />
     </queries>
+
+    <application>
+        <!-- Where those apps tell that something changed, such as a call that comes in. Closed until the person wants that, and it checks who tells. -->
+        <provider android:name=".NewsDoor" android:authorities="${applicationId}.events" android:enabled="false" android:exported="true" tools:ignore="ExportedContentProvider" />
+    </application>
 </manifest>

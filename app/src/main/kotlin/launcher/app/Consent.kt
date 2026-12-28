@@ -34,7 +34,7 @@ class Consent(private val modules: Modules, private val voice: Voice) {
 
     private suspend fun askAloud(question: String, atOnce: Boolean) {
         try {
-            Asking(voice::say, voice::listen) { heard, own -> modules.communication.use { it.hear(heard, own) } }.ask(question, atOnce)
+            Asking(voice::say, { voice.listen(it) }) { heard, own -> modules.communication.use { it.hear(heard, own) } }.ask(question, atOnce)
         } catch (_: Problem) {
             // The question is still on the screen, so a tap answers it.
         }

@@ -11,6 +11,7 @@ import launcher.contracts.Loudness
 import launcher.contracts.MediaKey
 import launcher.contracts.Problem
 import launcher.contracts.RingMode
+import launcher.contracts.SayWho
 import launcher.contracts.SettingsPage
 import launcher.contracts.Tool
 import launcher.contracts.Way
@@ -49,6 +50,7 @@ internal val DEVICE_TOOLS = listOf(
     Offer(Tool("set_volume", "Set how loud something is.", mapOf("value" to "0 to 100", "of" to listed<Loudness>() + "; else media"), setOf("of")), Domain.DEVICE) { Action.Volume(number("value", 0..100), oneOf("of", Loudness.MEDIA)) },
     Offer(Tool("set_ring_mode", "Let the phone ring, only vibrate, or be silent.", mapOf("mode" to listed<RingMode>())), Domain.DEVICE) { Action.Ring(oneOf("mode")) },
     Offer(Tool("do_not_disturb", "Turn quiet mode on or off.", mapOf("value" to "on or off", "minutes" to "only if said"), setOf("minutes")), Domain.DEVICE) { Action.Quiet(yes("value"), if (maybe("minutes").isEmpty()) null else number("minutes", 1..1440)) },
+    Offer(Tool("say_who_calls", "Say aloud who calls.", mapOf("value" to "always, headset or never")), Domain.CALLS) { Action.Announce(SayWho.entries.find { it.name.equals(need("value"), ignoreCase = true) } ?: throw Problem("Say always, headset or never.")) },
     Offer(Tool("set_rotation", "Let the screen turn with the phone.", mapOf("value" to "on or off")), Domain.DEVICE) { Action.Rotation(yes("value")) },
     Offer(Tool("set_screen_timeout", "Set how long the screen stays on.", mapOf("length" to "such as 2 minutes")), Domain.DEVICE) { Action.ScreenTimeout(length()) },
     Offer(Tool("phone_status", "See the battery, storage, network, sound and SIM cards."), Domain.DEVICE) { Action.PhoneStatus },

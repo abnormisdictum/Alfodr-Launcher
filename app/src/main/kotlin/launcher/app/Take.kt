@@ -9,11 +9,12 @@ import launcher.engine.SpeechDetector
 
 /**
  * One recording, up to a silence as long as [pause]. Its text is made at the first short silence already,
- * so that it is often there when the long one is over. Who goes on talking makes it start again.
+ * so that it is often there when the long one is over. Who goes on talking makes it start again. After [patience] seconds without a word, the person isn't going to say anything.
  */
-internal class Take(pause: Pause, private val scope: CoroutineScope, private val understand: suspend (FloatArray) -> String?) {
+internal class Take(pause: Pause, private val scope: CoroutineScope, patience: Int = PATIENCE_S, private val understand: suspend (FloatArray) -> String?) {
     private val pieces = mutableListOf<FloatArray>()
     private val mostQuiet = ((pause.seconds - SpeechDetector.SILENCE_S) * PIECES_A_SECOND).roundToInt()
+    private val mostSilent = patience * PIECES_A_SECOND
     private var began: Int? = null
     private var quiet = 0
     private var text: Deferred<String?>? = null
@@ -22,7 +23,7 @@ internal class Take(pause: Pause, private val scope: CoroutineScope, private val
     fun add(piece: FloatArray, speaking: Boolean): Boolean {
         pieces += piece
         if (speaking) spoken() else silent()
-        return pieces.size < MOST_PIECES && if (began == null) pieces.size < MOST_SILENT_PIECES else quiet <= mostQuiet
+        return pieces.size < MOST_PIECES && if (began == null) pieces.size < mostSilent else quiet <= mostQuiet
     }
 
     /** The text of it, which may still be on its way; null when nobody spoke. */
@@ -49,14 +50,12 @@ internal class Take(pause: Pause, private val scope: CoroutineScope, private val
         return scope.async { understand(speech) }
     }
 
-    private companion object {
-        const val PIECES_A_SECOND = 10
+    companion object {
+        const val PATIENCE_S = 8
+        private const val PIECES_A_SECOND = 10
 
         /** Speech is noticed a little late: that much sound before it is kept. */
-        const val LEAD_PIECES = 5
-
-        /** Eight seconds without a word: the person isn't going to say anything. */
-        const val MOST_SILENT_PIECES = 80
-        const val MOST_PIECES = 300
+        private const val LEAD_PIECES = 5
+        private const val MOST_PIECES = 300
     }
 }

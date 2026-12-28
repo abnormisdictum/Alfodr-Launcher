@@ -17,13 +17,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
+import launcher.apptools.AppNews
 import launcher.communication.question
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.App
+import launcher.contracts.CallAnswer
+import launcher.contracts.Caller
 import launcher.contracts.Choices
 import launcher.contracts.Event
+import launcher.contracts.News
 import launcher.contracts.Page
+import launcher.contracts.Person
 import launcher.contracts.Problem
 import launcher.contracts.SettingsPage
 import launcher.contracts.Use
@@ -44,6 +49,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private val widgets = WidgetKeeper(modules, phone, upkeep)
     private val updates = UpdateKeeper(modules, upkeep, view)
     private val phrases = PhraseKeeper(modules, upkeep, view)
+    private val calls = CallKeeper(modules, phone, voice, view)
     private val consent = Consent(modules, voice)
     private val turn = Turn(modules, phone, Doer(modules, phone, consent, upkeep), upkeep, phrases)
 
@@ -65,6 +71,12 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Showing and hiding the bubble. */
     private var floating: Job? = null
 
+    /** Telling the person who calls. */
+    private var announcing: Job? = null
+
+    /** Having other apps tell of calls, as the person chose. */
+    private var following: Job? = null
+
     /** Waiting for the wake word, whenever that may be. */
     private var waiting: Job? = null
 
@@ -74,26 +86,79 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { view.map(::state).distinctUntilChanged().collect(modules::detail) }
         run { modules.timers.use { it.restore(System.currentTimeMillis()) } }
         run { upkeep.scanApps() }
-        run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() } } } }
+        run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() }; run { calls.follow() } } } }
         run { if (view.value.choices.server != null) upkeep.checkServer() }
         run { modules.presence.use { presence -> presence.watch { inUse -> view.update { it.copy(awake = inUse) }; if (!inUse && request?.isActive != true) run { leaveBubble() } } } }
         floating?.cancel()
-        floating = run { view.map { it.bubble }.distinctUntilChanged().collect(::showBubble) }
+        floating = run { view.map(::floats).distinctUntilChanged().collect(::showBubble) }
         run { keeper.unfinished().forEach { offer -> run { keeper.fetch(offer) } } }
         carrying?.cancel()
         carrying = run { view.map { Carried(current(it), it.onScreen) }.distinctUntilChanged().collect { carry(it.download) } }
+        following?.cancel()
+        following = run { view.map { it.choices.sayWho }.distinctUntilChanged().collect { calls.follow() } }
         waiting?.cancel()
         waiting = run { view.map(::awaited).distinctUntilChanged().collectLatest { words -> while (words != null) waitFor(words) } }
     }
 
     /** The launcher came to the front. */
     fun shown() {
-        run { view.update { it.copy(granted = phone.granted, offered = phone.offered, isHome = phone.isHome, onScreen = true, bubble = false) } }
+        run { view.update { it.copy(granted = phone.granted, offered = phone.offered, isHome = phone.isHome, isAssistant = isAssistant(), onScreen = true, bubble = false) } }
+        run { calls.follow() }
         run { stay() }
         run { if (request?.isActive != true) turn.show() }
         run { upkeep.scanDaily() }
         run { upkeep.refresh() }
     }
+
+    /** Another app says that something changed in it. */
+    fun take(news: News) {
+        run {
+            when (news.uri) {
+                AppNews.RINGING -> rang(calls.caller(news))
+                AppNews.OTHERS -> calls.follow()
+            }
+        }
+    }
+
+    /** It rings for [caller], or for nobody any more. The same call may be told of twice. */
+    private fun rang(caller: Caller?) {
+        if (caller != null && caller.id == view.value.ringing?.caller?.id) return
+        leaveCall()
+        if (caller == null || !calls.maySpeak()) return
+        warmUp()
+        announcing = run { calls.announce(caller)?.let { answer -> run { answerCall(caller, answer) } } }
+    }
+
+    /** Does what the person said or tapped about [caller]. That was the yes for it. */
+    private suspend fun answerCall(caller: Caller, answer: CallAnswer) {
+        leaveCall()
+        calls.act(caller, answer)
+        if (answer == CallAnswer.DECLINE_AND_WRITE) writeTo(caller)
+    }
+
+    /** Asks what to write to [caller], and sends it after a yes, as any text. */
+    private fun writeTo(caller: Caller) = ask {
+        spoken = true
+        if (!view.value.onScreen) view.update { it.copy(bubble = Access.BUBBLE in phone.granted) }
+        try {
+            voice.say("Declined. What shall I tell ${caller.name}?")
+            voice.listen()?.let { words -> voice.say(turn.answer(words, Action.SendText(Person(caller.name), words), aloud = true)) }
+        } finally {
+            spokenUntil = SystemClock.elapsedRealtime()
+            leaveBubble()
+        }
+    }
+
+    /** Says and shows nothing more about the call. */
+    private fun leaveCall() {
+        announcing?.cancel()
+        view.update { it.copy(ringing = null) }
+    }
+
+    /** Whether the assistant is over another app, [now] that there is a conversation or a call. */
+    private fun floats(now: View) = now.bubble || now.ringing != null && !now.onScreen && Access.BUBBLE in now.granted
+
+    private fun isAssistant() = modules.assistant.use { it.chosen }
 
     /** Looks for a newer version of this app, if it is time to. */
     fun lookForUpdate() { run { updates.lookWhenDue() } }
@@ -133,9 +198,11 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.Answer -> run { modules.communication.use { it.answer(event.yes) } }
             is Event.Pick -> run { modules.communication.use { it.pick(event.choice) } }
             is Event.Go -> run { go(event.page) }
+            is Event.AnswerRing -> run { view.value.ringing?.let { answerCall(it.caller, event.answer) } }
+            is Event.Announce -> run { upkeep.choose { it.copy(sayWho = event.who) } }
             Event.NewChat -> run { request?.cancelAndJoin(); turn.startAnew() }
             Event.ReadNotice -> notice("")
-            Event.CloseBubble -> run { stop(); leaveBubble() }
+            Event.CloseBubble -> run { stop(); leaveCall(); leaveBubble() }
             Event.ComeBack -> run { phone.show() }
             is Event.Open -> run { open(event.app) }
             is Event.LongPress -> run { upkeep.menu(event.app) }
@@ -190,7 +257,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         if (to == Page.PHRASES) phrases.show()
         if (to == Page.CALENDARS) run { showCalendars() }
         if (to == Page.ADD_WIDGET) run { val offers = modules.widgets.use { it.offers() }; view.update { it.copy(widgetOffers = offers) } }
-        view.update { it.copy(page = to, visits = visits, granted = phone.granted, isHome = phone.isHome) }
+        view.update { it.copy(page = to, visits = visits, granted = phone.granted, isHome = phone.isHome, isAssistant = isAssistant()) }
     }
 
     private suspend fun showLog() {
@@ -245,7 +312,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             Wake.ON_SCREEN -> now.onScreen || now.bubble && now.awake
             Wake.ALWAYS -> now.awake
         }
-        return now.choices.wakeWords.takeIf { wanted && now.doing.isEmpty() && Access.MICROPHONE in now.granted }
+        return now.choices.wakeWords.takeIf { wanted && now.doing.isEmpty() && now.ringing == null && Access.MICROPHONE in now.granted }
     }
 
     /** Waits for the wake word [words] and answers what is said after it. After a fault it rests a moment. */
@@ -331,6 +398,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     /** Runs [work] as the one request, in place of any other. */
     private fun ask(work: suspend () -> Unit) = run {
+        announcing?.cancel()
         request?.cancelAndJoin()
         request = run {
             view.update { it.copy(page = Page.HOME, notice = "", doing = "One moment") }

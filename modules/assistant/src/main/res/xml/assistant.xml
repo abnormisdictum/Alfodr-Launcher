@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android wants the name of a speech service, but from Android 12 on it doesn't use it. The launcher has none for other apps. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="launcher.assistant.GestureService"
+    android:recognitionService="launcher.assistant.None"
+    android:supportsAssist="true" />
