@@ -28,10 +28,10 @@ class Communication(private val view: MutableStateFlow<View>) {
         waiting?.complete(choice)
     }
 
-    /** Takes what was [heard] as the answer to the card on the screen; false when it isn't clear. */
-    fun hear(heard: String): Boolean {
+    /** Takes what was [heard] as the answer to the card on the screen; false when it isn't clear. [own] is what the launcher itself was saying meanwhile. */
+    fun hear(heard: String, own: String = ""): Boolean {
         val answer = when (val card = view.value.card) {
-            is Card.Confirm -> when (yesOrNo(heard)) { Said.YES -> YES; Said.NO -> DROPPED; Said.UNCLEAR -> null }
+            is Card.Confirm -> when (if (own.isEmpty()) yesOrNo(heard) else yesOrNo(heard, own)) { Said.YES -> YES; Said.NO -> DROPPED; Said.UNCLEAR -> null }
             is Card.Choose -> whichOne(heard, card.options) ?: DROPPED.takeIf { yesOrNo(heard) == Said.NO }
             null -> null
         }

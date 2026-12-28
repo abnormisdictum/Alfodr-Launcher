@@ -59,6 +59,13 @@ fun question(action: Action): Card.Confirm = when (action) {
     else -> Card.Confirm("Do this?", listOf("What" to doing(action)), "Yes", "No")
 }
 
+/** The question before [action] as it is read aloud. The number of someone with a name takes long to read, and is on the screen. */
+fun spoken(action: Action): String {
+    val to = when (action) { is Action.Call -> action.to; is Action.SendText -> action.to; is Action.WriteInApp -> action.to; else -> null }
+    val card = question(action)
+    return (listOf(card.title) + card.details.map { (label, value) -> if (label == to?.name) value.removeSuffix(to.number).trimEnd(',', ' ') else value }).filter(String::isNotEmpty).joinToString(" ")
+}
+
 /** The [values] for another app, as a person can check them. An id says nothing to anyone, and always comes with a name. */
 private fun shown(values: Map<String, String>) = values.filterKeys { !it.endsWith("_id") }.map { (name, value) -> name.replace('_', ' ').replaceFirstChar(Char::uppercase) to value.ifEmpty { "(nothing)" } }
 

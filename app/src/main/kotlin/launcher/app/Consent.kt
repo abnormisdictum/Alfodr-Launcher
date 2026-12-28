@@ -3,6 +3,7 @@ package launcher.app
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import launcher.communication.question
+import launcher.communication.spoken
 import launcher.contracts.Action
 import launcher.contracts.Card
 import launcher.contracts.Choice
@@ -12,9 +13,7 @@ import launcher.contracts.Problem
 class Consent(private val modules: Modules, private val voice: Voice) {
 
     suspend fun agrees(action: Action, aloud: Boolean): Boolean {
-        val card = question(action)
-        val words = card.details.joinToString(" ", card.title + " ") { (_, value) -> value }
-        return hearing(if (aloud) "$words Say yes or no." else null) { modules.communication.use { it.confirm(card) } }
+        return hearing(if (aloud) spoken(action) else null, atOnce = true) { modules.communication.use { it.confirm(question(action)) } }
     }
 
     suspend fun choose(title: String, options: List<String>, aloud: Boolean, canKeep: Boolean = false): Choice? =
@@ -23,9 +22,9 @@ class Consent(private val modules: Modules, private val voice: Voice) {
     /** Listens once for the answer to the question on the screen; false when it was not understood. */
     suspend fun listen(): Boolean = voice.listen()?.let { heard -> modules.communication.use { it.hear(heard) } } ?: false
 
-    /** Waits for [answer] while asking [question] aloud, when there is one. */
-    private suspend fun <T> hearing(question: String?, answer: suspend () -> T): T = coroutineScope {
-        val ear = question?.let { launch { askAloud(it) } }
+    /** Waits for [answer] while asking [question] aloud, when there is one. With [atOnce], it can be answered before it is read to the end. */
+    private suspend fun <T> hearing(question: String?, atOnce: Boolean = false, answer: suspend () -> T): T = coroutineScope {
+        val ear = question?.let { launch { askAloud(it, atOnce) } }
         try {
             answer()
         } finally {
@@ -33,20 +32,11 @@ class Consent(private val modules: Modules, private val voice: Voice) {
         }
     }
 
-    /** It listens only after it has stopped speaking, so its own voice can't agree to anything. */
-    private suspend fun askAloud(question: String) {
+    private suspend fun askAloud(question: String, atOnce: Boolean) {
         try {
-            voice.say(question)
-            repeat(MOST_TRIES) {
-                if (listen()) return
-                voice.say("Please say yes or no, or tap.")
-            }
+            Asking(voice::say, voice::listen) { heard, own -> modules.communication.use { it.hear(heard, own) } }.ask(question, atOnce)
         } catch (_: Problem) {
             // The question is still on the screen, so a tap answers it.
         }
-    }
-
-    private companion object {
-        const val MOST_TRIES = 3
     }
 }
