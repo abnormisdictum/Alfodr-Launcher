@@ -18,9 +18,9 @@ import launcher.contracts.Sound
 /** Records from the microphone and plays sound. */
 class SoundBox(private val context: Context) {
 
-    /** The microphone in pieces of a tenth of a second, for as long as they are collected. The permission is the caller's to ask for. */
-    fun microphone(): Flow<FloatArray> = flow {
-        val record = openMicrophone()
+    /** The microphone in pieces of a tenth of a second, for as long as they are collected. With [speaking], Android takes out what the phone itself plays, as in a call. The permission is the caller's to ask for. */
+    fun microphone(speaking: Boolean = false): Flow<FloatArray> = flow {
+        val record = openMicrophone(if (speaking) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.VOICE_RECOGNITION)
         try {
             record.startRecording()
             while (currentCoroutineContext().isActive) emit(piece(record))
@@ -33,9 +33,9 @@ class SoundBox(private val context: Context) {
     suspend fun play(sentences: Flow<Flow<Sound>>) = overOtherSound(context) { sentences.collect(::playSentence) }
 
     @SuppressLint("MissingPermission")
-    private fun openMicrophone(): AudioRecord {
+    private fun openMicrophone(source: Int): AudioRecord {
         val size = maxOf(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT), RATE * BYTES)
-        val record = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT, size)
+        val record = AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT, size)
         if (record.state != AudioRecord.STATE_INITIALIZED) {
             record.release()
             throw Problem("The microphone isn't available. Another app may be using it.")
