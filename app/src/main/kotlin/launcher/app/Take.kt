@@ -19,6 +19,9 @@ internal class Take(pause: Pause, private val scope: CoroutineScope, patience: I
     private var quiet = 0
     private var text: Deferred<String?>? = null
 
+    /** Whether anybody spoke yet. */
+    val begun: Boolean get() = began != null
+
     /** Adds [piece], in which someone is [speaking] or not; false when everything was said. */
     fun add(piece: FloatArray, speaking: Boolean): Boolean {
         pieces += piece

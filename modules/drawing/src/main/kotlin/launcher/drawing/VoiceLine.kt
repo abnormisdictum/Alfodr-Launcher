@@ -5,8 +5,10 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,11 +16,15 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.log10
@@ -26,8 +32,14 @@ import kotlin.math.sin
 
 /** The launcher's own mark: a line that lies still, and becomes waves that travel and swell with the voice while it [listens]. */
 @Composable
-internal fun VoiceLine(listens: Boolean, loudness: Float) {
-    val swell by animateFloatAsState(if (listens) 0.12f + 0.88f * level(loudness) else 0.06f, label = "swell")
+internal fun VoiceLine(listens: Boolean, loudness: Float) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Waves(listens, loudness)
+    if (listens) Text("Listening, just talk", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.body, color = LocalPalette.current.accent)
+}
+
+@Composable
+private fun Waves(listens: Boolean, loudness: Float) {
+    val swell by animateFloatAsState(if (listens) QUIET_SWELL + (1 - QUIET_SWELL) * level(loudness) else 0.06f, label = "swell")
     val height by animateDpAsState(if (listens) 112.dp else 48.dp, label = "height")
     val travelled by travelled(listens, swell)
     val colour = LocalPalette.current.accent
@@ -66,5 +78,8 @@ private fun middle(at: Float): Float = sin(at * PI.toFloat()).let { it * it }
 
 private val WAVES = listOf(Wave(2f, -0.6f, 1f, 6f, 0.18f), Wave(4.5f, 0.8f, 0.6f, 2f, 0.4f), Wave(3f, -1f, 0.85f, 2.5f, 1f))
 private const val STEPS = 120
+
+/** How high the waves are while the launcher listens and hears nothing yet: enough to see that it does. */
+private const val QUIET_SWELL = 0.35f
 private const val QUIET_DB = -50f
 private const val CLEAR_DB = -18f

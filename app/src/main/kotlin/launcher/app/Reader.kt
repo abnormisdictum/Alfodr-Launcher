@@ -22,11 +22,11 @@ class Reader(private val scope: CoroutineScope, private val say: suspend (Flow<S
     /** Takes [text], the answer as far as it is written: its last piece may still go on. */
     fun read(text: String) = give(spokenPieces(text).dropLast(1))
 
-    /** Takes the whole [text], and returns when all of it was heard. */
+    /** Takes the whole [text], and returns when all of it was heard. Who stops waiting stops the voice. */
     suspend fun finish(text: String) {
         give(spokenPieces(text))
         waiting.close()
-        try { speech?.await() } catch (wrong: Problem) { problem = wrong }
+        try { speech?.await() } catch (wrong: Problem) { problem = wrong } finally { speech?.cancel() }
         waiting = Channel(Channel.UNLIMITED)
         speech = null
         startOver()

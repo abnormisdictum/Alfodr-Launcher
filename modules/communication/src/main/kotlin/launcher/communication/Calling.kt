@@ -4,13 +4,16 @@ import launcher.contracts.CallAnswer
 import launcher.contracts.HeardAnswer
 import launcher.contracts.Ringing
 
-/** What the launcher says when someone calls. It [asks] what to do only when it can hear the answer. */
-fun announcement(ringing: Ringing, asks: Boolean): String = "${ringing.caller.name} is calling." + if (asks) " ${waysToAnswer(ringing)}?" else ""
+/**
+ * What the launcher says when someone calls. It [asks] what to do only when it can hear the answer. The question holds none
+ * of the words that answer it: the launcher hears itself, and must never pick up because of that.
+ */
+fun announcement(ringing: Ringing, asks: Boolean): String = "${ringing.caller.name} is calling." + if (asks) " $WHAT_TO_DO" else ""
 
 /** What the launcher says when it didn't understand the answer. After the [last] time it listens no more. */
-fun callQuestionAgain(ringing: Ringing, last: Boolean): String = if (last) "I didn't understand that. Please tap your answer." else "I didn't understand that. ${waysToAnswer(ringing)}?"
+fun callQuestionAgain(last: Boolean): String = "I didn't understand that. " + if (last) "Please tap your answer." else WHAT_TO_DO
 
-private fun waysToAnswer(ringing: Ringing) = if (CallAnswer.DECLINE_AND_WRITE in ringing.answers) "Pick up, decline, or decline with a message" else "Pick up or decline"
+private const val WHAT_TO_DO = "What shall I do?"
 
 private val SMALL = setOf("please", "the", "it", "call", "this")
 private val PICKING_UP = setOf("pick", "up", "pickup", "answer", "accept")

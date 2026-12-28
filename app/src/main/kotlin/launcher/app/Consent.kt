@@ -16,8 +16,12 @@ class Consent(private val modules: Modules, private val voice: Voice) {
         return hearing(if (aloud) spoken(action) else null, atOnce = true) { modules.communication.use { it.confirm(question(action)) } }
     }
 
-    suspend fun choose(title: String, options: List<String>, aloud: Boolean, canKeep: Boolean = false): Choice? =
-        hearing(if (aloud) title + options.withIndex().joinToString(" ", " ") { "${it.index + 1}: ${it.value}." } else null) { modules.communication.use { it.choose(Card.Choose(title, options, canKeep)) } }
+    /** The options are only read aloud to who can't see them, and then the answer has to wait: it may be one of the words that are read. */
+    suspend fun choose(title: String, options: List<String>, aloud: Boolean, canKeep: Boolean = false): Choice? {
+        val seen = modules.communication.use { it.seen }
+        val question = if (seen) title else title + options.withIndex().joinToString(" ", " ") { "${it.index + 1}: ${it.value}." }
+        return hearing(question.takeIf { aloud }, atOnce = seen) { modules.communication.use { it.choose(Card.Choose(title, options, canKeep)) } }
+    }
 
     /** Listens once for the answer to the question on the screen; false when it was not understood. */
     suspend fun listen(): Boolean = voice.listen()?.let { heard -> modules.communication.use { it.hear(heard) } } ?: false

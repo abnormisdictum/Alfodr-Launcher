@@ -19,24 +19,24 @@ class CallQuestionTest {
 
     private fun ask(vararg heard: String?, about: Ringing = ringing, hears: Boolean = true) = runBlocking {
         val left = heard.toMutableList()
-        CallQuestion({ done += it }, { done += "listens"; left.removeAt(0) }, { done += "pauses" }, noted::add).ask(about, hears)
+        CallQuestion({ done += "$it (says only)" }, { done += it; left.removeAt(0) }, { done += "pauses" }, noted::add).ask(about, hears)
     }
 
     @Test fun `takes the message along that was said in the same breath`() {
         assertEquals(HeardAnswer(CallAnswer.DECLINE_AND_WRITE, "I will call you right back."), ask("Decline with a message, I will call you right back."))
-        assertEquals(listOf("pauses", "Sam is calling. Pick up, decline, or decline with a message?", "pauses", "listens"), done)
+        assertEquals(listOf("pauses", "Sam is calling. What shall I do?"), done)
         assertFalse("the log never has the words", noted.any { "call you" in it })
     }
 
     @Test fun `says when it didn't understand, and asks once more`() {
         assertEquals(HeardAnswer(CallAnswer.DECLINE), ask("I will call you right back", "Decline"))
-        assertEquals("I didn't understand that. Pick up, decline, or decline with a message?", done[5])
+        assertEquals("I didn't understand that. What shall I do?", done.last())
         assertEquals("An answer to a call was heard, but not understood", noted.first())
     }
 
     @Test fun `gives up after the second time, and says so`() {
         assertNull(ask("Hm", "What"))
-        assertEquals("I didn't understand that. Please tap your answer.", done.last())
+        assertEquals("I didn't understand that. Please tap your answer. (says only)", done.last())
     }
 
     @Test fun `takes only an answer that is possible now`() =
@@ -44,11 +44,11 @@ class CallQuestionTest {
 
     @Test fun `silence is no answer, and is not asked about`() {
         assertNull(ask(null))
-        assertEquals("listens", done.last())
+        assertEquals(2, done.size)
     }
 
     @Test fun `doesn't listen when it may not`() {
         assertNull(ask(hears = false))
-        assertEquals(listOf("pauses", "Sam is calling."), done)
+        assertEquals(listOf("pauses", "Sam is calling. (says only)"), done)
     }
 }

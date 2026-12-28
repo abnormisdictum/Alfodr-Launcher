@@ -162,7 +162,7 @@ internal fun TalkButton(view: View, on: (Event) -> Unit) = when {
 }
 
 private fun hint(view: View) = when {
-    view.listening -> "Listening"
+    view.listening -> "Or type"
     view.choices.wake == Wake.NEVER -> "Type instead"
     else -> "Say “${view.choices.wakeWords}”, or type"
 }

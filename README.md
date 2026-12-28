@@ -21,7 +21,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 
 | Talk to it | |
 |---|---|
-| **Voice or typing** | Notices when you stop talking, reads answers aloud while they are written, and can keep the conversation going. |
+| **Voice or typing** | Notices when you stop talking, reads answers aloud while they are written, and can keep the conversation going. Questions can be answered while they are still read out. |
 | **Wake word** | Your own words, such as "Hey Luna". Heard on the phone, and off until you turn it on. |
 | **Bubble** | Stays with you over other apps when you open one by voice. |
 | **Assistant** | Can be the phone's digital assistant: the gesture opens it, listening. |
