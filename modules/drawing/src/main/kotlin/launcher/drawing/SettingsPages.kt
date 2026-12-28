@@ -62,6 +62,7 @@ internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", 
     SettingRow("Remembered choices", "SIM cards, numbers and apps you chose for always", { on(Event.Go(Page.HABITS)) })
     SettingRow("Connections", "One server, nothing else", { on(Event.Go(Page.CONNECTIONS)) })
     SettingRow("Theme", nameOf(view.choices.theme).first, { on(Event.Go(Page.THEME)) })
+    SettingRow("Background", if (view.choices.background.isEmpty()) "A picture behind the home screen" else "Your picture", { on(Event.Go(Page.BACKGROUND)) })
     SettingRow("App drawer", nameOf(view.choices.drawer).first, { on(Event.Go(Page.DRAWER_STYLE)) })
     SettingRow("Widgets", if (view.choices.widgets.isEmpty()) "None on the home screen" else "${view.choices.widgets.size} on the home screen", { on(Event.Go(Page.WIDGETS)) })
     SettingRow("Home app and assistant", if (view.isHome) "This launcher is your home app" else "Not your home app yet", { on(Event.Go(Page.HOME_APP)) })

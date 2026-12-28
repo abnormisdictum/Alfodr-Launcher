@@ -42,6 +42,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 |---|---|
 | **Works offline** | Thinking, listening and the voice can each run on the server, on the phone, or on the phone only when the server is away. |
 | **Home screen** | Widgets, pinned apps, and an app drawer in five styles. |
+| **Background** | A picture of yours behind the home screen and the app drawer. Text on it turns light or dark by itself, so that you can always read it. |
 | **Themes** | Light, dark, black, high contrast, your wallpaper's colours, or as your phone. |
 | **One switch for each thing** | Such as reading texts or your location. What is off is never used, even where Android allows it. |
 | **Chats on your server** | Saved in a project named "Launcher". |
@@ -155,6 +156,7 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 | `bubble` | The window that floats over other apps |
 | `sound` | Microphone and speaker |
 | `widgets` | Widgets of other apps |
+| `background` | The picture behind the home screen |
 | `presence` | Keeps the launcher running for the wake word, a conversation or a download |
 
 </details>

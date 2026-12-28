@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -84,6 +84,8 @@ sealed interface Event {
     data class AboutApp(val app: App) : Event
     data class AddWidget(val offer: WidgetOffer) : Event
     data class RemoveWidget(val widget: PlacedWidget) : Event
+    data object PickBackground : Event
+    data object DropBackground : Event
     data class Connect(val server: Server) : Event
     data class Choose(val choices: Choices) : Event
     data object TryVoice : Event

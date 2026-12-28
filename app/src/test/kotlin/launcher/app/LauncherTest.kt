@@ -683,6 +683,22 @@ class LauncherTest {
         assertTrue("not done. OK, no file then." in fake.agentWasTold().last())
     }
 
+    @Test fun `a picture of the person's lies behind the home screen until they remove it`() {
+        open()
+        go(Page.BACKGROUND)
+        val file = File(app.cacheDir, "beach.png")
+        file.outputStream().use { Bitmap.createBitmap(90, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF102030.toInt()) }.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        app.orchestrator.on(Event.PickBackground)
+        waitFor("Android's picker") { rule.waitForIdle(); shadowOf(app.phone.screen).peekNextStartedActivityForResult() != null }
+        val question = shadowOf(app.phone.screen).nextStartedActivityForResult.intent
+        rule.runOnUiThread { shadowOf(app.phone.screen).receiveResult(question, Activity.RESULT_OK, Intent().setData(Uri.fromFile(file))) }
+        waitFor("the picture") { rule.waitForIdle(); view.page == Page.HOME && view.choices.background.isNotEmpty() }
+        val kept = File(app.filesDir, "background")
+        assertEquals(listOf(view.choices.background), kept.list()!!.toList())
+        app.orchestrator.on(Event.DropBackground)
+        waitFor("no picture") { view.choices.background.isEmpty() && kept.list()!!.isEmpty() }
+    }
+
     @Test fun `an agent gets pictures of a mail that is only a web page, once that is switched on`() {
         choices = choices.copy(agent = helper, switches = choices.switches + (Access.MAILDROID to true))
         val mail = """{"id":"m1","account":"w","from":"Shop","fromAddress":"shop@example.org","subject":"Sale","at":1}"""

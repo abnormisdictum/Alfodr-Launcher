@@ -15,6 +15,7 @@ import launcher.backend.Agents
 import launcher.backend.Library
 import launcher.backend.Models
 import launcher.backend.ServerMind
+import launcher.background.Background
 import launcher.bubble.Bubble
 import launcher.calendar.PhoneCalendar
 import launcher.calls.Calls
@@ -119,6 +120,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val notifications = slot("Notifications") { Notifications(context) }
     val phoneSettings = slot("Phone settings") { PhoneSettings(context) }
     val widgets = slot("Widgets") { Widgets(context) }
+    val background = slot("Background") { Background(context) }
     val bubble = slot("Bubble") { Bubble(context, { left -> view.update { it.copy(bubbleLeft = left) } }) { window -> fillBubble(window, view, on) } }
     val releases = slot("Releases") { Releases(BuildConfig.VERSION_NAME, "https://api.github.com/repos/$REPOSITORY/releases/latest", "https://github.com/$REPOSITORY/releases/download/") { version -> "LocalAI-Launcher-$version-${BuildConfig.EDITION}.apk" } }
     val installer = slot("Installer") { Installer(context) }

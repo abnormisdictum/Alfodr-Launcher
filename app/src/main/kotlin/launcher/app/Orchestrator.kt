@@ -47,6 +47,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private val keeper = ModelKeeper(modules, phone)
     private val voice = Voice(modules, phone, scope, { upkeep.needModel(Use.HEAR) })
     private val widgets = WidgetKeeper(modules, phone, upkeep)
+    private val background = BackgroundKeeper(modules, phone, upkeep)
     private val updates = UpdateKeeper(modules, upkeep, view)
     private val phrases = PhraseKeeper(modules, upkeep, view)
     private val calls = CallKeeper(modules, phone, voice, view)
@@ -212,6 +213,8 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.AboutApp -> run { closeMenu(); modules.links.use { it.about(event.app) } }
             is Event.AddWidget -> run { if (widgets.add(event.offer)) go(Page.HOME) }
             is Event.RemoveWidget -> run { widgets.remove(event.widget) }
+            Event.PickBackground -> run { notice(""); if (background.pick()) go(Page.HOME) }
+            Event.DropBackground -> run { background.drop() }
             is Event.Connect -> run { if (Build.VERSION.SDK_INT >= 37) phone.allow(Access.HOME_NETWORK); upkeep.connect(event.server) }
             is Event.Choose -> run { choose(event.choices) }
             Event.TryVoice -> run { notice(""); voice.say("Hello. This is how I sound.") }
@@ -252,7 +255,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         val to = if (page == Page.SETTINGS && !view.value.choices.setUp) Page.SETUP else page
         val visits = if (to == Page.CONNECTIONS) modules.connection.use { it.visits() } else emptyList()
         if (to == Page.TALKING) { run { keeper.look() }; if (view.value.choices.server != null) run { upkeep.checkServer() } }
-        if (to == Page.UPDATES) notice("")
+        if (to == Page.UPDATES || to == Page.BACKGROUND) notice("")
         if (to == Page.LOG) run { showLog() }
         if (to == Page.PHRASES) phrases.show()
         if (to == Page.CALENDARS) run { showCalendars() }
