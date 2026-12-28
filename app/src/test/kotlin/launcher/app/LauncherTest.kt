@@ -12,12 +12,14 @@ import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
 import android.net.Uri
 import android.provider.CalendarContract
+import android.telecom.TelecomManager
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.captureToImage
@@ -117,6 +119,7 @@ class LauncherTest {
         install(app, "com.google.android.apps.maps" to "Maps", "org.notes" to "Notes", "org.clock" to "Clock", "org.music" to "Music")
         know("Dad" to "+447700900147", "Sam Okafor" to "+447700900162", "Sam Reyes" to "+447700900163", "Lucía Marín" to "+34600000118")
         shadowOf(app as Application).grantPermissions(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_TELEPHONY, true)
     }
 
     @After fun stop() = fake.close()
@@ -145,6 +148,9 @@ class LauncherTest {
     }
 
     private fun answered(words: String) = waitFor("“$words”") { view.lines.lastOrNull()?.let { !it.mine && it.text == words } == true && view.doing.isEmpty() }
+
+    /** The numbers that Android itself was asked to call. */
+    private fun called() = shadowOf(app.getSystemService(TelecomManager::class.java)).allOutgoingCalls.map { it.address.schemeSpecificPart }
 
     private fun nextStarted(): Intent? = shadowOf(app as Application).nextStartedActivity
 
@@ -740,11 +746,23 @@ class LauncherTest {
         picture("which")
         rule.onNode(hasText("Sam Reyes", substring = true)).performClick()
         asked("Call Sam Reyes?")
-        assertNull(nextStarted())
+        assertTrue(called().isEmpty())
         picture("call")
         rule.onNodeWithText("Call").performClick()
         answered("Calling Sam Reyes")
-        assertEquals("tel:%2B447700900163", nextStarted()!!.dataString)
+        waitFor("the call") { called() == listOf("+447700900163") }
+        assertNull("no other app may answer it", nextStarted())
+    }
+
+    @Test fun `a code is only typed into the person's own phone app`() {
+        shadowOf(app.getSystemService(TelecomManager::class.java)).setDefaultDialerPackage("org.example.phone")
+        open()
+        type("Call *100#")
+        asked("Call *100#?")
+        app.orchestrator.on(Event.Answer(true))
+        answered("The number is in the phone app. Press the call button there.")
+        assertEquals("org.example.phone", nextStarted()!!.`package`)
+        assertTrue(called().isEmpty())
     }
 
     @Test fun `a no, typed or tapped, stops a call`() {
@@ -753,7 +771,7 @@ class LauncherTest {
         asked("Call Dad?")
         type("no")
         answered("OK, I won't.")
-        assertNull(nextStarted())
+        assertTrue(called().isEmpty())
     }
 
     @Test fun `the AI can't call without a yes either`() {
@@ -764,7 +782,7 @@ class LauncherTest {
         asked("Call Dad?")
         rule.onNodeWithText("Don't call").performClick()
         answered("I didn't call.")
-        assertNull(nextStarted())
+        assertTrue(called().isEmpty())
         assertEquals("OK, I won't.", fake.lastMessages().let { it.getJSONObject(it.length() - 1) }.getString("content"))
     }
 

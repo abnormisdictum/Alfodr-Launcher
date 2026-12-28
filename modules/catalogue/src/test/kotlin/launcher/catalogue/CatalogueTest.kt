@@ -105,6 +105,7 @@ class CatalogueTest {
 
     @Test fun `understands calls, apps, places and music`() {
         said(Action.Call(Person("Dad")), "Call Dad", "ring Dad!")
+        said(null, "Call her again.", "call Dad again", "Text him that I am late")
         said(Action.OpenApp(notes), "open simple notes", "Open the notes app", "launch simplenotes")
         said(Action.Navigate("home"), "take me home")
         said(Action.Navigate("Kings Cross"), "Navigate to Kings Cross")

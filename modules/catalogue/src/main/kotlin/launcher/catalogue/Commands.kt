@@ -40,11 +40,12 @@ internal class Commands(private val apps: () -> List<App>, private val today: ()
 
     private fun text(said: String): Action? {
         val (app, name, language, message) = TEXT.matchEntire(said)?.destructured ?: return null
+        if (OPEN_NAME.containsMatchIn(name)) return null
         val words = message.trim().replaceFirstChar(Char::uppercase)
         return if (app.equals("whatsapp", ignoreCase = true)) Action.WriteInApp(Person(name), Messenger.WHATSAPP, words, language) else Action.SendText(Person(name), words, language)
     }
 
-    private fun call(said: String): Action? = single(said, "(?:call|phone|ring|dial) (.+)")?.let { Action.Call(Person(it)) }
+    private fun call(said: String): Action? = single(said, "(?:call|phone|ring|dial) (.+)")?.takeUnless(OPEN_NAME::containsMatchIn)?.let { Action.Call(Person(it)) }
 
     private fun theme(said: String): Action? {
         val name = match(said, "(?:switch|change|go) to (?:the )?(.+?)(?: theme| mode)?") ?: match(said, "use the (.+?) theme") ?: return null
@@ -95,6 +96,8 @@ internal class Commands(private val apps: () -> List<App>, private val today: ()
     private fun single(said: String, pattern: String): String? = match(said, pattern)?.takeUnless { Regex("(?i)\\b(and|then)\\b").containsMatchIn(it) }
 
     private companion object {
+        /** Only the AI knows from the conversation who that is. */
+        val OPEN_NAME = Regex("(?i)\\b(her|him|them|again|back)\\b")
         val TEXT = Regex("(?i)(?:(?:send a )?(text|message|whatsapp)|tell)(?: message)?(?: to)? (.+?)(?: in ([A-Z]\\p{L}+))?(?: that |, ?|: ?| saying | to say )(.+)")
         val ENDING = Regex("(?i)(ok(ay)? |no |great |thanks |thank you )*(that's all|that is all|that's it|that will be all|that'll be all|goodbye|good bye|bye|bye bye|stop listening|(end|stop) (the|this|our) conversation|i'm done|we're done)( for now| for today| thanks| thank you)*")
         val SET = listOf(
