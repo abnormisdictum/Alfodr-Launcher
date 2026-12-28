@@ -78,11 +78,11 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         return answer
     }
 
-    /** Does [action] and answers with what came of it, for a request that didn't come from the voice line. */
-    suspend fun answer(words: String, action: Action): String {
+    /** Does [action] and answers with what came of it, for a request that didn't come from the voice line. [aloud] when the person is talking. */
+    suspend fun answer(words: String, action: Action, aloud: Boolean = false): String {
         show()
         add(mine = true, words)
-        return Shelf.unmarked(inWords(perform(action, aloud = false, takenIn))).also { add(mine = false, it) }
+        return Shelf.unmarked(inWords(perform(action, aloud, takenIn))).also { add(mine = false, it) }
     }
 
     /** [words] is whose words are behind [action]. */

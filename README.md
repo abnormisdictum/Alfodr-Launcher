@@ -25,6 +25,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Wake word** | Your own words, such as "Hey Luna". Heard on the phone, and off until you turn it on. |
 | **Bubble** | Stays with you over other apps when you open one by voice. |
 | **Assistant** | Can be the phone's digital assistant: the gesture opens it, listening. |
+| **Says who calls** | With FreeWill Phone. Pick up, decline, or decline with a message, by voice or tap. You choose when it speaks, also with a tile in the quick settings. |
 | **Model or agent** | Talk to an AI model, or straight to an agent you made in LocalAI, with its own tools and Knowledge. |
 | **Your way** | Write how the AI should talk and behave. A bulb can show what it thought and which tools it used. |
 
@@ -210,6 +211,8 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 | `contacts`, `calendar` | People and events |
 | `apptools` | Talks to MailDaemon and the FreeWill apps, only on this phone |
 | `maildroid` | Email through the MailDaemon app |
+| `assistant`, `tile` | Being the digital assistant, and the tile in the quick settings |
+| `surroundings` | Whether this is a moment to speak up: headset, do not disturb, a call |
 | `clock`, `timers` | The next alarm, and the launcher's own timers |
 | `media`, `location` | What plays, and where you are |
 | `files` | Files you pick, new photos and the clipboard |

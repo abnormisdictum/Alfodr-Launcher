@@ -8,3 +8,9 @@ data class Caller(val door: String, val id: String, val name: String, val relati
 
 /** When the launcher says aloud who calls or wrote. */
 enum class SayWho { ALWAYS, HEADSET, NEVER }
+
+/** What the person wants to do about someone who calls. */
+enum class CallAnswer { PICK_UP, DECLINE, DECLINE_AND_WRITE }
+
+/** A call that the launcher told the person about, with the [answers] there are to it now. */
+data class Ringing(val caller: Caller, val answers: List<CallAnswer>)

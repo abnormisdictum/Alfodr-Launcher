@@ -1,5 +1,8 @@
 package launcher.communication
 
+import launcher.contracts.Ringing
+import launcher.contracts.Caller
+import launcher.contracts.CallAnswer
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
@@ -120,5 +123,19 @@ class CommunicationTest {
         val holiday = Appointment("Christmas", today.plusDays(1).atStartOfDay(), today.plusDays(2).atStartOfDay(), allDay = true)
         assertEquals("Today, Thursday 24 December:\n09:00 to 09:30, Dentist, High Street\nTomorrow, Friday 25 December:\nAll day, Christmas", agenda(listOf(dentist, holiday), Days(today, today.plusDays(1)), today))
         assertEquals("Tomorrow, Friday 25 December: nothing in your calendar.", agenda(emptyList(), Days(today.plusDays(1)), today))
+    }
+
+    @Test fun `an answer to a call must be nothing else`() {
+        listOf("Pick up.", "Pickup", "Answer it, please", "accept the call").forEach { assertEquals(it, CallAnswer.PICK_UP, callAnswer(it)) }
+        listOf("Decline.", "Decline the call", "reject").forEach { assertEquals(it, CallAnswer.DECLINE, callAnswer(it)) }
+        listOf("Decline with a message.", "decline and send a text").forEach { assertEquals(it, CallAnswer.DECLINE_AND_WRITE, callAnswer(it)) }
+        listOf("", "yes", "up", "I'll pick up the kids", "don't pick up", "Pick up, decline, or decline with a message?", "a message", "who is it").forEach { assertNull(it, callAnswer(it)) }
+    }
+
+    @Test fun `asks about a call only what can be done, and only when it hears`() {
+        val sam = Caller("door", "c1", "Sam", "", true)
+        assertEquals("Sam is calling. Pick up, decline, or decline with a message?", announcement(Ringing(sam, CallAnswer.entries), asks = true))
+        assertEquals("Sam is calling. Pick up or decline?", announcement(Ringing(sam, listOf(CallAnswer.PICK_UP, CallAnswer.DECLINE)), asks = true))
+        assertEquals("Sam is calling.", announcement(Ringing(sam, CallAnswer.entries), asks = false))
     }
 }

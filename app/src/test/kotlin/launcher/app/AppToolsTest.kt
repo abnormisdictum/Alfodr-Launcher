@@ -58,8 +58,12 @@ open class FakeLender(var answer: String?, var tools: String = "[]") : EmptyProv
         if (request.getString("method") != "tools/call") return heard(request)
         asked += params.getString("name") to params.getJSONObject("arguments")
         params.getJSONObject("_meta").optString("io.github.abnormisdictum/requestId").takeIf(String::isNotEmpty)?.let(ids::add)
+        params.getJSONObject("_meta").optString("io.github.abnormisdictum/callId").takeIf(String::isNotEmpty)?.let(calls::add)
         return used(params.getString("name"))
     }
+
+    /** The ringing calls that tools were used for. */
+    val calls = mutableListOf<String>()
 
     /** What it has news about, and what the launcher asked about that. */
     var news = emptyMap<String, String>()

@@ -108,6 +108,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.Torch -> modules.phoneSettings.use { it.torch(action.on) }
             is Action.OpenSettings -> modules.phoneSettings.use { it.open(action.page) }
             is Action.UseTheme -> { upkeep.choose { it.copy(theme = action.theme) }; upkeep.shareTheme() }
+            is Action.Announce -> upkeep.choose { it.copy(sayWho = action.who) }
             is Action.Remember -> upkeep.remember(action.note)
             is Action.Translate -> return completer.translate(action.text, action.language)
             is Action.ReadTexts -> return reading.texts(action)

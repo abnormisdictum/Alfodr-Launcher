@@ -10,6 +10,7 @@ class AppNews(private val context: Context, private val tools: AppTools, private
 
     /** Asks every app to tell of [wanted], as far as the person switched it on there; with nothing wanted, to stop. Each app keeps only the latest wish. */
     fun follow(wanted: Set<String>) {
+        if (wanted.isEmpty() && !NewsDoor.isOpen(context)) return
         NewsDoor.open(context, wanted.isNotEmpty())
         tools.doors().forEach { door -> try { if (wanted.isEmpty()) tools.tell(door, cancelNotice()) else follow(door, wanted) } catch (away: Problem) { note("An app doesn't tell its news", away) } }
     }

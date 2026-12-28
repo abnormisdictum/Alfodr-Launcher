@@ -39,10 +39,14 @@ class NewsDoor : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?) = 0
 
     internal companion object {
+        fun isOpen(context: Context) = context.packageManager.getComponentEnabledSetting(door(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+
         fun open(context: Context, on: Boolean) = context.packageManager.setComponentEnabledSetting(
-            ComponentName(context, NewsDoor::class.java),
+            door(context),
             if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
             PackageManager.DONT_KILL_APP,
         )
+
+        private fun door(context: Context) = ComponentName(context, NewsDoor::class.java)
     }
 }

@@ -132,6 +132,9 @@ sealed interface Action {
     data class Torch(val on: Boolean) : Action
     data class OpenSettings(val page: SettingsPage) : Action
     data class UseTheme(val theme: Theme) : Action
+
+    /** Chooses when the launcher says aloud who calls. */
+    data class Announce(val who: SayWho) : Action
     data class Translate(val text: String, val language: String) : Action
     data class Remember(val note: String) : Action
     data class ReadTexts(val from: String = "", val words: String = "", val days: Int = 2) : Action

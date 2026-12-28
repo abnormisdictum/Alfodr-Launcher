@@ -49,4 +49,4 @@ internal fun whichOne(heard: String, options: List<String>): Int? {
 /** Whether a choice that was [heard] is to hold from now on. */
 internal fun saysAlways(heard: String): Boolean = "always" in words(heard)
 
-private fun words(text: String) = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter(String::isNotEmpty).toSet()
+internal fun words(text: String) = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter(String::isNotEmpty).toSet()

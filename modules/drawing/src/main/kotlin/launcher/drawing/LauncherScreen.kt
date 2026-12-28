@@ -63,6 +63,7 @@ private fun PageOnScreen(view: View, on: (Event) -> Unit) = when (view.page) {
     Page.PHRASES -> PhrasesPage(view, on)
     Page.COMMAND -> CommandPage(view, on)
     Page.PHRASE -> PhrasePage(view, on)
+    Page.CALLS -> CallsPage(view, on)
 }
 
 /** Android's own icons at the top stay readable on every theme. */
