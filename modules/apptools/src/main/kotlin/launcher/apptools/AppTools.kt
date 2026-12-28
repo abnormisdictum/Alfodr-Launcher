@@ -51,19 +51,22 @@ class AppTools(private val context: Context, private val note: (String, Throwabl
         }
     }
 
-    private fun doors(): List<String> = packages.queryIntentContentProviders(Intent(ACTION), 0).map { it.providerInfo }.filter { isOurs(it.packageName) }.map { it.authority }
+    internal fun doors(): List<String> = packages.queryIntentContentProviders(Intent(ACTION), 0).map { it.providerInfo }.filter { isOurs(it.packageName) }.map { it.authority }
 
-    private fun toolsOf(door: String): JSONObject {
-        val app = nameOf(owner(door))
-        return resultOf(send(door, toolsRequest(version())) ?: throw Problem("$app gave no answer."), app)
-    }
+    private fun toolsOf(door: String): JSONObject = ask(door, toolsRequest(version()))
 
     fun use(tool: AppTool, values: Map<String, String>): AppAnswer = use(tool.door, tool.tool.name, argumentsOf(tool, values), tool.looks)
 
-    /** Has the app behind [door] do the tool called [name]. One that changes something is never sent twice: nobody could tell whether the first one worked. */
-    fun use(door: String, name: String, arguments: JSONObject, looks: Boolean): AppAnswer {
+    /** What the app behind [door] answers to [message]. */
+    internal fun ask(door: String, message: JSONObject): JSONObject = nameOf(owner(door)).let { app -> resultOf(send(door, message) ?: throw Problem("$app gave no answer."), app) }
+
+    /** Tells the app behind [door] something that needs no answer. */
+    internal fun tell(door: String, message: JSONObject) { send(door, message) }
+
+    /** Has the app behind [door] do the tool called [name], for the ringing call [callId] if it is given. One that changes something is never sent twice: nobody could tell whether the first one worked. */
+    fun use(door: String, name: String, arguments: JSONObject, looks: Boolean, callId: String = ""): AppAnswer {
         val app = nameOf(owner(door))
-        val answer = send(door, callRequest(name, arguments, version(), if (looks) "" else UUID.randomUUID().toString()))
+        val answer = send(door, callRequest(name, arguments, version(), if (looks) "" else UUID.randomUUID().toString(), callId))
             ?: throw Problem(if (looks) "$app gave no answer." else "$app gave no answer, so nobody can tell whether that was done. Look in $app before you try again.")
         val files = filesOf(answer)
         val result = try { resultOf(answer, app) } catch (failed: Problem) { files.forEach(ParcelFileDescriptor::close); throw failed }
@@ -86,7 +89,7 @@ class AppTools(private val context: Context, private val note: (String, Throwabl
         }
     }
 
-    private fun owner(door: String): String = packages.resolveContentProvider(door, 0)?.packageName ?: throw Problem(OFF)
+    internal fun owner(door: String): String = packages.resolveContentProvider(door, 0)?.packageName ?: throw Problem(OFF)
 
     private fun nameOf(id: String): String = try { packages.getApplicationLabel(packages.getApplicationInfo(id, 0)).toString() } catch (_: PackageManager.NameNotFoundException) { id }
 
@@ -95,7 +98,7 @@ class AppTools(private val context: Context, private val note: (String, Throwabl
 
     private fun isMailDaemon(id: String) = id == MAILDAEMON && packages.hasSigningCertificate(id, MAILDAEMON_KEY.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), PackageManager.CERT_INPUT_SHA256)
 
-    private fun version() = packages.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    internal fun version() = packages.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
     @Suppress("DEPRECATION") // The new way is for Android 13 and later, and does the same.
     private fun filesOf(answer: Bundle): List<ParcelFileDescriptor> = answer.getParcelableArrayList<ParcelFileDescriptor>("files").orEmpty()

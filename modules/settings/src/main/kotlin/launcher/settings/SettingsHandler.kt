@@ -14,6 +14,7 @@ import launcher.contracts.Pause
 import launcher.contracts.PhoneUse
 import launcher.contracts.Phrase
 import launcher.contracts.PlacedWidget
+import launcher.contracts.SayWho
 import launcher.contracts.Server
 import launcher.contracts.Theme
 import launcher.contracts.Use
@@ -61,6 +62,9 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         fixedPhrases = store.getBoolean("fixedPhrases", false),
         phrases = phrases(),
         commandsOff = text("commandsOff").split(' ').mapNotNull { name -> Command.entries.find { it.name == name } }.toSet(),
+        sayWho = SayWho.entries.find { it.name == text("sayWho") } ?: Choices().sayWho,
+        hearCalls = store.getBoolean("hearCalls", true),
+        hearLocked = store.getBoolean("hearLocked", false),
         verbose = store.getBoolean("verbose", false),
         lookEvery = store.getInt("lookEvery", 0),
         nextLook = store.getLong("nextLook", 0),
@@ -105,6 +109,9 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putBoolean("fixedPhrases", choices.fixedPhrases)
         putString("phrases", written(choices.phrases))
         putString("commandsOff", choices.commandsOff.joinToString(" ") { it.name })
+        putString("sayWho", choices.sayWho.name)
+        putBoolean("hearCalls", choices.hearCalls)
+        putBoolean("hearLocked", choices.hearLocked)
         putBoolean("verbose", choices.verbose)
         putInt("lookEvery", choices.lookEvery)
         putLong("nextLook", choices.nextLook)

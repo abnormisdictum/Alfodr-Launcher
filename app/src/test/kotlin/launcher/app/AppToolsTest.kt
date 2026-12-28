@@ -10,11 +10,15 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import java.io.File
+import launcher.apptools.AppNews
 import launcher.apptools.AppTools
+import launcher.apptools.NewsDoor
 import launcher.contracts.MailSearch
 import launcher.contracts.NewMail
+import launcher.contracts.News
 import launcher.contracts.Problem
 import launcher.maildroid.Maildroid
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +26,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -46,12 +51,24 @@ open class FakeLender(var answer: String?, var tools: String = "[]") : EmptyProv
         assertEquals("mcp", method)
         if (old) return Bundle().apply { putString("answer", """{"error":"bad_request"}""") }
         val request = JSONObject(extras!!.getString("message")!!)
+        if (request.getString("method") == "notifications/cancelled") return heard(request)
         val params = request.getJSONObject("params")
         assertEquals("2026-07-28", params.getJSONObject("_meta").getString("io.modelcontextprotocol/protocolVersion"))
         if (request.getString("method") == "tools/list") return says("""{"tools":$tools}""")
+        if (request.getString("method") != "tools/call") return heard(request)
         asked += params.getString("name") to params.getJSONObject("arguments")
         params.getJSONObject("_meta").optString("io.github.abnormisdictum/requestId").takeIf(String::isNotEmpty)?.let(ids::add)
         return used(params.getString("name"))
+    }
+
+    /** What it has news about, and what the launcher asked about that. */
+    var news = emptyMap<String, String>()
+    val listening = mutableListOf<JSONObject>()
+
+    private fun heard(request: JSONObject): Bundle? = when (request.getString("method")) {
+        "resources/list" -> says(JSONObject().put("resources", JSONArray(news.keys.map { JSONObject().put("uri", it) })).toString())
+        "resources/read" -> says(JSONObject().put("contents", JSONArray().put(JSONObject().put("text", news[request.getJSONObject("params").getString("uri")]))).toString())
+        else -> { listening += request; Bundle.EMPTY }
     }
 
     open fun used(tool: String): Bundle? = answer?.let { says("""{"content":[{"type":"text","text":"Done there."}],"structuredContent":$it}""") }
@@ -173,6 +190,35 @@ class AppToolsTest {
         tools.use(birthdays, mapOf("days" to "7"))
         assertEquals(7L, fake.asked.single { it.first == "upcoming_birthdays" }.second.getLong("days"))
         assertTrue("whole number" in problem { tools.use(birthdays, mapOf("days" to "soon")) })
+    }
+
+    @Test fun `follows only the news that are wanted and switched on, and asks who calls`() {
+        val fake = FakeLender("{}")
+        installLender(context, fake)
+        val news = AppNews(context, tools) { _, _ -> }
+        news.follow(setOf(AppNews.RINGING))
+        assertTrue("nothing is switched on there", fake.listening.isEmpty())
+        fake.news = mapOf(AppNews.RINGING to """{"id":"c1","name":"Sam","relation":"Brother","state":"ringing"}""", "freewill://phone/missed" to "{}")
+        news.follow(setOf(AppNews.RINGING))
+        assertEquals("""["freewill://phone/ringing"]""", fake.listening.single().getJSONObject("params").getJSONObject("notifications").getJSONArray("resourceSubscriptions").toString().replace("\\/", "/"))
+        val sam = news.caller(News("io.github.abnormisdictum.freewill.phone", AppNews.RINGING))!!
+        assertEquals(listOf("c1", "Sam", "Brother"), listOf(sam.id, sam.name, sam.relation))
+        assertTrue(sam.ringing)
+        assertEquals("others can't make it ask", null, news.caller(News("org.example", AppNews.RINGING)))
+        news.follow(emptySet())
+        assertEquals("notifications/cancelled", fake.listening.last().getString("method"))
+        assertEquals(fake.listening.first().getString("id"), fake.listening.last().getJSONObject("params").getString("requestId"))
+    }
+
+    @Test fun `lets only its own family tell news`() {
+        val id = "io.github.abnormisdictum.freewill.phone"
+        installLender(context, FakeLender("{}"))
+        val door = Robolectric.buildContentProvider(NewsDoor::class.java).create("app.locallauncher.events").get()
+        val told = Bundle().apply { putString("message", """{"method":"notifications/resources/updated","params":{"uri":"${AppNews.RINGING}"}}""") }
+        shadowOf(door).setCallingPackage("org.example")
+        assertThrows(SecurityException::class.java) { door.call("mcp", null, told) }
+        shadowOf(door).setCallingPackage(id)
+        assertTrue(door.call("mcp", null, told).isEmpty)
     }
 
     @Test fun `hands on its theme`() {

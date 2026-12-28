@@ -58,6 +58,10 @@ data class Choices(
     /** The phrases of the commands that the person changed something about, and the commands whose phrases are off. */
     val phrases: Map<Command, List<Phrase>> = emptyMap(),
     val commandsOff: Set<Command> = emptySet(),
+    /** When it says aloud who calls. And whether it then listens for what to do about it, also on a locked phone. */
+    val sayWho: SayWho = SayWho.HEADSET,
+    val hearCalls: Boolean = true,
+    val hearLocked: Boolean = false,
     /** Whether the debug log has every small step. */
     val verbose: Boolean = false,
     /** After how many minutes it looks on GitHub for a newer version of itself again; 0 is never. And when it does so next. */
