@@ -4,11 +4,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import launcher.apptools.AppNews
-import launcher.communication.announcement
-import launcher.communication.callAnswer
 import launcher.contracts.Access
 import launcher.contracts.CallAnswer
 import launcher.contracts.Caller
+import launcher.contracts.HeardAnswer
 import launcher.contracts.News
 import launcher.contracts.Problem
 import launcher.contracts.Ringing
@@ -28,19 +27,23 @@ class CallKeeper(private val modules: Modules, private val phone: Phone, private
     /** Who calls, now that [news] came; null when nobody does any more. */
     suspend fun caller(news: News): Caller? = modules.news.useAside { it.caller(news) }?.takeIf(Caller::ringing)
 
-    fun maySpeak(): Boolean = modules.surroundings.use { it.maySpeak(choices().sayWho) }
+    /** Whether the launcher may say now who calls. The log tells why not. */
+    fun maySpeak(): Boolean {
+        val why = modules.surroundings.use { it.whySilent(choices().sayWho) } ?: return true
+        modules.note("A call isn't announced: $why")
+        return false
+    }
 
     /** Shows and says that [caller] calls, and gives what the person answers aloud; null when they don't. */
-    suspend fun announce(caller: Caller): CallAnswer? {
+    suspend fun announce(caller: Caller): HeardAnswer? {
         val ringing = Ringing(caller, answers(caller))
         view.update { it.copy(ringing = ringing) }
         val hears = hears()
         delay(RINGS_MS)
         // The launcher never speaks while the person talks with it.
-        if (view.value.doing.isNotEmpty()) return null
-        pause(caller)
-        voice.say(announcement(ringing, hears))
-        return if (hears) voice.listen(patience = PATIENCE_S)?.let(::callAnswer)?.takeIf { it in ringing.answers } else null
+        if (view.value.doing.isNotEmpty()) return null.also { modules.note("A call isn't announced: the launcher is busy") }
+        modules.note("A call is announced, and the launcher ${if (hears) "listens" else "doesn't listen"}")
+        return CallQuestion(voice::say, { voice.listen(patience = PATIENCE_S) }, { pause(caller) }, modules::note).ask(ringing, hears)
     }
 
     /** Has the phone app do what the person chose. */
@@ -56,7 +59,7 @@ class CallKeeper(private val modules: Modules, private val phone: Phone, private
     private fun hears() = choices().let { it.hearCalls && !it.tapOnly && (it.hearLocked || !phone.isLocked) } &&
         Access.MICROPHONE in phone.granted && (view.value.onScreen || modules.assistant.use { it.chosen })
 
-    /** Stops the ringing for a moment. A phone app that can't do that rings on, and the launcher speaks over it. */
+    /** Stops the ringing for a moment, or for one more. A phone app that can't do that rings on, and the launcher speaks over it. */
     private suspend fun pause(caller: Caller) = try { tell(caller, "pause_ringing") } catch (no: Problem) { modules.detail("The ringing isn't paused: ${no.message}") }
 
     private suspend fun tell(caller: Caller, tool: String, arguments: JSONObject = JSONObject()) { modules.appTools.useAside { it.use(caller.door, tool, arguments, looks = false, callId = caller.id) } }

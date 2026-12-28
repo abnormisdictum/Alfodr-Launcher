@@ -1,3 +1,3 @@
-plugins { id("org.jetbrains.kotlin.jvm") }
+plugins { id("com.android.library") }
 
 dependencies { api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0") }

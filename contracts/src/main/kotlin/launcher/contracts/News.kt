@@ -12,5 +12,8 @@ enum class SayWho { ALWAYS, HEADSET, NEVER }
 /** What the person wants to do about someone who calls. */
 enum class CallAnswer { PICK_UP, DECLINE, DECLINE_AND_WRITE }
 
+/** What the person said to do about a call, and the [message] for the caller if they gave it right away. */
+data class HeardAnswer(val answer: CallAnswer, val message: String = "")
+
 /** A call that the launcher told the person about, with the [answers] there are to it now. */
 data class Ringing(val caller: Caller, val answers: List<CallAnswer>)

@@ -72,7 +72,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20261213")
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
 }

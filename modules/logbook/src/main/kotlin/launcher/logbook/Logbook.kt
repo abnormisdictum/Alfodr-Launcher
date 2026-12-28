@@ -18,6 +18,9 @@ class Logbook(private val context: Context, private val verbose: () -> Boolean, 
     private val file = File(context.filesDir, "log.txt")
     private val older = File(context.filesDir, "log-older.txt")
 
+    /** Holds when the log was cleared. Android's own notes can't be deleted, so what is older is left out. */
+    private val cleared = File(context.filesDir, "log-cleared.txt")
+
     fun note(text: String, fault: Throwable? = null) = write(text + fault?.let { "\n" + Log.getStackTraceString(it) }.orEmpty())
 
     /** Notes a small [step], if the person wants those. */
@@ -35,10 +38,13 @@ class Logbook(private val context: Context, private val verbose: () -> Boolean, 
     /** All there is to share: the phone, how the launcher ended lately, its notes, and what Android noted about it. */
     fun read(): String = listOf(
         "THIS PHONE" to aboutPhone(context),
-        "HOW THE LAUNCHER ENDED LATELY" to lastEnds(context),
+        "HOW THE LAUNCHER ENDED LATELY" to lastEnds(context, clearedAt()),
         "ITS NOTES" to notes(),
-        "ANDROID'S NOTES ABOUT IT" to systemNotes(),
+        "ANDROID'S NOTES ABOUT IT" to systemNotes(clearedAt()),
     ).joinToString("\n\n") { (title, text) -> "== $title ==\n${text.trim().ifEmpty { "Nothing." }}" }.let(::withoutSecrets)
+
+    /** The end of its own notes, to look at. */
+    fun latest(): String = withoutSecrets(notes().takeLast(MOST_LETTERS))
 
     /** Lets the person choose where the log goes. */
     fun share() {
@@ -53,7 +59,11 @@ class Logbook(private val context: Context, private val verbose: () -> Boolean, 
         file.delete()
         older.delete()
         File(context.cacheDir, "log").deleteRecursively()
+        cleared.writeText(System.currentTimeMillis().toString())
     }
+
+    /** In milliseconds since 1970; 0 when it never was. */
+    private fun clearedAt(): Long = if (cleared.exists()) cleared.readText().toLongOrNull() ?: 0 else 0
 
     @Synchronized private fun notes() = listOf(older, file).filter(File::exists).joinToString("") { it.readText() }
 
@@ -71,5 +81,6 @@ class Logbook(private val context: Context, private val verbose: () -> Boolean, 
 
     private companion object {
         const val MOST_BYTES = 1_000_000L
+        const val MOST_LETTERS = 6_000
     }
 }

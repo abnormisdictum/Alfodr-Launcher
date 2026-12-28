@@ -23,6 +23,7 @@ import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.App
 import launcher.contracts.CallAnswer
+import launcher.contracts.HeardAnswer
 import launcher.contracts.Caller
 import launcher.contracts.Choices
 import launcher.contracts.Event
@@ -114,6 +115,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Another app says that something changed in it. */
     fun take(news: News) {
         run {
+            modules.note("${news.app} has news: ${news.uri}")
             when (news.uri) {
                 AppNews.RINGING -> rang(calls.caller(news))
                 AppNews.OTHERS -> calls.follow()
@@ -131,23 +133,28 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     }
 
     /** Does what the person said or tapped about [caller]. That was the yes for it. */
-    private suspend fun answerCall(caller: Caller, answer: CallAnswer) {
+    private suspend fun answerCall(caller: Caller, heard: HeardAnswer) {
         leaveCall()
-        calls.act(caller, answer)
-        if (answer == CallAnswer.DECLINE_AND_WRITE) writeTo(caller)
+        calls.act(caller, heard.answer)
+        if (heard.answer == CallAnswer.DECLINE_AND_WRITE) writeTo(caller, heard.message)
     }
 
-    /** Asks what to write to [caller], and sends it after a yes, as any text. */
-    private fun writeTo(caller: Caller) = ask {
+    /** Sends [message] to [caller] after a yes, as any text. Asks for the words first when there are none yet. */
+    private fun writeTo(caller: Caller, message: String) = ask {
         spoken = true
         if (!view.value.onScreen) view.update { it.copy(bubble = Access.BUBBLE in phone.granted) }
         try {
-            voice.say("Declined. What shall I tell ${caller.name}?")
-            voice.listen()?.let { words -> voice.say(turn.answer(words, Action.SendText(Person(caller.name), words), aloud = true)) }
+            val words = message.ifEmpty { wordsFor(caller) }
+            voice.say(if (words == null) "I didn't hear a message, so I sent nothing." else turn.answer(words, Action.SendText(Person(caller.name), words), aloud = true))
         } finally {
             spokenUntil = SystemClock.elapsedRealtime()
             leaveBubble()
         }
+    }
+
+    private suspend fun wordsFor(caller: Caller): String? {
+        voice.say("Declined. What shall I tell ${caller.name}?")
+        return voice.listen()
     }
 
     /** Says and shows nothing more about the call. */
@@ -199,7 +206,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.Answer -> run { modules.communication.use { it.answer(event.yes) } }
             is Event.Pick -> run { modules.communication.use { it.pick(event.choice) } }
             is Event.Go -> run { go(event.page) }
-            is Event.AnswerRing -> run { view.value.ringing?.let { answerCall(it.caller, event.answer) } }
+            is Event.AnswerRing -> run { view.value.ringing?.let { answerCall(it.caller, HeardAnswer(event.answer)) } }
             is Event.Announce -> run { upkeep.choose { it.copy(sayWho = event.who) } }
             Event.NewChat -> run { request?.cancelAndJoin(); turn.startAnew() }
             Event.ReadNotice -> notice("")
@@ -233,7 +240,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.DropPhrase -> run { phrases.drop(event.phrase) }
             is Event.ResetCommand -> run { phrases.reset(event.command) }
             Event.ShareLog -> run { modules.logbook.use { it.share() } }
-            Event.ClearLog -> run { modules.logbook.use { it.clear() }; showLog() }
+            Event.ClearLog -> run { modules.logbook.use { it.clear() }; showLog(); notice("The log is cleared.") }
             Event.LookForUpdate -> run { notice("Asking GitHub"); notice(if (updates.look()) "" else "You have the newest version.") }
             Event.TakeUpdate -> updating = run { updates.install() }
             Event.LeaveUpdate -> run { updating?.cancelAndJoin(); updates.later() }
@@ -255,7 +262,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         val to = if (page == Page.SETTINGS && !view.value.choices.setUp) Page.SETUP else page
         val visits = if (to == Page.CONNECTIONS) modules.connection.use { it.visits() } else emptyList()
         if (to == Page.TALKING) { run { keeper.look() }; if (view.value.choices.server != null) run { upkeep.checkServer() } }
-        if (to == Page.UPDATES || to == Page.BACKGROUND) notice("")
+        if (to == Page.UPDATES || to == Page.BACKGROUND || view.value.page == Page.LOG) notice("")
         if (to == Page.LOG) run { showLog() }
         if (to == Page.PHRASES) phrases.show()
         if (to == Page.CALENDARS) run { showCalendars() }
@@ -264,7 +271,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     }
 
     private suspend fun showLog() {
-        val log = withContext(Dispatchers.IO) { modules.logbook.use { it.read() } }
+        val log = withContext(Dispatchers.IO) { modules.logbook.use { it.latest() } }
         view.update { it.copy(log = log) }
     }
 

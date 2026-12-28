@@ -16,8 +16,7 @@ internal fun LogPage(view: View, on: (Event) -> Unit) = PageOf("Debug log", { on
     SwitchRow("Verbose", "Also note every step. Turn it on, make it fail again, then share the log", view.choices.verbose) { on(Event.Choose(view.choices.copy(verbose = it))) }
     WideButton("Share the log", Modifier.fillMaxWidth(), strong = true) { on(Event.ShareLog) }
     WideButton("Clear it", Modifier.fillMaxWidth()) { on(Event.ClearLog) }
-    Words("Your API key and server address are left out. What you say, the answers and your messages aren't noted, but an error can hold a name or a few words. The newest lines are here to check:")
-    Text(view.log.takeLast(MOST_LETTERS), style = Type.small.copy(fontFamily = FontFamily.Monospace), color = LocalPalette.current.ink)
+    if (view.notice.isNotEmpty()) Text(view.notice, style = Type.body, color = LocalPalette.current.accent)
+    Words("Your API key and server address are left out. What you say, the answers and your messages aren't noted, but an error can hold a name or a few words. The newest notes are here to check. The shared log also has what Android noted about the launcher:")
+    Text(view.log.ifEmpty { "Nothing yet." }, style = Type.small.copy(fontFamily = FontFamily.Monospace), color = LocalPalette.current.ink)
 }
-
-private const val MOST_LETTERS = 6_000
