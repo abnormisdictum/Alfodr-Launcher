@@ -31,6 +31,20 @@ class CommunicationTest {
         listOf("", "yes but tomorrow", "make it fifteen minutes", "it", "please", "the weather is nice").forEach { assertEquals(it, Said.UNCLEAR, yesOrNo(it)) }
     }
 
+    @Test fun `the launcher's own words are never an answer`() {
+        val own = "Call Dad? Mobile"
+        listOf("yes", "Yes, please.", "Call Dad yes", "yeah mobile").forEach { assertEquals(it, Said.YES, yesOrNo(it, own)) }
+        listOf("no", "Dad? No!", "stop").forEach { assertEquals(it, Said.NO, yesOrNo(it, own)) }
+        listOf("Call", "call dad mobile", "", "call him", "OK", "yes but later").forEach { assertEquals(it, Said.UNCLEAR, yesOrNo(it, own)) }
+        assertEquals("the message says yes itself", Said.UNCLEAR, yesOrNo("yes", "Send this to Dad? Yes, I am coming"))
+    }
+
+    @Test fun `reads a number aloud only when there is no name`() {
+        assertEquals("Call Dad? Mobile", spoken(Action.Call(Person("Dad", "0147", "Mobile"))))
+        assertEquals("Call 0147?", spoken(Action.Call(Person("0147", "0147", ""))))
+        assertEquals("Send this to Dad? Text message, Mobile My number is 0147", spoken(Action.SendText(Person("Dad", "0147", "Mobile"), "My number is 0147")))
+    }
+
     @Test fun `knows which one is meant`() {
         val sams = listOf("Sam Okafor", "Sam Reyes", "Samira Lind")
         mapOf("the second one" to 1, "two" to 1, "number three" to 2, "Okafor" to 0, "Sam Reyes" to 1, "the first" to 0).forEach { (heard, at) -> assertEquals(heard, at, whichOne(heard, sams)) }

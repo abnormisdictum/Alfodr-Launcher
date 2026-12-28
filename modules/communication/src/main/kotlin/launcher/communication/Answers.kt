@@ -5,6 +5,8 @@ enum class Said { YES, NO, UNCLEAR }
 
 private val YES = setOf("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "please", "do", "it", "that", "send", "call", "go", "ahead", "confirm", "correct", "right", "remember", "him", "her", "them", "open", "write", "add", "allow")
 private val NO = setOf("no", "nope", "not", "dont", "don", "stop", "cancel", "never", "wait", "nah")
+private val PLAIN_YES = setOf("yes", "yeah", "yep", "yup")
+private val PLAIN_NO = setOf("no", "nope", "stop", "cancel")
 private val NOT_ENOUGH = setOf("please", "it", "that", "him", "her", "them", "do", "right", "go")
 
 /**
@@ -16,6 +18,20 @@ internal fun yesOrNo(heard: String): Said {
     return when {
         words.any { it in NO } -> Said.NO
         words.isNotEmpty() && words.all { it in YES } && words.any { it !in NOT_ENOUGH || words.size > 1 && words != listOf("do", "that") } -> Said.YES
+        else -> Said.UNCLEAR
+    }
+}
+
+/**
+ * As above, for an answer given while the launcher was saying its [own] words: the microphone may have
+ * caught those too, so they never count. What is left must be nothing but a plain yes or a plain no.
+ */
+internal fun yesOrNo(heard: String, own: String): Said {
+    val theirs = words(heard) - words(own) - "please"
+    return when {
+        theirs.isEmpty() -> Said.UNCLEAR
+        theirs.all { it in PLAIN_YES } -> Said.YES
+        theirs.all { it in PLAIN_NO } -> Said.NO
         else -> Said.UNCLEAR
     }
 }

@@ -24,10 +24,10 @@ import launcher.sound.loudness
 class Voice(private val modules: Modules, private val phone: Phone, private val scope: CoroutineScope, private val ready: suspend () -> Unit) {
     @Volatile private var done = false
 
-    /** Hears one thing said, until a pause, and gives it as text; null when nothing was said. */
-    suspend fun listen(): String? {
+    /** Hears one thing said, until a pause, and gives it as text; null when nothing was said. [speaking] when the launcher talks meanwhile. */
+    suspend fun listen(speaking: Boolean = false): String? {
         if (!phone.allow(Access.MICROPHONE)) throw Problem("The launcher can't hear you until you allow the microphone.")
-        return record()?.let { text(it) }
+        return record(speaking)?.let { text(it) }
     }
 
     /** Waits for the wake word [words], calls [heard], and gives what is said next, in the same breath or after a pause: see [text]. */
@@ -68,7 +68,7 @@ class Voice(private val modules: Modules, private val phone: Phone, private val 
     }
 
     /** Records what is said once [begins] is true of a piece of sound: at once, unless there is something to wait for. */
-    private suspend fun record(begins: (FloatArray) -> Boolean = { true }): Deferred<String?>? = modules.engine.use { detector ->
+    private suspend fun record(speaking: Boolean = false, begins: (FloatArray) -> Boolean = { true }): Deferred<String?>? = modules.engine.use { detector ->
         val pause = modules.settings.use { it.read() }.pause
         detector.start()
         done = false
@@ -80,7 +80,7 @@ class Voice(private val modules: Modules, private val phone: Phone, private val 
         }
         try {
             modules.sound.use { sound ->
-                sound.microphone().takeWhile { piece ->
+                sound.microphone(speaking).takeWhile { piece ->
                     val now = take ?: if (begins(piece)) Take(pause, scope, ::understand).also { new -> take = new; before.forEach { add(it, new) } } else null
                     before = (before + piece).takeLast(LATE_PIECES)
                     now?.let { add(piece, it) } ?: true
