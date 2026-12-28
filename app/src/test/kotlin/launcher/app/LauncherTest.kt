@@ -34,6 +34,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import java.io.File
 import java.io.InputStream
@@ -52,6 +53,7 @@ import launcher.contracts.Asks
 import launcher.contracts.Card
 import launcher.contracts.Chat
 import launcher.contracts.Choices
+import launcher.contracts.Command
 import launcher.contracts.Download
 import launcher.contracts.DrawerStyle
 import launcher.contracts.Event
@@ -112,7 +114,7 @@ class LauncherTest {
     private val fake = FakeLocalAI()
     private val app get() = RuntimeEnvironment.getApplication() as LauncherApp
     private val view get() = app.view.value
-    private var choices = Choices(Server(fake.address, plainAllowed = true), theme = Theme.LIGHT, pinned = listOf("com.google.android.apps.maps", "org.notes", "org.music"), setUp = true)
+    private var choices = Choices(Server(fake.address, plainAllowed = true), theme = Theme.LIGHT, pinned = listOf("com.google.android.apps.maps", "org.notes", "org.music"), setUp = true, fixedPhrases = true)
 
     @Before fun phone() {
         OpeningApps.opened.clear()
@@ -201,6 +203,10 @@ class LauncherTest {
         answered("12 minutes, starting now")
         fake.agentReplies += listOf("PHONE clock", "PHONE stop_timer", "It is stopped.")
         type("I don't need that countdown any more")
+        asked("Stop this timer?")
+        assertEquals(1, timerNotices().size)
+        picture("agent-stops-timer")
+        app.orchestrator.on(Event.Answer(true))
         answered("It is stopped.")
         assertTrue("timer for 12 minutes is stopped" in fake.agentWasTold()[2])
         assertEquals(0, timerNotices().size)
@@ -334,6 +340,122 @@ class LauncherTest {
         type("I wonder if I am busy later")
         asked("Give this to your agent?")
         assertTrue((view.card as Card.Confirm).details.any { "your calendar" in it.second })
+    }
+
+    @Test fun `the fixed phrases are off until the person turns them on, and then a call goes through the AI and still waits for a yes`() {
+        assertFalse(Choices().fixedPhrases)
+        choices = choices.copy(agent = helper, fixedPhrases = false)
+        open()
+        fake.agentReplies += listOf("PHONE call {\"person\":\"Dad\"}", "Not called.")
+        type("Call Dad")
+        asked("Call Dad?")
+        assertTrue(fake.agentWasTold().first().endsWith("Call Dad"))
+        app.orchestrator.on(Event.Answer(false))
+        answered("Not called.")
+        assertTrue(called().isEmpty())
+        go(Page.SETTINGS)
+        rule.onNodeWithText("Fixed phrases").performScrollTo()
+        picture("settings-phrases-off")
+        rule.onNodeWithText("Fixed phrases").performClick()
+        waitFor("the page") { view.page == Page.PHRASES }
+        picture("phrases-off")
+        rule.onNodeWithText("Use fixed phrases").performClick()
+        waitFor("the choice") { view.choices.fixedPhrases }
+        go(Page.HOME)
+        type("Set a timer for 5 minutes")
+        answered("5 minutes, starting now")
+        assertEquals("the agent wasn't needed", 2, fake.agentWasTold().size)
+    }
+
+    private fun phrasesOf(command: Command) = view.phraseDesk.phrases.filter { it.command == command }.map { it.words }
+
+    @Test fun `the person changes phrases, and a call of theirs still waits for a yes`() {
+        open()
+        go(Page.PHRASES)
+        rule.onNodeWithText("Try it. Nothing is really done").performTextInput("Call Dad")
+        waitFor("the trial") { view.phraseDesk.tried == "Call someone: Dad, after your yes" }
+        picture("phrases-on")
+        assertTrue(view.card == null && called().isEmpty())
+        rule.onNodeWithText("Call someone").performScrollTo().performClick()
+        waitFor("the command") { view.page == Page.COMMAND }
+        picture("phrases-command")
+        rule.onNodeWithContentDescription("Remove “ring [person]”").performClick()
+        waitFor("it to go") { "ring [person]" !in phrasesOf(Command.CALL) }
+        rule.onNodeWithText("Add a phrase").performScrollTo().performClick()
+        waitFor("the empty phrase") { view.page == Page.PHRASE }
+        rule.onNodeWithText("When I say").performTextInput("get me")
+        waitFor("what is missing") { "“person”" in view.phraseDesk.wrong }
+        picture("phrases-missing")
+        rule.onNodeWithText("Save").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals("a phrase that lacks something isn't kept", Page.PHRASE, view.page)
+        rule.onNodeWithText("person").performClick()
+        waitFor("nothing to be wrong") { view.phraseDesk.wrong.isEmpty() }
+        picture("phrases-edit")
+        rule.onNodeWithText("Save").performScrollTo().performClick()
+        waitFor("the new phrase") { view.page == Page.COMMAND && "get me [person]" in phrasesOf(Command.CALL) }
+        go(Page.HOME)
+        type("Get me Dad")
+        asked("Call Dad?")
+        assertTrue(called().isEmpty())
+        app.orchestrator.on(Event.Answer(false))
+        waitFor("the no") { idle() }
+        app.orchestrator.on(Event.ResetCommand(Command.CALL))
+        waitFor("the originals") { "ring [person]" in phrasesOf(Command.CALL) && "get me [person]" !in phrasesOf(Command.CALL) }
+    }
+
+    @Test fun `a phrase of one's own always does the same`() {
+        open()
+        go(Page.PHRASES)
+        rule.onNodeWithText("Add a phrase of your own").performClick()
+        waitFor("the empty phrase") { view.page == Page.PHRASE }
+        rule.onNodeWithText("When I say").performTextInput("movie time")
+        rule.onNodeWithText("Or always this number").performTextInput("900")
+        waitFor("the value to be refused") { "“900”" in view.phraseDesk.wrong }
+        rule.onNodeWithText("Or always this number").performTextReplacement("20")
+        waitFor("nothing to be wrong") { view.phraseDesk.wrong.isEmpty() }
+        picture("phrases-own")
+        rule.onNodeWithText("Save").performScrollTo().performClick()
+        waitFor("the phrase") { view.page == Page.PHRASES && "movie time" in phrasesOf(Command.VOLUME) }
+        app.orchestrator.on(Event.TryWords("Movie time!"))
+        waitFor("the trial") { view.phraseDesk.tried == "Volume: 20" }
+        app.orchestrator.on(Event.Choose(view.choices.copy(commandsOff = setOf(Command.VOLUME))))
+        waitFor("the choice") { view.choices.commandsOff.isNotEmpty() }
+        app.orchestrator.on(Event.TryWords("Movie time"))
+        waitFor("it to be off") { view.phraseDesk.tried.startsWith("No phrase fits") }
+    }
+
+    @Test fun `a model on the server gets private words only after a yes too, and not from what the launcher answered`() {
+        val others = FakeNotifications(app as Application)
+        others.arrives("Anna", "Are you coming?", canReply = true)
+        open()
+        type("Read my notifications")
+        waitFor("the phrase's answer") { view.lines.lastOrNull()?.let { !it.mine && "Are you coming?" in it.text } == true && view.doing.isEmpty() }
+        fake.wants("read_notifications")
+        fake.says("I don't know.")
+        type("I wonder what Anna wants")
+        asked("Give this to your AI?")
+        assertTrue(fake.asked.none { "Are you coming?" in it.second })
+        picture("model-private")
+        app.orchestrator.on(Event.Answer(false))
+        answered("I don't know.")
+        assertTrue(fake.asked.none { "Are you coming?" in it.second })
+        fake.wants("read_notifications")
+        fake.says("She asks if you come.")
+        type("I still wonder what Anna wants")
+        asked("Give this to your AI?")
+        app.orchestrator.on(Event.Answer(true))
+        answered("She asks if you come.")
+        assertTrue("Are you coming?" in fake.lastMessages().toString())
+    }
+
+    @Test fun `a refusal that names private things goes to the agent only after a yes`() {
+        choices = choices.copy(agent = helper)
+        open()
+        fake.agentReplies += listOf("""PHONE {"tool":"set_contact_preference","values":{"person":"Dad","what":"number","value":"holiday home"}}""", "Which one?")
+        type("I wonder which number you use for my father")
+        asked("Give this to your agent?")
+        assertTrue(fake.agentWasTold().none { "7700900147" in it })
     }
 
     @Test fun `an agent finds its tools by domain, and the person picks the number once`() {
@@ -617,7 +739,8 @@ class LauncherTest {
         fake.agentReplies += listOf("PHONE email", """PHONE send_mail {"to":"sam@example.org","subject":"Late","message":"I am late."}""", "It is on its way.")
         type("Let sam know by mail that I am late")
         asked("Send this email?")
-        assertTrue("PHONE send_mail {" in fake.agentWasTold()[1] && "Accounts in MailDaemon: Work" in fake.agentWasTold()[1])
+        assertTrue("PHONE send_mail {" in fake.agentWasTold()[1])
+        assertFalse("the names of accounts are private", "Work" in fake.agentWasTold()[1])
         val shown = (view.card as Card.Confirm).details.toMap()
         assertEquals(listOf("me@work.example", "sam@example.org", "Late", "I am late."), listOf("From", "To", "Subject", "Message").map(shown::get))
         picture("mail-send")

@@ -10,6 +10,7 @@ import launcher.contracts.App
 import launcher.contracts.Appointment
 import launcher.contracts.Card
 import launcher.contracts.ContactForm
+import launcher.contracts.Domain
 import launcher.contracts.Mail
 import launcher.contracts.Messenger
 import launcher.contracts.Person
@@ -45,8 +46,16 @@ fun question(action: Action): Card.Confirm = when (action) {
     is Action.DismissAlarm -> Card.Confirm("Switch this alarm off?", listOf("Alarm" to (action.time?.toString() ?: action.label.ifEmpty { "The next one" })), "Switch off", "Leave it on")
     is Action.SnoozeAlarm -> Card.Confirm("Snooze the alarm?", listOf("Again in" to (action.minutes?.let { "$it minutes" } ?: "As long as your clock app does")), "Snooze", "Don't")
     is Action.PressButton -> Card.Confirm("Press “${action.button}”?", listOf(action.alert?.from.orEmpty() to action.alert?.text.orEmpty(), "App" to action.alert?.app.orEmpty()), "Press it", "Don't")
+    is Action.AnswerCall -> Card.Confirm("Pick up the call?", listOf("Then" to "The caller can hear you"), "Pick up", "Don't")
+    is Action.EndCall -> Card.Confirm("End the call?", listOf("Call" to "The one that goes on or rings now"), "End it", "Don't")
+    is Action.StopTimer -> Card.Confirm(if (action.timers.size == 1) "Stop this timer?" else "Stop these timers?", listOf("Timer" to action.timers.joinToString { nameOf(it) }), "Stop", "Let it run")
+    is Action.ClearNotifications -> Card.Confirm("Clear your notifications?", listOf("From" to action.from.ifEmpty { "All apps and people" }), "Clear", "Keep them")
+    is Action.OpenNotification -> Card.Confirm("Open this notification?", listOf(action.alert?.from.orEmpty() to action.alert?.text.orEmpty(), "App" to action.alert?.app.orEmpty()), "Open", "Don't open")
+    is Action.SnoozeNotification -> Card.Confirm("Hide this notification for ${length(action.minutes * 60)}?", listOf(action.alert?.from.orEmpty() to action.alert?.text.orEmpty(), "App" to action.alert?.app.orEmpty()), "Hide it", "Don't")
+    is Action.CopyText -> Card.Confirm("Copy this?", listOf("Text" to action.text, "Then" to "It replaces what you copied before"), "Copy", "Don't")
     is Action.UseAppTool -> Card.Confirm("${action.tool.title}?", shown(action.values) + ("App" to action.tool.app.label), "Yes", "No")
-    is Action.AskAgent -> Card.Confirm("Give this to your agent?", pictures(action.pictures.size) + listOf("On your server" to action.text) + fromNowOn(action), "Give it", "Don't")
+    is Action.AskAgent -> Card.Confirm("Give this to your agent?", pictures(action.pictures.size) + listOf("On your server" to action.text) + fromNowOn("Your agent", action.about, action.asks), "Give it", "Don't")
+    is Action.TellModel -> Card.Confirm("Give this to your AI?", listOf("On your server" to action.text) + fromNowOn("Your AI", action.about, action.asks), "Give it", "Don't")
     else -> Card.Confirm("Do this?", listOf("What" to doing(action)), "Yes", "No")
 }
 
@@ -85,12 +94,12 @@ private fun sim(sim: Sim?) = if (sim == null) emptyList() else listOf("SIM card"
 private fun pictures(count: Int) = optional("Pictures" to when (count) { 0 -> ""; 1 -> "One, of the email"; else -> "$count, of the email" })
 
 /** A yes counts for the whole chat, so that has to be said with the question. */
-private fun fromNowOn(action: Action.AskAgent): List<Pair<String, String>> {
-    val about = action.about ?: return emptyList()
-    return when (action.asks) {
+private fun fromNowOn(who: String, about: Domain?, asks: Asks): List<Pair<String, String>> {
+    if (about == null) return emptyList()
+    return when (asks) {
         Asks.EVERY_TIME -> emptyList()
-        Asks.ONCE_PER_PART -> listOf("In this chat" to "Your agent may then read more of your ${about.name.lowercase()} without asking again.")
-        Asks.ONCE_PER_CHAT -> listOf("In this chat" to "Your agent may then read anything on the phone that you allowed the launcher, without asking again.")
+        Asks.ONCE_PER_PART -> listOf("In this chat" to "$who may then read more of your ${about.name.lowercase()} without asking again.")
+        Asks.ONCE_PER_CHAT -> listOf("In this chat" to "$who may then read anything on the phone that you allowed the launcher, without asking again.")
     }
 }
 
@@ -182,6 +191,7 @@ fun doing(action: Action): String = when (action) {
     is Action.FindApp -> "Looking through your apps"
     is Action.SearchKnowledge -> "Searching Knowledge"
     is Action.AskAgent -> "Your agent is working on it"
+    is Action.TellModel -> "Your AI is reading it"
     is Action.FindAppActions -> "Looking through your apps"
 }
 

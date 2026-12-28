@@ -115,6 +115,9 @@ class Upkeep(private val modules: Modules) {
         try { modules.library.use { it.load(model) } } catch (cannot: Problem) { Log.i("Launcher", "The server didn't load its model for $use early", cannot) }
     }
 
+    /** Whether what the AI is told never leaves the phone. */
+    fun thinksHere() = phoneAlone(Use.CHAT, modules.settings.use { it.read() })
+
     private fun phoneAlone(use: Use, choices: Choices) = modules.phoneCan(use) && choices.phoneUse[use] == PhoneUse.ALWAYS
 
     private fun chosen(use: Use, choices: Choices) = when (use) {

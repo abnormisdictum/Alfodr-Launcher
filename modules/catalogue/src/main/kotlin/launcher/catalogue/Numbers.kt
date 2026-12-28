@@ -35,6 +35,9 @@ internal fun seconds(text: String): Int? {
     return parts.sum().toInt().takeIf { it > 0 }
 }
 
+/** As [seconds], but null when [text] says anything else too. */
+internal fun onlySeconds(text: String): Int? = seconds(text).takeIf { LENGTH.replace(withDigits(text), "").replace(Regex("\\band\\b|[\\s,]"), "").isEmpty() }
+
 private fun partSeconds(part: MatchResult): Double {
     val (count, halfOf, unit, andHalf) = part.destructured
     val length = when (unit.first()) { 'h' -> 3600; 'm' -> 60; else -> 1 }
@@ -54,6 +57,9 @@ private fun plainClock(text: String) = PAST.replace(text) { found ->
     val minutes = when (part) { "quarter" -> 15; "half" -> 30; else -> part.toInt() }
     if (side == "past") "%s:%02d".format(hour, minutes) else "%d:%02d".format(before(hour.toInt()), 60 - minutes)
 }
+
+/** As [timeOfDay], but null when [text] says anything else too, such as a day. */
+internal fun onlyTimeOfDay(text: String): Pair<Int, Int>? = timeOfDay(text).takeIf { CLOCK.matches(plainClock(withDigits(text.trim()))) }
 
 /** The time of day in [text] as hour and minute ("7:30", "6 pm"), or null when there is none. */
 internal fun timeOfDay(text: String): Pair<Int, Int>? {

@@ -23,5 +23,5 @@ enum class Access(val label: String, val why: String) {
     BUBBLE("Bubble over other apps", "Stay with you when you open an app by voice"),
 }
 
-/** How often the person is asked before an agent on the server reads something private: each time, once in a chat for each part of the phone, or once in a chat for all. */
+/** How often the person is asked before an AI on the server gets something private: each time, once in a chat for each part of the phone, or once in a chat for all. */
 enum class Asks { EVERY_TIME, ONCE_PER_PART, ONCE_PER_CHAT }

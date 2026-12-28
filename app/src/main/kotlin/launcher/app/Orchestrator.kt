@@ -43,8 +43,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private val voice = Voice(modules, phone, scope, { upkeep.needModel(Use.HEAR) })
     private val widgets = WidgetKeeper(modules, phone, upkeep)
     private val updates = UpdateKeeper(modules, upkeep, view)
+    private val phrases = PhraseKeeper(modules, upkeep, view)
     private val consent = Consent(modules, voice)
-    private val turn = Turn(modules, phone, Doer(modules, phone, consent, upkeep), upkeep)
+    private val turn = Turn(modules, phone, Doer(modules, phone, consent, upkeep), upkeep, phrases)
 
     /** The request being answered. There is one at a time: a new one ends it. */
     private var request: Job? = null
@@ -154,6 +155,13 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.StopFetch -> run { keeper.stop(event.offer) }
             Event.PickModel -> run { notice(""); keeper.pick() }
             is Event.Drop -> run { keeper.drop(event.use) }
+            is Event.TryWords -> run { phrases.tryOut(event.words) }
+            is Event.CheckPhrase -> run { phrases.check(event.phrase) }
+            is Event.OpenCommand -> run { phrases.open(event.command); go(Page.COMMAND) }
+            is Event.OpenPhrase -> run { phrases.open(event.command, event.phrase); go(Page.PHRASE) }
+            is Event.SavePhrase -> run { if (phrases.save(event.phrase)) go(behind(Page.PHRASE)) }
+            is Event.DropPhrase -> run { phrases.drop(event.phrase) }
+            is Event.ResetCommand -> run { phrases.reset(event.command) }
             Event.ShareLog -> run { modules.logbook.use { it.share() } }
             Event.ClearLog -> run { modules.logbook.use { it.clear() }; showLog() }
             Event.LookForUpdate -> run { notice("Asking GitHub"); notice(if (updates.look()) "" else "You have the newest version.") }
@@ -163,6 +171,15 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         }
     }
 
+    /** Where the way back leads from [page]. */
+    fun behind(page: Page): Page = when (page) {
+        Page.HOME, Page.DRAWER, Page.SETTINGS, Page.SETUP, Page.WIDGETS -> Page.HOME
+        Page.ADD_WIDGET -> Page.WIDGETS
+        Page.COMMAND -> Page.PHRASES
+        Page.PHRASE -> if (view.value.phraseDesk.command == null) Page.PHRASES else Page.COMMAND
+        else -> Page.SETTINGS
+    }
+
     private fun go(page: Page) {
         // The first setup has its own list of the same pages.
         val to = if (page == Page.SETTINGS && !view.value.choices.setUp) Page.SETUP else page
@@ -170,6 +187,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         if (to == Page.TALKING) { run { keeper.look() }; if (view.value.choices.server != null) run { upkeep.checkServer() } }
         if (to == Page.UPDATES) notice("")
         if (to == Page.LOG) run { showLog() }
+        if (to == Page.PHRASES) phrases.show()
         if (to == Page.CALENDARS) run { showCalendars() }
         if (to == Page.ADD_WIDGET) run { val offers = modules.widgets.use { it.offers() }; view.update { it.copy(widgetOffers = offers) } }
         view.update { it.copy(page = to, visits = visits, granted = phone.granted, isHome = phone.isHome) }

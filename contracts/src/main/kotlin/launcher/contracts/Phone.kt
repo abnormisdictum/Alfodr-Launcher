@@ -196,6 +196,9 @@ sealed interface Action {
     /** Gives [text] to the person's agent in its [chat] on the server, where it can search and use files. [about] is the part of the phone that [text] was read from, and [asks] how often the person is asked about that. [file] and [pictures] go with it. */
     data class AskAgent(val chat: String, val text: String, val about: Domain? = null, val asks: Asks = Asks.ONCE_PER_PART, val file: PickedFile? = null, val pictures: List<Attachment> = emptyList()) : Action
 
+    /** Lets a model on the server have [text], which was read from this phone. [about] and [asks] are as in [AskAgent]. */
+    data class TellModel(val text: String, val about: Domain?, val asks: Asks) : Action
+
     /** Has another app on this phone do one of its tools with these [values]. */
     data class UseAppTool(val tool: AppTool, val values: Map<String, String>) : Action
 
@@ -214,8 +217,8 @@ sealed interface Verdict {
     data class No(val why: String) : Verdict
 }
 
-/** Whose words a chat has taken in: only the person's own, a stranger's from the web, or private ones from this phone. */
-enum class Whose { OWN, STRANGE, PRIVATE }
+/** Whose words are behind a wish, or taken in by a chat, each more risky than the one before: the person's own, an AI's that knows only those, a stranger's from the web, or private ones from this phone. */
+enum class Whose { OWN, AI, STRANGE, PRIVATE }
 
 /** Where the phone is: degrees, how many [metres] that may be off, and when that was. */
 data class Position(val latitude: Double, val longitude: Double, val metres: Int, val at: Long)

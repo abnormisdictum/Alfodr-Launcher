@@ -17,7 +17,7 @@ class Decider(private val modules: Modules, private val consent: Consent, privat
         return when (val pick = modules.chooser.use { it.pick(options, said, kept, usual) }) {
             is Pick.One -> pick.option
             is Pick.Ask -> ask(title, key, about, pick.among.take(MOST), aloud)
-            Pick.NotThere -> throw Problem("There is no “$said” here. There is: ${options.joinToString { it.label }.ifEmpty { "nothing" }}.")
+            Pick.NotThere -> throw Problem("There is no “$said” here. There is: ${options.joinToString { it.label }.ifEmpty { "nothing" }}.", secret = true)
         }
     }
 
