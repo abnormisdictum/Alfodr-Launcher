@@ -40,7 +40,7 @@ import launcher.contracts.View
 
 /** Every app by name, with a search. It needs no server, voice or AI. */
 @Composable
-internal fun DrawerPage(view: View, on: (Event) -> Unit) {
+internal fun DrawerPage(view: View, on: (Event) -> Unit) = OnPicture {
     var wanted by rememberSaveable { mutableStateOf("") }
     val apps = searched(view.apps, wanted)
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), Arrangement.spacedBy(12.dp)) {

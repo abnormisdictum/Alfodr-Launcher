@@ -57,24 +57,26 @@ import launcher.contracts.Wake
 @Composable
 internal fun HomePage(view: View, on: (Event) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 8.dp), Arrangement.spacedBy(16.dp)) {
-        Top(talking = view.lines.isNotEmpty(), on)
+        OnPicture { Top(talking = view.lines.isNotEmpty(), on) }
         Middle(view, Modifier.weight(1f).fillMaxWidth(), on)
-        Status(view, on)
         view.ringing?.let { CallCard(it, on) }
         view.card?.let { CardOnScreen(it, on) }
-        VoiceLine(view.listening, view.loudness)
+        OnPicture { VoiceLine(view.listening, view.loudness) }
         AskBar(view, on)
-        if (view.card == null) Dock(view, on)
+        if (view.card == null) OnPicture { Dock(view, on) }
     }
 }
 
-/** The conversation; until there is one, the widgets and a question. A long press on the empty part is for widgets, as on other home screens. */
+/** The conversation; until there is one, the widgets and a question. Below it, what goes on. A long press on the empty part is for widgets, as on other home screens. */
 @Composable
 private fun Middle(view: View, modifier: Modifier, on: (Event) -> Unit) {
-    if (view.lines.isNotEmpty() || view.writing.isNotEmpty()) return Box(modifier, Alignment.BottomStart) { Talk(view.lines, view.writing) }
+    if (view.lines.isNotEmpty() || view.writing.isNotEmpty()) return Box(modifier, Alignment.BottomStart) { OnPicture { Talk(view.lines, view.writing, Modifier.weight(1f, fill = false)); Status(view, on) } }
     Column(modifier.pointerInput(on) { detectTapGestures(onLongPress = { on(Event.Go(Page.WIDGETS)) }) }, Arrangement.spacedBy(16.dp, Alignment.Bottom)) {
         if (view.choices.widgets.isNotEmpty()) Box(Modifier.weight(1f)) { WidgetsOnScreen(view.choices.widgets) }
-        Text("What do you need?", Modifier.semantics { heading() }, style = if (view.choices.widgets.isEmpty()) Type.title else Type.answer, color = LocalPalette.current.ink)
+        OnPicture {
+            Text("What do you need?", Modifier.semantics { heading() }, style = if (view.choices.widgets.isEmpty()) Type.title else Type.answer, color = LocalPalette.current.ink)
+            Status(view, on)
+        }
     }
 }
 
@@ -103,10 +105,10 @@ private fun Clock(small: Boolean) {
 
 /** What was said, with the newest at the bottom and in view. */
 @Composable
-private fun Talk(lines: List<Line>, writing: String) {
+private fun Talk(lines: List<Line>, writing: String, modifier: Modifier) {
     val list = rememberLazyListState()
     LaunchedEffect(lines.size, writing.length) { list.scrollToItem(Int.MAX_VALUE - 1) }
-    LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    LazyColumn(modifier, list, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         items(lines.size) { Said(lines[it]) }
         if (writing.isNotEmpty()) item { Text(writing, style = Type.body, color = LocalPalette.current.ink) }
     }

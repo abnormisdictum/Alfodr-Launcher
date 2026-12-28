@@ -1,6 +1,7 @@
 package launcher.app
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.view.View
@@ -33,7 +34,7 @@ class MainActivity : ComponentActivity() {
             val view by app.view.collectAsState()
             // A home screen has nothing behind it.
             BackHandler { app.orchestrator.on(Event.Go(app.orchestrator.behind(view.page))) }
-            LauncherScreen(view, ::icon, ::widget, app.orchestrator::on)
+            LauncherScreen(view, ::icon, ::widget, ::picture, app.orchestrator::on)
         }
         // As long as this is in front, it is time to look every now and then.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { app.orchestrator.lookForUpdate(); delay(60_000) } } }
@@ -86,6 +87,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun widget(which: PlacedWidget): View? = runCatching { app.modules.widgets.use { it.view(which.id) { app.orchestrator.on(Event.Go(Page.WIDGETS)) } } }.getOrNull()
+
+    private fun picture(name: String): Bitmap? = runCatching { app.modules.background.use { it.picture(name) } }.getOrNull()
 
     private fun icon(which: App): Drawable? = runCatching { app.modules.scanner.use { it.icon(which) } }.getOrNull()
 

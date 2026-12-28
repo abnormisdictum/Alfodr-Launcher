@@ -36,6 +36,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         speakReplies = store.getBoolean("speakReplies", true),
         tapOnly = store.getBoolean("tapOnly", false),
         theme = Theme.entries.find { it.name == text("theme") } ?: Theme.FOLLOW_PHONE,
+        background = text("background"),
         pinned = text("pinned").split(' ').filter(String::isNotEmpty),
         setUp = store.getBoolean("setUp", false),
         projectId = text("projectId"),
@@ -81,6 +82,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putBoolean("speakReplies", choices.speakReplies)
         putBoolean("tapOnly", choices.tapOnly)
         putString("theme", choices.theme.name)
+        putString("background", choices.background)
         putString("pinned", choices.pinned.joinToString(" "))
         putBoolean("setUp", choices.setUp)
         putString("projectId", choices.projectId)
