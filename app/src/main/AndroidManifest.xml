@@ -65,5 +65,10 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- ONLY FOR A TRIAL, never for a release. Only the system can send this. -->
+        <receiver android:name=".RingingTrial" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.PHONE_STATE" /></intent-filter>
+        </receiver>
     </application>
 </manifest>

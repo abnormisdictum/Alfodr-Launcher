@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import launcher.apptools.AppTools
+import launcher.assistant.Assistant
 import launcher.backend.Agents
 import launcher.backend.Library
 import launcher.backend.Models
@@ -90,6 +91,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val engine = slot("Listening") { SpeechDetector(context.assets) }
     val wakeWord = slot("Wake word") { WakeWord(context.assets) }
     val presence = slot("Staying awake") { Presence(context) }
+    val assistant = slot("Digital assistant") { Assistant(context) }
     val scanner = slot("App scanner") { AppScanner(context) }
     val catalogue = slot("Actions") { Catalogue({ view.value.apps }, lent = { lent.orEmpty() }) { shortcuts } }
     val phrases = slot("Fixed phrases") { Phrases() }
