@@ -55,6 +55,9 @@ data class Choices(
     val showThinking: Boolean = false,
     /** Whether the launcher does what fits its fixed phrases by itself, without the AI. */
     val fixedPhrases: Boolean = false,
+    /** The phrases of the commands that the person changed something about, and the commands whose phrases are off. */
+    val phrases: Map<Command, List<Phrase>> = emptyMap(),
+    val commandsOff: Set<Command> = emptySet(),
     /** Whether the debug log has every small step. */
     val verbose: Boolean = false,
     /** After how many minutes it looks on GitHub for a newer version of itself again; 0 is never. And when it does so next. */

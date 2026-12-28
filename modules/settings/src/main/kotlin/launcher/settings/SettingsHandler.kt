@@ -5,17 +5,21 @@ import android.content.SharedPreferences
 import launcher.contracts.Access
 import launcher.contracts.Agent
 import launcher.contracts.Asks
+import launcher.contracts.Blank
 import launcher.contracts.Choices
+import launcher.contracts.Command
 import launcher.contracts.DrawerStyle
 import launcher.contracts.Habit
 import launcher.contracts.Pause
 import launcher.contracts.PhoneUse
+import launcher.contracts.Phrase
 import launcher.contracts.PlacedWidget
 import launcher.contracts.Server
 import launcher.contracts.Theme
 import launcher.contracts.Use
 import launcher.contracts.Wake
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** Keeps the person's choices on the phone, with the server's key encrypted by [lock] and read again by [open]. */
 class SettingsHandler internal constructor(private val store: SharedPreferences, private val lock: (String) -> String, private val open: (String) -> String) {
@@ -55,6 +59,8 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         habits = habits(),
         showThinking = store.getBoolean("showThinking", false),
         fixedPhrases = store.getBoolean("fixedPhrases", false),
+        phrases = phrases(),
+        commandsOff = text("commandsOff").split(' ').mapNotNull { name -> Command.entries.find { it.name == name } }.toSet(),
         verbose = store.getBoolean("verbose", false),
         lookEvery = store.getInt("lookEvery", 0),
         nextLook = store.getLong("nextLook", 0),
@@ -97,6 +103,8 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putString("habits", JSONArray(choices.habits.map { JSONArray(listOf(it.key, it.about, it.id, it.label)) }).toString())
         putBoolean("showThinking", choices.showThinking)
         putBoolean("fixedPhrases", choices.fixedPhrases)
+        putString("phrases", written(choices.phrases))
+        putString("commandsOff", choices.commandsOff.joinToString(" ") { it.name })
         putBoolean("verbose", choices.verbose)
         putInt("lookEvery", choices.lookEvery)
         putLong("nextLook", choices.nextLook)
@@ -110,6 +118,16 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
     private fun widget(line: String): PlacedWidget? = line.split(' ', limit = 3).takeIf { it.size == 3 }?.let { (id, tall, name) -> PlacedWidget(id.toInt(), name, tall.toInt()) }
 
     private fun habits(): List<Habit> = JSONArray(text("habits").ifEmpty { "[]" }).let { all -> (0 until all.length()).map(all::getJSONArray).map { Habit(it.getString(0), it.getString(1), it.getString(2), it.getString(3)) } }
+
+    private fun written(phrases: Map<Command, List<Phrase>>): String = JSONObject(phrases.entries.associate { (command, all) -> command.name to JSONArray(all.map { JSONArray(listOf(it.words, JSONObject(it.fixed.mapKeys { (blank, _) -> blank.name }))) }) }).toString()
+
+    /** Commands and blanks that this version doesn't know are left out. */
+    private fun phrases(): Map<Command, List<Phrase>> = JSONObject(text("phrases").ifEmpty { "{}" }).let { all -> Command.entries.filter { all.has(it.name) }.associateWith { phrases(it, all.getJSONArray(it.name)) } }
+
+    private fun phrases(command: Command, all: JSONArray): List<Phrase> = (0 until all.length()).map(all::getJSONArray).map { one ->
+        val fixed = one.getJSONObject(1)
+        Phrase(command, one.getString(0), Blank.entries.filter { fixed.has(it.name) }.associateWith { fixed.getString(it.name) })
+    }
 
     private fun server(): Server? = text("address").ifEmpty { null }?.let { Server(it, key(), store.getBoolean("plainAllowed", false)) }
 

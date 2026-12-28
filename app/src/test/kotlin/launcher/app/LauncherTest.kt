@@ -34,6 +34,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import java.io.File
 import java.io.InputStream
@@ -52,6 +53,7 @@ import launcher.contracts.Asks
 import launcher.contracts.Card
 import launcher.contracts.Chat
 import launcher.contracts.Choices
+import launcher.contracts.Command
 import launcher.contracts.Download
 import launcher.contracts.DrawerStyle
 import launcher.contracts.Event
@@ -355,11 +357,72 @@ class LauncherTest {
         rule.onNodeWithText("Fixed phrases").performScrollTo()
         picture("settings-phrases-off")
         rule.onNodeWithText("Fixed phrases").performClick()
+        waitFor("the page") { view.page == Page.PHRASES }
+        picture("phrases-off")
+        rule.onNodeWithText("Use fixed phrases").performClick()
         waitFor("the choice") { view.choices.fixedPhrases }
         go(Page.HOME)
         type("Set a timer for 5 minutes")
         answered("5 minutes, starting now")
         assertEquals("the agent wasn't needed", 2, fake.agentWasTold().size)
+    }
+
+    private fun phrasesOf(command: Command) = view.phraseDesk.phrases.filter { it.command == command }.map { it.words }
+
+    @Test fun `the person changes phrases, and a call of theirs still waits for a yes`() {
+        open()
+        go(Page.PHRASES)
+        rule.onNodeWithText("Try it. Nothing is really done").performTextInput("Call Dad")
+        waitFor("the trial") { view.phraseDesk.tried == "Call someone: Dad, after your yes" }
+        picture("phrases-on")
+        assertTrue(view.card == null && called().isEmpty())
+        rule.onNodeWithText("Call someone").performScrollTo().performClick()
+        waitFor("the command") { view.page == Page.COMMAND }
+        picture("phrases-command")
+        rule.onNodeWithContentDescription("Remove “ring [person]”").performClick()
+        waitFor("it to go") { "ring [person]" !in phrasesOf(Command.CALL) }
+        rule.onNodeWithText("Add a phrase").performScrollTo().performClick()
+        waitFor("the empty phrase") { view.page == Page.PHRASE }
+        rule.onNodeWithText("When I say").performTextInput("get me")
+        waitFor("what is missing") { "“person”" in view.phraseDesk.wrong }
+        picture("phrases-missing")
+        rule.onNodeWithText("Save").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals("a phrase that lacks something isn't kept", Page.PHRASE, view.page)
+        rule.onNodeWithText("person").performClick()
+        waitFor("nothing to be wrong") { view.phraseDesk.wrong.isEmpty() }
+        picture("phrases-edit")
+        rule.onNodeWithText("Save").performScrollTo().performClick()
+        waitFor("the new phrase") { view.page == Page.COMMAND && "get me [person]" in phrasesOf(Command.CALL) }
+        go(Page.HOME)
+        type("Get me Dad")
+        asked("Call Dad?")
+        assertTrue(called().isEmpty())
+        app.orchestrator.on(Event.Answer(false))
+        waitFor("the no") { idle() }
+        app.orchestrator.on(Event.ResetCommand(Command.CALL))
+        waitFor("the originals") { "ring [person]" in phrasesOf(Command.CALL) && "get me [person]" !in phrasesOf(Command.CALL) }
+    }
+
+    @Test fun `a phrase of one's own always does the same`() {
+        open()
+        go(Page.PHRASES)
+        rule.onNodeWithText("Add a phrase of your own").performClick()
+        waitFor("the empty phrase") { view.page == Page.PHRASE }
+        rule.onNodeWithText("When I say").performTextInput("movie time")
+        rule.onNodeWithText("Or always this number").performTextInput("900")
+        waitFor("the value to be refused") { "“900”" in view.phraseDesk.wrong }
+        rule.onNodeWithText("Or always this number").performTextReplacement("20")
+        waitFor("nothing to be wrong") { view.phraseDesk.wrong.isEmpty() }
+        picture("phrases-own")
+        rule.onNodeWithText("Save").performScrollTo().performClick()
+        waitFor("the phrase") { view.page == Page.PHRASES && "movie time" in phrasesOf(Command.VOLUME) }
+        app.orchestrator.on(Event.TryWords("Movie time!"))
+        waitFor("the trial") { view.phraseDesk.tried == "Volume: 20" }
+        app.orchestrator.on(Event.Choose(view.choices.copy(commandsOff = setOf(Command.VOLUME))))
+        waitFor("the choice") { view.choices.commandsOff.isNotEmpty() }
+        app.orchestrator.on(Event.TryWords("Movie time"))
+        waitFor("it to be off") { view.phraseDesk.tried.startsWith("No phrase fits") }
     }
 
     @Test fun `a model on the server gets private words only after a yes too, and not from what the launcher answered`() {

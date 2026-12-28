@@ -60,6 +60,9 @@ private fun PageOnScreen(view: View, on: (Event) -> Unit) = when (view.page) {
     Page.HABITS -> HabitsPage(view, on)
     Page.HOME_APP -> HomeAppPage(view, on)
     Page.UPDATES -> UpdatesPage(view, on)
+    Page.PHRASES -> PhrasesPage(view, on)
+    Page.COMMAND -> CommandPage(view, on)
+    Page.PHRASE -> PhrasePage(view, on)
 }
 
 /** Android's own icons at the top stay readable on every theme. */

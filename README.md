@@ -31,7 +31,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | Have it do things | |
 |---|---|
 | **About 80 phone tools** | Calls, messages, email, contacts, calendar, clock, notifications, apps, media, places, files and the phone's settings. |
-| **Works without AI too** | Turn on "Fixed phrases" in Settings, and simple commands such as "set a timer for 9 minutes" are done at once, without the AI. |
+| **Works without AI too** | Turn on "Fixed phrases" in Settings, and simple commands such as "set a timer for 9 minutes" are done at once, without the AI. Change the phrases there, or add your own. |
 | **Asks first** | Calls, messages, calendar changes and anything it should remember wait for your yes, by voice or tap. So does whatever an AI wants to end, clear or replace, and private things from the phone before an AI on your server gets them. |
 | **Asks which one, once** | Several SIM cards, numbers or apps? Answer "Always", and it remembers. |
 | **Email** | Search, read, sort and send through [MailDaemon](https://github.com/abnormisdictum/maildaemon-android). With other mail apps it fills in the email, and you press Send. |
@@ -127,7 +127,7 @@ Every place where the code departs from a principle, and why.
 flowchart LR
     You([You]) <--> UI["drawing · bubble<br>communication · sound"]
     UI <--> App{{"app<br>orchestrator"}}
-    App <--> Rules["catalogue · chooser<br>security"]
+    App <--> Rules["catalogue · phrases<br>chooser · security"]
     App <--> Router["router"]
     App <--> Phone["calls · texts · calendar<br>and other parts of the phone"]
     Router --> Backend["backend"] --> Connection["connection"] --> Server[("Your LocalAI<br>server")]
@@ -163,7 +163,8 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 
 | Module | Its one job |
 |---|---|
-| `catalogue` | What can be asked for, and the simple commands that need no AI |
+| `catalogue` | What can be asked for |
+| `phrases` | The fixed phrases that need no AI, and yours |
 | `security` | What needs your yes, and hiding login codes |
 | `chooser` | Which SIM card, app, number or account is meant |
 | `router` | Who answers: the server or the phone |

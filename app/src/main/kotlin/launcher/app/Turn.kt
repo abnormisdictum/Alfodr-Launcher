@@ -30,8 +30,8 @@ import launcher.contracts.ToolCall
 import launcher.contracts.Use
 import launcher.contracts.Whose
 
-/** One request, from the words to the answer: a simple command is done at once, anything else goes to the AI with the tools of this phone. */
-class Turn(private val modules: Modules, private val phone: Phone, private val doer: Doer, private val upkeep: Upkeep) {
+/** One request, from the words to the answer: what fits a fixed phrase is done at once, anything else goes to the AI with the tools of this phone. */
+class Turn(private val modules: Modules, private val phone: Phone, private val doer: Doer, private val upkeep: Upkeep, private val phrases: PhraseKeeper) {
     private val agent = AgentKeeper(modules, upkeep)
     private var chat: Chat? = null
 
@@ -65,7 +65,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     /** Answers [words]; [aloud] when they were spoken. A [reader] gets the AI's answer while it is written, but not the end of it. */
     suspend fun answer(words: String, aloud: Boolean, reader: Reader? = null): String {
         show()
-        val action = if (modules.settings.use { it.read() }.fixedPhrases) modules.catalogue.use { it.command(words) } else null
+        val action = phrases.understand(words)
         val command = action != null
         over = action == Action.EndConversation
         modules.detail(if (action != null) "A simple command: ${action.javaClass.simpleName}" else "A request for the AI")

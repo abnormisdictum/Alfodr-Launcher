@@ -51,6 +51,7 @@ import launcher.notifications.Listener
 import launcher.notifications.Notifications
 import launcher.phonesettings.PhoneSettings
 import launcher.phonesettings.Status
+import launcher.phrases.Phrases
 import launcher.presence.Presence
 import launcher.router.DataRouter
 import launcher.scanner.AppScanner
@@ -91,6 +92,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val presence = slot("Staying awake") { Presence(context) }
     val scanner = slot("App scanner") { AppScanner(context) }
     val catalogue = slot("Actions") { Catalogue({ view.value.apps }, lent = { lent.orEmpty() }) { shortcuts } }
+    val phrases = slot("Fixed phrases") { Phrases() }
     val security = slot("Security") { Security() }
     val translator = slot("Translator") { Translator() }
     val links = slot("App links") { DeepLinks(context) }

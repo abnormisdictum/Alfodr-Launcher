@@ -4,116 +4,67 @@ import java.time.LocalDate
 import launcher.contracts.Action
 import launcher.contracts.Alert
 import launcher.contracts.App
+import launcher.contracts.Blank
+import launcher.contracts.Command
+import launcher.contracts.Meant
 import launcher.contracts.Messenger
 import launcher.contracts.Person
 import launcher.contracts.SettingsPage
 import launcher.contracts.Theme
 
-/**
- * Simple commands, understood by plain rules without any AI, so they work at once and without a
- * server. Each rule knows one kind of command and gives null for anything else.
- */
+/** Turns what a fixed phrase came to into an action, without any AI. Values that make no sense give null, so that another phrase or the AI gets its turn. */
 internal class Commands(private val apps: () -> List<App>, private val today: () -> LocalDate) {
 
-    private val rules: List<(String) -> Action?> = listOf(::ending, ::whatIsSet, ::stop, ::timer, ::alarm, ::text, ::call, ::theme, ::torch, ::volume, ::settings, ::missed, ::notifications, ::clear, ::reply, ::calendar, ::translate, ::navigate, ::play, ::open)
-
-    fun read(said: String): Action? = rules.firstNotNullOfOrNull { rule -> rule(said.trim().trimEnd('.', '!', '?').replace('’', '\'')) }
-
-    private fun ending(said: String): Action? = Action.EndConversation.takeIf { ENDING.matches(said.replace(",", "")) }
-
-    /** Comes before [timer], which would take "What timer did I set for 5 minutes?" for a wish. */
-    private fun whatIsSet(said: String): Action? = Action.SeeTimers.takeIf { SET.any { it.matches(said) } && !Regex("(?i)\\b(how (do|can|to)|stop|cancel|and|then)\\b").containsMatchIn(said) }
-
-    private fun stop(said: String): Action? = single(said, "(?:please )?(?:stop|cancel|end|delete|dismiss|silence|turn off|switch off) ((?:.+ )?timers?(?: (?:for|called) .+)?)")?.let(::stopTimer)
-
-    private fun timer(said: String): Action? {
-        if (!Regex("(?i)^(set|start|make)?\\s*(a|an|the|my)?\\b.*\\btimer\\b.*").matches(said) || Regex("(?i)\\b(stop|cancel|how)\\b").containsMatchIn(said)) return null
-        val label = Regex("(?i)\\bfor (?:the|my) ([^\\d,]+?)(?:,.*| for .*)?$").find(said)?.groupValues?.get(1).orEmpty()
-        return seconds(said)?.let { Action.Timer(it, label.replaceFirstChar(Char::uppercase)) }
+    fun read(meant: Meant): Action? = Values(meant.values).run {
+        when (meant.command) {
+            Command.CALL -> person()?.let { Action.Call(it) }
+            Command.TEXT -> person()?.let { to -> message()?.let { Action.SendText(to, it, text(Blank.LANGUAGE)) } }
+            Command.WHATSAPP -> person()?.let { to -> message()?.let { Action.WriteInApp(to, Messenger.WHATSAPP, it, text(Blank.LANGUAGE)) } }
+            Command.REPLY -> person()?.let { to -> message()?.let { Action.Reply(Alert(to.name), it, text(Blank.LANGUAGE)) } }
+            Command.MISSED_CALLS -> Action.RecentCalls()
+            Command.TIMER -> onlySeconds(text(Blank.LENGTH))?.let { length -> optional(Blank.NAME)?.let { Action.Timer(length, it.replaceFirstChar(Char::uppercase)) } }
+            Command.STOP_TIMER -> optional(Blank.TIMER)?.let(::stopTimer)
+            Command.SEE_TIMERS -> Action.SeeTimers
+            Command.ALARM -> onlyTimeOfDay(text(Blank.TIME))?.let { (hour, minute) -> Action.Alarm(hour, minute) }
+            Command.CALENDAR -> days(text(Blank.DAY).ifEmpty { "today" }, today())?.let(Action::ReadCalendar)
+            Command.READ_NOTIFICATIONS -> optional(Blank.SENDER)?.let(Action::ReadNotifications)
+            Command.CLEAR_NOTIFICATIONS -> optional(Blank.SENDER)?.let(Action::ClearNotifications)
+            Command.VOLUME -> percent()?.let { Action.Volume(it) }
+            Command.TORCH -> ON_OFF[text(Blank.SWITCH).lowercase()]?.let(Action::Torch)
+            Command.OPEN_APP -> app()?.let(Action::OpenApp)
+            Command.SETTINGS -> PAGES[plain(text(Blank.SETTING))]?.let(Action::OpenSettings)
+            Command.THEME -> THEMES[plain(text(Blank.THEME))]?.let(Action::UseTheme)
+            Command.PLAY -> one(Blank.MUSIC)?.let { what -> if (text(Blank.APP).isEmpty()) Action.Play(what) else app()?.let { Action.Play(what, it) } }
+            Command.NAVIGATE -> one(Blank.PLACE)?.let { Action.Navigate(it) }
+            Command.TRANSLATE -> text(Blank.WORDS).trim(' ', '\'', '"', '“', '”').ifEmpty { null }?.let { Action.Translate(it, text(Blank.LANGUAGE).replaceFirstChar(Char::uppercase)) }
+            Command.END -> Action.EndConversation
+        }
     }
 
-    private fun alarm(said: String): Action? {
-        val time = match(said, "(?:set (?:an|the|my) alarm (?:for|at)|wake me(?: up)? at) (.+)") ?: return null
-        if (Regex("(?i)\\b(tomorrow|every|on|next|mon|tues|wednes|thurs|fri|satur|sun)").containsMatchIn(time)) return null
-        return timeOfDay(time)?.let { (hour, minute) -> Action.Alarm(hour, minute) }
+    /** What the blanks of a phrase held. */
+    private inner class Values(private val values: Map<Blank, String>) {
+        fun text(blank: Blank): String = values[blank]?.trim().orEmpty()
+
+        /** What the [blank] holds, or null when that is more than one thing: such a wish needs the AI. */
+        fun optional(blank: Blank): String? = text(blank).takeUnless(TWO_THINGS::containsMatchIn)
+
+        fun one(blank: Blank): String? = optional(blank)?.ifEmpty { null }
+
+        fun person(): Person? = one(Blank.PERSON)?.takeUnless(OPEN_NAME::containsMatchIn)?.let { Person(it) }
+
+        fun message(): String? = text(Blank.MESSAGE).replaceFirstChar(Char::uppercase).ifEmpty { null }
+
+        fun app(): App? = one(Blank.APP)?.let { bestNamed(it, apps(), App::label) }
+
+        fun percent(): Int? = withDigits(text(Blank.NUMBER)).removeSuffix("%").removeSuffix("percent").trim().toIntOrNull()?.takeIf { it in 0..100 }
     }
-
-    private fun text(said: String): Action? {
-        val (app, name, language, message) = TEXT.matchEntire(said)?.destructured ?: return null
-        if (OPEN_NAME.containsMatchIn(name)) return null
-        val words = message.trim().replaceFirstChar(Char::uppercase)
-        return if (app.equals("whatsapp", ignoreCase = true)) Action.WriteInApp(Person(name), Messenger.WHATSAPP, words, language) else Action.SendText(Person(name), words, language)
-    }
-
-    private fun call(said: String): Action? = single(said, "(?:call|phone|ring|dial) (.+)")?.takeUnless(OPEN_NAME::containsMatchIn)?.let { Action.Call(Person(it)) }
-
-    private fun theme(said: String): Action? {
-        val name = match(said, "(?:switch|change|go) to (?:the )?(.+?)(?: theme| mode)?") ?: match(said, "use the (.+?) theme") ?: return null
-        return THEMES[plain(name)]?.let(Action::UseTheme)
-    }
-
-    private fun torch(said: String): Action? = Regex("(?i)^(?:turn |switch )?(?:the )?(on |off )?(?:the )?(?:torch|flashlight)( on| off)?$").matchEntire(said)
-        ?.let { found -> Action.Torch("off" !in found.groupValues[1].lowercase() + found.groupValues[2].lowercase()) }
-
-    private fun volume(said: String): Action? = match(withDigits(said), "(?:set |turn )?(?:the )?volume (?:to |up to |down to )?(\\d{1,3})(?: ?%| percent)?")
-        ?.toInt()?.takeIf { it <= 100 }?.let(Action::Volume)
-
-    private fun settings(said: String): Action? {
-        val page = match(said, "(?:open|show|go to) (?:the )?(.*?) ?settings") ?: match(said, "(?:turn|switch) (?:on|off) (?:the )?(.+)") ?: match(said, "(?:turn|switch) (?:the )?(.+) (?:on|off)") ?: return null
-        return if (page.isEmpty()) Action.OpenSettings(SettingsPage.ALL) else PAGES[plain(page)]?.let(Action::OpenSettings)
-    }
-
-    private fun missed(said: String): Action? = Action.RecentCalls().takeIf { Regex("(?i)^(who called|any missed calls|(show |read )?(me )?(my )?missed calls)( me)?$").matches(said) }
-
-    private fun notifications(said: String): Action? = NOTIFICATIONS.matchEntire(said)?.let { Action.ReadNotifications(it.groupValues[1]) }
-
-    private fun clear(said: String): Action? = CLEAR.matchEntire(said)?.let { Action.ClearNotifications(it.groupValues[1]) }
-
-    private fun reply(said: String): Action? = REPLY.matchEntire(said)?.destructured
-        ?.let { (name, language, message) -> Action.Reply(Alert(name), message.trim().replaceFirstChar(Char::uppercase), language) }
-
-    private fun calendar(said: String): Action? {
-        val rest = CALENDAR.firstNotNullOfOrNull { it.matchEntire(said) }?.groupValues?.get(1)?.trim() ?: return null
-        return days(rest.ifEmpty { "today" }, today())?.let(Action::ReadCalendar)
-    }
-
-    private fun translate(said: String): Action? = TRANSLATE.firstNotNullOfOrNull { it.matchEntire(said) }?.destructured
-        ?.let { (words, language) -> Action.Translate(words.trim(' ', '\'', '"', '“', '”'), language.replaceFirstChar(Char::uppercase)) }
-
-    private fun navigate(said: String): Action? = single(said, "(?:navigate to|take me to|directions to|take me) (.+)")?.let(Action::Navigate)
-
-    private fun play(said: String): Action? {
-        val what = single(said, "play (.+)") ?: return null
-        val app = bestNamed(what.substringAfterLast(" on ", ""), apps(), App::label)
-        return Action.Play(if (app == null) what else what.substringBeforeLast(" on "), app)
-    }
-
-    private fun open(said: String): Action? = single(said, "(?:open|launch|start) (?:the )?(.+?)(?: app)?")?.let { bestNamed(it, apps(), App::label) }?.let(Action::OpenApp)
-
-    private fun match(said: String, pattern: String): String? = Regex("(?i)$pattern").matchEntire(said)?.groupValues?.get(1)
-
-    /** Like [match], but null when more than one thing is asked for: that needs the AI. */
-    private fun single(said: String, pattern: String): String? = match(said, pattern)?.takeUnless { Regex("(?i)\\b(and|then)\\b").containsMatchIn(it) }
 
     private companion object {
+        val TWO_THINGS = Regex("(?i)\\b(and|then)\\b")
+
         /** Only the AI knows from the conversation who that is. */
-        val OPEN_NAME = Regex("(?i)\\b(her|him|them|again|back)\\b")
-        val TEXT = Regex("(?i)(?:(?:send a )?(text|message|whatsapp)|tell)(?: message)?(?: to)? (.+?)(?: in ([A-Z]\\p{L}+))?(?: that |, ?|: ?| saying | to say )(.+)")
-        val ENDING = Regex("(?i)(ok(ay)? |no |great |thanks |thank you )*(that's all|that is all|that's it|that will be all|that'll be all|goodbye|good bye|bye|bye bye|stop listening|(end|stop) (the|this|our) conversation|i'm done|we're done)( for now| for today| thanks| thank you)*")
-        val SET = listOf(
-            Regex("(?i)(?=.*\\b(my|set|left|remaining|runs?|running|going|active|over|next|there|have)\\b)(what|which|when|how|is|are|did|do i have|have i|show|check|any)\\b.*\\b(timers?|alarms?)\\b.*"),
-            Regex("(?i)(what|which)( reminders?)? (did i|have i|i)( just)? set( just now)?"),
-            Regex("(?i)how (long|much time)( is|'s| do i have)? left"),
-        )
-        val NOTIFICATIONS = Regex("(?i)(?:read|show|check|what are|do i have|have i got|any)(?: me)?(?: any)?(?: my| the)?(?: new| latest)? notifications(?: from (.+))?")
-        val CLEAR = Regex("(?i)(?:clear|dismiss)(?: all)?(?: my| the)? notifications(?: from (.+))?")
-        val REPLY = Regex("(?i)reply to (.+?)(?: in ([A-Z]\\p{L}+))?(?: that |, ?|: ?| saying | with )(.+)")
-        val TRANSLATE = listOf(Regex("(?i)translate (.+) (?:to|into) (\\p{L}+)"), Regex("(?i)how (?:do|would|can) (?:i|you) say (.+) in (\\p{L}+)"))
-        val CALENDAR = listOf(
-            Regex("(?i)(?:what's|what is|show me|read)(?: on)?(?: in)? my (?:calendar|agenda|schedule|diary)(?: like)?((?: on| for)? .+)?"),
-            Regex("(?i)what(?:'s| is) on (.+)"),
-            Regex("(?i)(?:what do i have|do i have anything|have i got anything|am i free)(?: on| planned)?( .+)?"),
-        )
+        val OPEN_NAME = Regex("(?i)\\b(her|him|them|me|us|again|back)\\b")
+        val ON_OFF = mapOf("on" to true, "off" to false)
         val THEMES = mapOf("light" to Theme.LIGHT, "dark" to Theme.DARK, "black" to Theme.BLACK, "high contrast" to Theme.HIGH_CONTRAST, "wallpaper" to Theme.WALLPAPER, "wallpaper colours" to Theme.WALLPAPER, "wallpaper colors" to Theme.WALLPAPER)
         val PAGES = mapOf(
             "wifi" to SettingsPage.WIFI, "wi fi" to SettingsPage.WIFI, "bluetooth" to SettingsPage.BLUETOOTH, "mobile data" to SettingsPage.MOBILE_DATA,

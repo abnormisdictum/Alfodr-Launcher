@@ -52,7 +52,7 @@ private fun Done(done: Boolean, toDo: String = "Open") = Text(if (done) "Done" e
 internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", { on(Event.Go(Page.HOME)) }) {
     SettingRow("Your server", view.choices.server?.address ?: "Not connected yet", { on(Event.Go(Page.SERVER)) })
     SettingRow("Models and voice", "Who thinks, listens and speaks, and how you talk", { on(Event.Go(Page.TALKING)) })
-    SwitchRow("Fixed phrases", if (view.choices.fixedPhrases) "The launcher does simple commands by itself, such as “set a timer for 9 minutes”" else "Off: everything you say goes to your AI", view.choices.fixedPhrases) { on(Event.Choose(view.choices.copy(fixedPhrases = it))) }
+    SettingRow("Fixed phrases", if (view.choices.fixedPhrases) "Simple commands are done at once, without your AI" else "Off: everything you say goes to your AI", { on(Event.Go(Page.PHRASES)) })
     SettingRow("Wake word", if (view.choices.wake == Wake.NEVER) "Off" else "“${view.choices.wakeWords}”", { on(Event.Go(Page.WAKE)) })
     SettingRow("Chats on your server", "One chat for ${inWords(view.choices.chatMinutes)}", { on(Event.Go(Page.CHATS)) })
     SettingRow("How the AI treats you", view.choices.wishes.ifEmpty { "Tell it how to talk and behave" }.lineSequence().first(), { on(Event.Go(Page.WISHES)) })

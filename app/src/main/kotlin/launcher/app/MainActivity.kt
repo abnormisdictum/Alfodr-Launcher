@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val view by app.view.collectAsState()
             // A home screen has nothing behind it.
-            BackHandler { app.orchestrator.on(Event.Go(behind(view.page))) }
+            BackHandler { app.orchestrator.on(Event.Go(app.orchestrator.behind(view.page))) }
             LauncherScreen(view, ::icon, ::widget, app.orchestrator::on)
         }
         // As long as this is in front, it is time to look every now and then.
@@ -83,12 +83,6 @@ class MainActivity : ComponentActivity() {
         Intent.ACTION_ASSIST -> app.orchestrator.on(Event.Speak)
         Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.take(MOST_LETTERS)?.takeIf(String::isNotBlank)?.let(app.orchestrator::translate)
         else -> if (intent.hasCategory(Intent.CATEGORY_HOME)) app.orchestrator.on(Event.Go(Page.HOME)) else Unit
-    }
-
-    private fun behind(page: Page) = when (page) {
-        Page.HOME, Page.DRAWER, Page.SETTINGS, Page.SETUP, Page.WIDGETS -> Page.HOME
-        Page.ADD_WIDGET -> Page.WIDGETS
-        else -> Page.SETTINGS
     }
 
     private fun widget(which: PlacedWidget): View? = runCatching { app.modules.widgets.use { it.view(which.id) { app.orchestrator.on(Event.Go(Page.WIDGETS)) } } }.getOrNull()

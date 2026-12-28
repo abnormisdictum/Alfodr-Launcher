@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -46,6 +46,7 @@ data class View(
     val calendars: List<OwnCalendar> = emptyList(),
     /** A newer version of the launcher, while the person is asked about it. */
     val update: Update? = null,
+    val phraseDesk: PhraseDesk = PhraseDesk(),
     /** The debug log, while its page is open. */
     val log: String = "",
 )
@@ -86,6 +87,18 @@ sealed interface Event {
     data class StopFetch(val offer: Offer) : Event
     data object PickModel : Event
     data class Drop(val use: Use) : Event
+    /** What would these [words] do, and is this [phrase] any good? Both only while the person writes. */
+    data class TryWords(val words: String) : Event
+    data class CheckPhrase(val phrase: Phrase) : Event
+    data class OpenCommand(val command: Command) : Event
+
+    /** Opens [phrase] to change it, or a new one for [command], or for any when there is none. */
+    data class OpenPhrase(val command: Command?, val phrase: Phrase? = null) : Event
+
+    /** Keeps [phrase] in place of the one that is open. */
+    data class SavePhrase(val phrase: Phrase) : Event
+    data class DropPhrase(val phrase: Phrase) : Event
+    data class ResetCommand(val command: Command) : Event
     data object ShareLog : Event
     data object ClearLog : Event
     data object LookForUpdate : Event

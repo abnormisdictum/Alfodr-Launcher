@@ -4,7 +4,10 @@ import android.content.Context
 import launcher.contracts.Access
 import launcher.contracts.Agent
 import launcher.contracts.Asks
+import launcher.contracts.Blank
 import launcher.contracts.Choices
+import launcher.contracts.Command
+import launcher.contracts.Phrase
 import launcher.contracts.DrawerStyle
 import launcher.contracts.Habit
 import launcher.contracts.Pause
@@ -31,7 +34,7 @@ class SettingsTest {
     @Test fun `starts with nothing chosen`() = assertEquals(Choices(), settings.read())
 
     @Test fun `keeps every choice`() {
-        val choices = Choices(Server("https://ai", "secret", true), "a", "b", "c", "d", speakReplies = false, tapOnly = true, Theme.BLACK, listOf("x.y", "z"), setUp = true, "p1", mapOf(Use.CHAT to PhoneUse.ALWAYS, Use.HEAR to PhoneUse.WHEN_AWAY, Use.SPEAK to PhoneUse.NEVER), anyNetwork = true, DrawerStyle.GRID, "Be brief.\nCall me Sam.", listOf(PlacedWidget(7, "Clock: Big clock", 120), PlacedWidget(9, "Notes", 60)), Wake.ALWAYS, "Okay Launcher", Pause.LONG, keepListening = true, chatMinutes = 90, saveCommands = true, calendarsOff = setOf(3, 12), calendarToFill = 7, agent = Agent("a1", "Home helper", "p2"), agentChat = "c9", agentChatAt = 5, switches = mapOf(Access.PHONE to true, Access.LOCATION to false), asks = Asks.ONCE_PER_CHAT, habits = listOf(Habit("sim for calls:+46", "SIM card for calls to Anna", "2", "Work, \"new\"")), showThinking = true, fixedPhrases = true, verbose = true, lookEvery = 15, nextLook = 9)
+        val choices = Choices(Server("https://ai", "secret", true), "a", "b", "c", "d", speakReplies = false, tapOnly = true, Theme.BLACK, listOf("x.y", "z"), setUp = true, "p1", mapOf(Use.CHAT to PhoneUse.ALWAYS, Use.HEAR to PhoneUse.WHEN_AWAY, Use.SPEAK to PhoneUse.NEVER), anyNetwork = true, DrawerStyle.GRID, "Be brief.\nCall me Sam.", listOf(PlacedWidget(7, "Clock: Big clock", 120), PlacedWidget(9, "Notes", 60)), Wake.ALWAYS, "Okay Launcher", Pause.LONG, keepListening = true, chatMinutes = 90, saveCommands = true, calendarsOff = setOf(3, 12), calendarToFill = 7, agent = Agent("a1", "Home helper", "p2"), agentChat = "c9", agentChatAt = 5, switches = mapOf(Access.PHONE to true, Access.LOCATION to false), asks = Asks.ONCE_PER_CHAT, habits = listOf(Habit("sim for calls:+46", "SIM card for calls to Anna", "2", "Work, \"new\"")), showThinking = true, fixedPhrases = true, phrases = mapOf(Command.CALL to emptyList(), Command.VOLUME to listOf(Phrase(Command.VOLUME, "movie “time”, 9", mapOf(Blank.NUMBER to "20")))), commandsOff = setOf(Command.PLAY, Command.END), verbose = true, lookEvery = 15, nextLook = 9)
         settings.write(choices)
         assertEquals(choices, settings.read())
     }

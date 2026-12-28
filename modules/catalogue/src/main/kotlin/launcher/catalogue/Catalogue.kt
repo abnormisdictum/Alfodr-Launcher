@@ -8,6 +8,7 @@ import launcher.contracts.AppKind
 import launcher.contracts.AppTool
 import launcher.contracts.Domain
 import launcher.contracts.Link
+import launcher.contracts.Meant
 import launcher.contracts.Problem
 import launcher.contracts.Shortcut
 import launcher.contracts.Tool
@@ -34,8 +35,8 @@ class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = Loca
     /** The part of the phone that [call] is about, if any. */
     fun domainOf(call: ToolCall): Domain? = lentAs(call.tool)?.domain ?: offers.domainOf(call.tool)
 
-    /** The action a simple command asks for, or null when it takes an AI to understand it. */
-    fun command(said: String): Action? = commands.read(said)
+    /** The action that a fixed phrase asks for, or null when what was said in it makes no sense for that. */
+    fun command(meant: Meant): Action? = commands.read(meant)
 
     /** The action a model asks for. */
     fun action(call: ToolCall): Action = lentAs(call.tool)?.let { useOf(it, call.values) } ?: offers.action(call)
