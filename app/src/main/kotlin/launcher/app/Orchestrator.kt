@@ -114,6 +114,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Another app says that something changed in it. */
     fun take(news: News) {
         run {
+            modules.note("${news.app} has news: ${news.uri}")
             when (news.uri) {
                 AppNews.RINGING -> rang(calls.caller(news))
                 AppNews.OTHERS -> calls.follow()

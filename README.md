@@ -93,6 +93,8 @@ Other GGUF models, Moonshine and Whisper models and Supertonic voices work too: 
 
 The build itself guards two of these. `./gradlew checkRules` fails when Kotlin code outside `connection` uses the network, or when a module depends on another module.
 
+The build also refuses functions that Android doesn't have, or that are newer than Android 10. For that, every module has to be an Android library (`com.android.library`), and none may use `org.json` from Maven, which has functions that Android lacks.
+
 **How your data is kept safe**
 
 - `connection` refuses every address but your server's, and follows no redirects away from it. The only others are for models and updates you asked for.

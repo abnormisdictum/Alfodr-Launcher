@@ -5,21 +5,12 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 plugins {
     id("com.android.application") version "9.5.3" apply false
     id("com.android.library") version "9.5.3" apply false
-    id("com.android.lint") version "9.5.3" apply false
-    id("org.jetbrains.kotlin.jvm") version "2.4.21" apply false
+    id("org.jetbrains.kotlin.jvm") version "2.4.21" apply false // sets the version of Kotlin that every module is built with
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
 }
 
 // What every module shares, so that a module's own build file only says what is special about it.
 subprojects {
-    pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
-        pluginManager.apply("com.android.lint") // without it, lint passes over these modules
-        dependencies {
-            // Android has org.json built in; these modules only need it to compile and to be tested.
-            "compileOnly"("org.json:json:20261213")
-            "testImplementation"("org.json:json:20261213")
-        }
-    }
     pluginManager.withPlugin("com.android.library") {
         extensions.configure<LibraryExtension> {
             namespace = "launcher.${project.name}"
@@ -27,7 +18,11 @@ subprojects {
             defaultConfig { minSdk = 29 }
             testOptions { unitTests.isIncludeAndroidResources = true }
         }
-        dependencies { "testImplementation"("org.robolectric:robolectric:4.18.1") }
+        dependencies {
+            "testImplementation"("org.robolectric:robolectric:4.18.1")
+            // Android's own code, as it is on the oldest Android the app runs on. Without it the tests would meet empty stand-ins for org.json.
+            "testImplementation"("org.robolectric:android-all:10-robolectric-5803371")
+        }
     }
     if (path.startsWith(":modules:")) afterEvaluate {
         dependencies {

@@ -14,11 +14,15 @@ class Surroundings(context: Context) {
     /** Whether sound goes to something other than the phone's own speaker. Android doesn't tell a Bluetooth headset from a car. */
     val headset: Boolean get() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in HEADSETS }
 
-    /** Whether the launcher may speak up now, for someone who wants it to say [who] calls. */
-    fun maySpeak(who: SayWho): Boolean = !quiet() && !inCall() && when (who) {
-        SayWho.ALWAYS -> headset || !muted()
-        SayWho.HEADSET -> headset
-        SayWho.NEVER -> false
+    /** Why the launcher may not speak up now, for someone who wants it to say [who] calls; null when it may. */
+    fun whySilent(who: SayWho): String? = when {
+        who == SayWho.NEVER -> "names are never said"
+        quiet() -> "Do Not Disturb is on"
+        inCall() -> "another call is going on"
+        headset -> null
+        who == SayWho.HEADSET -> "no headset is connected"
+        muted() -> "the phone is muted"
+        else -> null
     }
 
     private fun quiet() = notifications.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL

@@ -111,7 +111,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val location = slot("Location") { Location(context) }
     val media = slot("Music control") { Media(context, ComponentName(context, Listener::class.java)) }
     val appTools = slot("Tools of other apps") { AppTools(context, ::note) }
-    val news = slot("News of other apps") { AppNews(context, appTools.use { it }, ::note) }
+    val news = slot("News of other apps") { AppNews(context, appTools.use { it }) { note(it) } }
     val maildroid = slot("MailDaemon") { Maildroid { tool, arguments, looks -> appTools.use { it.use(Maildroid.DOOR, tool, arguments, looks) } } }
     val phoneStatus = slot("Phone status") { Status(context) }
     val calls = slot("Calls") { Calls(context) }

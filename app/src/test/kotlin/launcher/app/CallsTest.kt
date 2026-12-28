@@ -144,20 +144,20 @@ class CallsTest {
 
     @Test fun `stays silent when that is polite`() {
         val now = Surroundings(app)
-        assertTrue(now.maySpeak(SayWho.ALWAYS))
-        assertFalse("nobody wears a headset", now.maySpeak(SayWho.HEADSET))
+        assertNull(now.whySilent(SayWho.ALWAYS))
+        assertEquals("no headset is connected", now.whySilent(SayWho.HEADSET))
         audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
-        assertFalse(now.maySpeak(SayWho.ALWAYS))
+        assertEquals("the phone is muted", now.whySilent(SayWho.ALWAYS))
         shadowOf(audio).setOutputDevices(listOf(AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_WIRED_HEADSET).build()))
-        assertTrue(now.maySpeak(SayWho.HEADSET))
-        assertFalse(now.maySpeak(SayWho.NEVER))
+        assertNull(now.whySilent(SayWho.HEADSET))
+        assertEquals("names are never said", now.whySilent(SayWho.NEVER))
         audio.mode = AudioManager.MODE_IN_CALL
-        assertFalse(now.maySpeak(SayWho.ALWAYS))
+        assertEquals("another call is going on", now.whySilent(SayWho.ALWAYS))
         audio.mode = AudioManager.MODE_NORMAL
         val notifications = app.getSystemService(NotificationManager::class.java)
         shadowOf(notifications).setNotificationPolicyAccessGranted(true)
         notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-        assertFalse(now.maySpeak(SayWho.ALWAYS))
+        assertEquals("Do Not Disturb is on", now.whySilent(SayWho.ALWAYS))
     }
 
     @Test fun `says and shows nothing while it shouldn't`() {

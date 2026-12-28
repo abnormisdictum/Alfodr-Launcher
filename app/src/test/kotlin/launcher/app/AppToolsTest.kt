@@ -199,9 +199,12 @@ class AppToolsTest {
     @Test fun `follows only the news that are wanted and switched on, and asks who calls`() {
         val fake = FakeLender("{}")
         installLender(context, fake)
-        val news = AppNews(context, tools) { _, _ -> }
-        news.follow(setOf(AppNews.RINGING))
-        assertTrue("nothing is switched on there", fake.listening.isEmpty())
+        val noted = mutableListOf<String>()
+        val news = AppNews(context, tools, noted::add)
+        repeat(2) { news.follow(setOf(AppNews.RINGING)) }
+        assertEquals("the log says it once", 1, noted.size)
+        assertEquals("it listens for the switch", "{\"resourcesListChanged\":true,\"resourceSubscriptions\":[]}", fake.listening.last().getJSONObject("params").getJSONObject("notifications").toString())
+        fake.listening.clear()
         fake.news = mapOf(AppNews.RINGING to """{"id":"c1","name":"Sam","relation":"Brother","state":"ringing"}""", "freewill://phone/missed" to "{}")
         news.follow(setOf(AppNews.RINGING))
         assertEquals("""["freewill://phone/ringing"]""", fake.listening.single().getJSONObject("params").getJSONObject("notifications").getJSONArray("resourceSubscriptions").toString().replace("\\/", "/"))

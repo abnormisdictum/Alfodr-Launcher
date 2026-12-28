@@ -28,7 +28,12 @@ class CallKeeper(private val modules: Modules, private val phone: Phone, private
     /** Who calls, now that [news] came; null when nobody does any more. */
     suspend fun caller(news: News): Caller? = modules.news.useAside { it.caller(news) }?.takeIf(Caller::ringing)
 
-    fun maySpeak(): Boolean = modules.surroundings.use { it.maySpeak(choices().sayWho) }
+    /** Whether the launcher may say now who calls. The log tells why not. */
+    fun maySpeak(): Boolean {
+        val why = modules.surroundings.use { it.whySilent(choices().sayWho) } ?: return true
+        modules.note("A call isn't announced: $why")
+        return false
+    }
 
     /** Shows and says that [caller] calls, and gives what the person answers aloud; null when they don't. */
     suspend fun announce(caller: Caller): CallAnswer? {
@@ -37,7 +42,8 @@ class CallKeeper(private val modules: Modules, private val phone: Phone, private
         val hears = hears()
         delay(RINGS_MS)
         // The launcher never speaks while the person talks with it.
-        if (view.value.doing.isNotEmpty()) return null
+        if (view.value.doing.isNotEmpty()) return null.also { modules.note("A call isn't announced: the launcher is busy") }
+        modules.note("A call is announced, and the launcher ${if (hears) "listens" else "doesn't listen"}")
         pause(caller)
         voice.say(announcement(ringing, hears))
         return if (hears) voice.listen(patience = PATIENCE_S)?.let(::callAnswer)?.takeIf { it in ringing.answers } else null
