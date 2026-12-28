@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.database.Cursor
 import android.media.AudioManager
 import android.net.Uri
@@ -27,22 +28,29 @@ class Calls(private val context: Context) {
 
     /** Calls [person], from [sim] if one is given. False when the phone app was only opened with the number: Android leaves emergency numbers and codes to it. */
     fun call(person: Person, sim: Sim?, speaker: Boolean): Boolean = allowed("make calls") {
+        val number = Uri.fromParts("tel", person.number, null)
         val atOnce = person.number.none { it in "*#" } && !isEmergency(person.number)
-        val intent = Intent(if (atOnce) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.fromParts("tel", person.number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (sim != null) intent.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, line(sim))
-        if (speaker) intent.putExtra(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true)
-        try {
-            context.startActivity(intent)
-        } catch (missing: ActivityNotFoundException) {
-            throw Problem("This device can't make calls.", cause = missing)
-        }
+        if (atOnce) place(number, sim, speaker) else openPhoneApp(number)
         atOnce
     }
 
     fun callVoicemail(sim: Sim?) = allowed("make calls") {
-        val intent = Intent(Intent.ACTION_CALL, Uri.fromParts("voicemail", "", null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (sim != null) intent.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, line(sim))
-        context.startActivity(intent)
+        place(Uri.fromParts("voicemail", "", null), sim, speaker = false)
+    }
+
+    /** Hands the call to Android itself, which shows it in the person's own phone app. Another phone app may answer a mere wish to call, and then Android asks which one to use. */
+    private fun place(number: Uri, sim: Sim?, speaker: Boolean) {
+        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) throw Problem("This device can't make calls.")
+        val extras = Bundle()
+        if (sim != null) extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, line(sim))
+        if (speaker) extras.putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true)
+        telecom.placeCall(number, extras)
+    }
+
+    private fun openPhoneApp(number: Uri) = try {
+        context.startActivity(Intent(Intent.ACTION_DIAL, number).setPackage(telecom.defaultDialerPackage).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (missing: ActivityNotFoundException) {
+        throw Problem("There is no phone app on this device.", cause = missing)
     }
 
     @Suppress("DEPRECATION") // Android has no other way for an app that isn't the phone app
