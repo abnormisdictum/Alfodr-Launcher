@@ -22,6 +22,9 @@ class Communication(private val view: MutableStateFlow<View>) {
     /** Shows [card] and waits for the choice, or null when it was dropped. */
     suspend fun choose(card: Card.Choose): Choice? = ask(card).takeIf { it.index in card.options.indices }
 
+    /** Whether the person can see now what is on the card. */
+    val seen: Boolean get() = view.value.let { it.awake && (it.onScreen || it.bubble) }
+
     fun answer(yes: Boolean) = pick(Choice(if (yes) YES else DROPPED))
 
     fun pick(choice: Choice) {
@@ -32,7 +35,7 @@ class Communication(private val view: MutableStateFlow<View>) {
     fun hear(heard: String, own: String = ""): Boolean {
         val answer = when (val card = view.value.card) {
             is Card.Confirm -> when (if (own.isEmpty()) yesOrNo(heard) else yesOrNo(heard, own)) { Said.YES -> YES; Said.NO -> DROPPED; Said.UNCLEAR -> null }
-            is Card.Choose -> whichOne(heard, card.options) ?: DROPPED.takeIf { yesOrNo(heard) == Said.NO }
+            is Card.Choose -> (words(heard) - words(own)).joinToString(" ").let { theirs -> whichOne(theirs, card.options) ?: DROPPED.takeIf { yesOrNo(theirs) == Said.NO } }
             null -> null
         }
         answer?.let { pick(Choice(it, always = saysAlways(heard))) }

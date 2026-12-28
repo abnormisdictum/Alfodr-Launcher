@@ -24,8 +24,8 @@ class AskingTest {
         assertEquals(listOf("yes" to ""), asked)
     }
 
-    @Test fun `what it hears of itself takes no try, and later it asks again three times`() = runTest {
+    @Test fun `what it hears of itself takes no try, and later it asks twice more`() = runTest {
         asking { speaking -> if (speaking) { delay(3_000); "call dad" } else null }.ask("Call Dad?", atOnce = true)
-        assertEquals(listOf("Call Dad?") + List(3) { "Please say yes or no, or tap." }, said)
+        assertEquals(listOf("Call Dad?") + List(2) { "Sorry, I didn't catch that. Say it again, or tap." }, said)
     }
 }

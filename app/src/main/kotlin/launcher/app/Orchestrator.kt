@@ -152,10 +152,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         }
     }
 
-    private suspend fun wordsFor(caller: Caller): String? {
-        voice.say("Declined. What shall I tell ${caller.name}?")
-        return voice.listen()
-    }
+    private suspend fun wordsFor(caller: Caller): String? = voice.talk("Declined. What shall I tell ${caller.name}?")
 
     /** Says and shows nothing more about the call. */
     private fun leaveCall() {
@@ -306,10 +303,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         spoken = said != null
         var words = said
         try {
-            while (words != null) {
-                aloud(words)
-                words = if (view.value.choices.keepListening && !turn.over) voice.listen() else null
-            }
+            while (words != null) words = aloud(words)
         } finally {
             spokenUntil = SystemClock.elapsedRealtime()
         }
@@ -390,12 +384,16 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         stay()
     }
 
-    /** Answers [words], and reads the answer aloud while it is written if there is a voice. */
-    private suspend fun aloud(words: String) = supervisorScope {
+    /**
+     * Answers [words], and reads the answer aloud while it is written if there is a voice. If the conversation goes on, gives
+     * what the person says next: they can say it while the end of the answer is read. Before that, a question may need the microphone.
+     */
+    private suspend fun aloud(words: String): String? = supervisorScope {
         val reader = if (hasVoice()) Reader(this, voice::say) else null
         val answer = turn.answer(words, aloud = true, reader)
-        reader?.finish(answer)
-        reader?.problem?.let { throw it }
+        val read: suspend () -> Unit = { reader?.finish(answer); reader?.problem?.let { throw it } }
+        if (!view.value.choices.keepListening || turn.over) return@supervisorScope null.also { read() }
+        if (reader == null) voice.listen() else voice.listenDuring(answer, speak = read)
     }
 
     private fun hasVoice() = view.value.choices.speakReplies && (view.value.choices.speakModel.isNotEmpty() || modules.phoneCan(Use.SPEAK))

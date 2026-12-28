@@ -43,7 +43,7 @@ class CallKeeper(private val modules: Modules, private val phone: Phone, private
         // The launcher never speaks while the person talks with it.
         if (view.value.doing.isNotEmpty()) return null.also { modules.note("A call isn't announced: the launcher is busy") }
         modules.note("A call is announced, and the launcher ${if (hears) "listens" else "doesn't listen"}")
-        return CallQuestion(voice::say, { voice.listen(patience = PATIENCE_S) }, { pause(caller) }, modules::note).ask(ringing, hears)
+        return CallQuestion(voice::say, { words -> voice.talk(words, PATIENCE_S) }, { pause(caller) }, modules::note).ask(ringing, hears)
     }
 
     /** Has the phone app do what the person chose. */

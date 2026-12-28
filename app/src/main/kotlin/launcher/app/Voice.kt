@@ -2,6 +2,7 @@ package launcher.app
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -26,8 +27,53 @@ class Voice(private val modules: Modules, private val phone: Phone, private val 
 
     /** Hears one thing said, until a pause, and gives it as text; null when nothing was said for [patience] seconds. [speaking] when the launcher talks meanwhile. */
     suspend fun listen(speaking: Boolean = false, patience: Int = Take.PATIENCE_S): String? {
-        if (!phone.allow(Access.MICROPHONE)) throw Problem("The launcher can't hear you until you allow the microphone.")
+        if (!phone.allow(Access.MICROPHONE)) throw Problem(NOT_ALLOWED)
         return record(speaking, patience)?.let { text(it) }
+    }
+
+    /** Says [words], and gives what the person says meanwhile or after it. */
+    suspend fun talk(words: String, patience: Int = Take.PATIENCE_S): String? = listenDuring(words, patience) { say(words) }
+
+    /**
+     * Hears the person from now on, while [speak] says the launcher's [own] words and for [patience] seconds after. It stops
+     * speaking once they talk. Gives what they said; null when that was nothing. With a headset, the microphone doesn't hear the launcher.
+     */
+    suspend fun listenDuring(own: String, patience: Int = Take.PATIENCE_S, speak: suspend () -> Unit): String? = coroutineScope {
+        val headset = modules.surroundings.use { it.headset }
+        val speaking = launch { speak() }
+        try {
+            if (!phone.allow(Access.MICROPHONE)) throw Problem(NOT_ALLOWED)
+            overhear(if (headset) "" else own, patience, speaking, echo = !headset)
+        } catch (deaf: Problem) {
+            // Its words are still worth hearing.
+            speaking.join()
+            throw deaf
+        } finally {
+            speaking.cancel()
+        }
+    }
+
+    private suspend fun overhear(own: String, patience: Int, speaking: Job, echo: Boolean): String? = modules.engine.use { detector ->
+        val pause = modules.settings.use { it.read() }.pause
+        detector.start()
+        done = false
+        val hush = { speaking.cancel(); modules.detail("Stopped speaking: the person talks") }
+        val ear = Overhearing(own, scope, { Take(pause, scope, patience, ::understand) }, ::understand, speaking::isActive, hush)
+        try {
+            modules.sound.use { sound ->
+                sound.microphone(echo).takeWhile { piece ->
+                    show(listening = true, loudness(piece))
+                    ear.add(piece, detector.hears(piece)) && !done
+                }.collect()
+            }
+            if (done) ear.end()
+        } catch (ended: Throwable) {
+            ear.drop()
+            throw ended
+        } finally {
+            show(listening = false)
+        }
+        ear.text
     }
 
     /** Waits for the wake word [words], calls [heard], and gives what is said next, in the same breath or after a pause: see [text]. */
@@ -103,6 +149,8 @@ class Voice(private val modules: Modules, private val phone: Phone, private val 
     private fun show(listening: Boolean, loudness: Float = 0f) = modules.communication.use { talk -> talk.show { it.copy(listening = listening, loudness = loudness) } }
 
     private companion object {
+        const val NOT_ALLOWED = "The launcher can't hear you until you allow the microphone."
+
         /** The wake word is noticed a little late, when the next words may have begun: that much sound is kept for them. */
         const val LATE_PIECES = 1
     }

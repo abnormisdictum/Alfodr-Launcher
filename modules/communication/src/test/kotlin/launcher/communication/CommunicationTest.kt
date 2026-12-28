@@ -136,10 +136,29 @@ class CommunicationTest {
         listOf("", "yes", "up", "I'll pick up the kids", "don't pick up", "Pick up, decline, or decline with a message?", "a message", "who is it").forEach { assertNull(it, callAnswer(it)) }
     }
 
-    @Test fun `asks about a call only what can be done, and only when it hears`() {
-        val sam = Caller("door", "c1", "Sam", "", true)
-        assertEquals("Sam is calling. Pick up, decline, or decline with a message?", announcement(Ringing(sam, CallAnswer.entries), asks = true))
-        assertEquals("Sam is calling. Pick up or decline?", announcement(Ringing(sam, listOf(CallAnswer.PICK_UP, CallAnswer.DECLINE)), asks = true))
-        assertEquals("Sam is calling.", announcement(Ringing(sam, CallAnswer.entries), asks = false))
+    @Test fun `asks about a call only when it hears, in words that answer nothing`() {
+        val sam = Ringing(Caller("door", "c1", "Sam", "", true), CallAnswer.entries)
+        assertEquals("Sam is calling. What shall I do?", announcement(sam, asks = true))
+        assertEquals("Sam is calling.", announcement(sam, asks = false))
+        listOf(announcement(sam, asks = true), callQuestionAgain(last = false)).forEach { own ->
+            assertNull("its own voice is no answer", callAnswer(own))
+            words(own).forEach { word -> assertNull(word, callAnswer(word)) }
+        }
+    }
+
+    @Test fun `tells the person's words from its own`() {
+        val own = "You have two appointments tomorrow. The first is at nine, with the dentist."
+        assertNull(theirs(own, own))
+        assertNull("a little heard wrongly", theirs("You have two appointments tomorrow, the fist is at nine.", own))
+        assertEquals("cancel the second one please", theirs("cancel the second one please", own))
+        assertEquals("Cancel it for me, please.", theirs("You have two. Cancel it for me, please.", own))
+        assertEquals("I will call you right back", theirs("I will call you right back", "Declined. What shall I tell Sam?"))
+        assertEquals("nothing of its own was in it", "tomorrow", theirs("tomorrow", ""))
+        assertEquals("Move it to Friday then", theirs("You have two appointments tomorrow. Move it to Friday then", own, sure = true))
+        assertNull(theirs("You have two appointments tomorrow. The first. Stop.", own))
+        val call = "Sam Okafor is calling. What shall I do?"
+        assertNull("a misheard name isn't an answer", theirs("Sam, okay.", call))
+        assertEquals("Pick up.", theirs("Sam Okafur. Pick up.", call, sure = true))
+        assertEquals("Stop.", theirs("Stop.", call))
     }
 }
