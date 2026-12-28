@@ -3,6 +3,7 @@ package launcher.communication
 import launcher.contracts.Ringing
 import launcher.contracts.Caller
 import launcher.contracts.CallAnswer
+import launcher.contracts.HeardAnswer
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
@@ -126,9 +127,12 @@ class CommunicationTest {
     }
 
     @Test fun `an answer to a call must be nothing else`() {
-        listOf("Pick up.", "Pickup", "Answer it, please", "accept the call").forEach { assertEquals(it, CallAnswer.PICK_UP, callAnswer(it)) }
-        listOf("Decline.", "Decline the call", "reject").forEach { assertEquals(it, CallAnswer.DECLINE, callAnswer(it)) }
-        listOf("Decline with a message.", "decline and send a text").forEach { assertEquals(it, CallAnswer.DECLINE_AND_WRITE, callAnswer(it)) }
+        listOf("Pick up.", "Pickup", "Answer it, please", "accept the call").forEach { assertEquals(it, HeardAnswer(CallAnswer.PICK_UP), callAnswer(it)) }
+        listOf("Decline.", "Decline the call", "reject").forEach { assertEquals(it, HeardAnswer(CallAnswer.DECLINE), callAnswer(it)) }
+        listOf("Decline with a message.", "Decline with message", "decline and send a text", "Decline with a message, please.").forEach { assertEquals(it, HeardAnswer(CallAnswer.DECLINE_AND_WRITE), callAnswer(it)) }
+        listOf("Decline with a message. I will call you right back.", "Decline with message I will call you right back.", "decline with a message saying: i will call you right back.")
+            .forEach { assertEquals(it, HeardAnswer(CallAnswer.DECLINE_AND_WRITE, "I will call you right back."), callAnswer(it)) }
+        assertEquals("a message is never an order to pick up", CallAnswer.DECLINE_AND_WRITE, callAnswer("Decline with a message: pick up the kids")?.answer)
         listOf("", "yes", "up", "I'll pick up the kids", "don't pick up", "Pick up, decline, or decline with a message?", "a message", "who is it").forEach { assertNull(it, callAnswer(it)) }
     }
 

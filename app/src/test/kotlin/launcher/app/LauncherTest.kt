@@ -3,6 +3,9 @@ package launcher.app
 import android.Manifest
 import android.app.Activity
 import android.app.Application
+import org.robolectric.shadows.ShadowActivityManager
+import android.app.ApplicationExitInfo
+import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
@@ -231,7 +234,7 @@ class LauncherTest {
         picture("answer")
     }
 
-    @Test fun `a verbose log tells what happened, without the words, and can be shared`() {
+    @Test fun `a verbose log tells what happened, without the words`() {
         choices = choices.copy(verbose = true)
         open()
         fake.wants("open_app", "app" to "Notes")
@@ -239,14 +242,39 @@ class LauncherTest {
         type("Write down my secret plan")
         answered("Marmalade.")
         go(Page.LOG)
-        waitFor("the log") { "The AI wants open_app with [app]" in view.log && "The server answered POST /v1/chat/completions" in view.log }
-        listOf("secret plan", "Marmalade", "127.0.0.1").forEach { assertFalse(it, it in view.log) }
+        waitFor("the log") { "Page LOG" in view.log }
+        val all = app.modules.logbook.use { it.read() }
+        listOf("The AI wants open_app with [app]", "The server answered POST /v1/chat/completions").forEach { assertTrue(it, it in all) }
+        listOf("secret plan", "Marmalade", "127.0.0.1").forEach { assertFalse(it, it in all) }
         picture("log")
-        while (nextStarted() != null) { }
-        rule.onNodeWithText("Share the log").performScrollTo().performClick()
-        waitFor("the choice of an app") { nextStarted()?.action == Intent.ACTION_CHOOSER }
+    }
+
+    /** The only test that shares: Android's FileProvider remembers its folder, which is another one in each test. */
+    @Test fun `clearing the log leaves nothing old, on the page or in what is shared`() {
+        val ends = shadowOf(app.getSystemService(ActivityManager::class.java))
+        fun ended(why: String, at: Long) = ends.addApplicationExitInfo(ShadowActivityManager.ApplicationExitInfoBuilder.newBuilder().setProcessName(why).setReason(ApplicationExitInfo.REASON_CRASH).setTimestamp(at).build())
+        fun shared(): String {
+            val file = File(app.cacheDir, "log/launcher-log.txt").apply { delete() }
+            rule.onNodeWithText("Share the log").performScrollTo().performClick()
+            waitFor("the choice of an app") { nextStarted()?.action == Intent.ACTION_CHOOSER }
+            return file.readText()
+        }
+        open()
+        ended("an old end", System.currentTimeMillis() - 5_000)
+        app.modules.note("An old note")
+        go(Page.LOG)
+        waitFor("the old note") { rule.onAllNodesWithText("An old note", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shared().let { assertTrue(it, "An old note" in it && "an old end" in it) }
         rule.onNodeWithText("Clear it").performScrollTo().performClick()
-        waitFor("an empty log") { "open_app" !in view.log }
+        waitFor("a sign that it worked") { rule.onAllNodesWithText("The log is cleared.").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Nothing yet.").assertExists()
+        picture("log-cleared")
+        shared().let { assertFalse(it, "old note" in it || "old end" in it) }
+        ended("a new end", System.currentTimeMillis() + 5_000)
+        app.modules.note("A new note")
+        shared().let { assertTrue(it, "A new note" in it && "a new end" in it) }
+        go(Page.SETTINGS)
+        waitFor("no notice elsewhere") { view.notice.isEmpty() }
     }
 
     private val helper = Agent("a1", "Home helper")
