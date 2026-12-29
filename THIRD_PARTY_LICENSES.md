@@ -33,7 +33,7 @@ All are under the [Apache-2.0](modules/engine/src/main/assets/licenses/sherpa-on
 |---|---|
 | [Jetpack Compose](https://developer.android.com/jetpack/androidx/releases/compose) with Material 3 | `drawing`: every screen |
 | [AndroidX Activity](https://developer.android.com/jetpack/androidx/releases/activity) | `app`: [`MainActivity.kt`](app/src/main/kotlin/launcher/app/MainActivity.kt) |
-| [AndroidX Core](https://developer.android.com/jetpack/androidx/releases/core) | `drawing`, `files`, `logbook` |
+| [AndroidX Core](https://developer.android.com/jetpack/androidx/releases/core) | `drawing`, `files`, `logbook`, `updates` |
 | Other [AndroidX](https://github.com/androidx/androidx) libraries, such as Lifecycle and SavedState | Come with Compose and Activity |
 | [Kotlin](https://github.com/JetBrains/kotlin) standard library | All Kotlin code |
 | [Kotlin coroutines](https://github.com/Kotlin/kotlinx.coroutines) | `contracts`, and through it `app` and the modules |
