@@ -37,7 +37,7 @@ class CatalogueTest {
     private val all = Access.entries.toSet()
 
     @Test fun `a tool of another app takes the place of its own, and others come along`() {
-        val phone = App("org.phone", "FreeWill Phone")
+        val phone = App("org.phone", "Gjallarhorn Phone")
         val find = AppTool(phone, "door", Tool("find_contact", "Theirs.", mapOf("who" to "")), "Find", Domain.CONTACTS, looks = true)
         val join = AppTool(phone, "door", Tool("join_contacts", "Joins.", mapOf("person" to "", "note" to ""), setOf("note")), "Join", Domain.CONTACTS, looks = false)
         lent = listOf(find, join)

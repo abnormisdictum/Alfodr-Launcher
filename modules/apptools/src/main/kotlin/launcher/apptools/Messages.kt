@@ -23,7 +23,7 @@ internal fun callRequest(tool: String, arguments: JSONObject, launcher: String, 
 internal fun request(method: String, params: JSONObject, launcher: String, once: String = "", callId: String = ""): JSONObject {
     val about = JSONObject()
         .put("io.modelcontextprotocol/protocolVersion", VERSION)
-        .put("io.modelcontextprotocol/clientInfo", JSONObject().put("name", "LocalAI Launcher").put("version", launcher))
+        .put("io.modelcontextprotocol/clientInfo", JSONObject().put("name", "Alfodr Launcher").put("version", launcher))
         .put("io.modelcontextprotocol/clientCapabilities", JSONObject())
     if (once.isNotEmpty()) about.put("${OWN}requestId", once)
     if (callId.isNotEmpty()) about.put("${OWN}callId", callId)

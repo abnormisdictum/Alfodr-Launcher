@@ -2,14 +2,14 @@
 
 <img src="docs/line.svg" width="96" alt="">
 
-# LocalAI Launcher
+# Alfodr Launcher
 
 **An Android home screen that you talk or type to.**<br>
 It runs on your own [LocalAI](https://localai.io) server, and talks to that one server only.
 
-[![Build](https://github.com/abnormisdictum/LocalAI-Android-Launcher/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/abnormisdictum/LocalAI-Android-Launcher/actions/workflows/android.yml)
-[![Release](https://img.shields.io/github/v/release/abnormisdictum/LocalAI-Android-Launcher)](https://github.com/abnormisdictum/LocalAI-Android-Launcher/releases/latest)
-[![License](https://img.shields.io/github/license/abnormisdictum/LocalAI-Android-Launcher)](LICENSE)
+[![Build](https://github.com/abnormisdictum/Alfodr-Launcher/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/abnormisdictum/Alfodr-Launcher/actions/workflows/android.yml)
+[![Release](https://img.shields.io/github/v/release/abnormisdictum/Alfodr-Launcher)](https://github.com/abnormisdictum/Alfodr-Launcher/releases/latest)
+[![License](https://img.shields.io/github/license/abnormisdictum/Alfodr-Launcher)](LICENSE)
 
 [Features](#features) · [Install](#install) · [Principles](#principles) · [Exceptions](#exceptions) · [Code](#the-code) · [Build](#build) · [Licenses](#licenses)
 
@@ -25,7 +25,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Wake word** | Your own words, such as "Hey Luna". Heard on the phone, and off until you turn it on. |
 | **Bubble** | Stays with you over other apps when you open one by voice. |
 | **Assistant** | Can be the phone's digital assistant: the gesture opens it, listening. |
-| **Says who calls** | With FreeWill Phone. Pick up, decline, or decline with a message, by voice or tap. You choose when it speaks, also with a tile in the quick settings. |
+| **Says who calls** | With Gjallarhorn Phone. Pick up, decline, or decline with a message, by voice or tap. You choose when it speaks, also with a tile in the quick settings. |
 | **Model or agent** | Talk to an AI model, or straight to an agent you made in LocalAI, with its own tools and Knowledge. |
 | **Your way** | Write how the AI should talk and behave. A bulb can show what it thought and which tools it used. |
 
@@ -54,7 +54,7 @@ Not there yet: pressing Send in other apps, and two-person translation.
 
 You need Android 10 or later on a 64-bit ARM phone, and a LocalAI server or a model on the phone.
 
-1. Download an APK from the [latest release](https://github.com/abnormisdictum/LocalAI-Android-Launcher/releases/latest) and open it.
+1. Download an APK from the [latest release](https://github.com/abnormisdictum/Alfodr-Launcher/releases/latest) and open it.
 
    | Edition | Reads texts and notifications | Google Play Protect |
    |---|---|---|
@@ -213,7 +213,7 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 | `calls`, `sims` | Calls, and telling SIM cards apart |
 | `texts`, `notifications` | SMS, and what waits in the notifications |
 | `contacts`, `calendar` | People and events |
-| `apptools` | Talks to MailDaemon and the FreeWill apps, only on this phone |
+| `apptools` | Talks to MailDaemon, Gjallarhorn Phone and Hermoder Messenger, only on this phone |
 | `maildroid` | Email through the MailDaemon app |
 | `assistant`, `tile` | Being the digital assistant, and the tile in the quick settings |
 | `surroundings` | Whether this is a moment to speak up: headset, do not disturb, a call |
@@ -229,8 +229,8 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 You need **JDK 21** and the **Android SDK** with its licenses accepted. Gradle fetches the rest, including the NDK, CMake and the source of the AI engine.
 
 ```bash
-git clone https://github.com/abnormisdictum/LocalAI-Android-Launcher.git
-cd LocalAI-Android-Launcher
+git clone https://github.com/abnormisdictum/Alfodr-Launcher.git
+cd Alfodr-Launcher
 export ANDROID_HOME=/path/to/your/android-sdk
 
 ./gradlew assembleRelease                         # full edition
@@ -280,6 +280,6 @@ The build checks every library against its SHA-256 in [`verification-metadata.xm
 
 ## Licenses
 
-LocalAI Launcher is free software under the [GPL-3.0](LICENSE).
+Alfodr Launcher is free software under the [GPL-3.0](LICENSE).
 
 It is built on the work of others, above all [llama.cpp](https://github.com/ggml-org/llama.cpp), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [ONNX Runtime](https://github.com/microsoft/onnxruntime), [Silero VAD](https://github.com/snakers4/silero-vad) and [Jetpack Compose](https://developer.android.com/compose). **[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)** lists every part, its license, and the code that uses it.

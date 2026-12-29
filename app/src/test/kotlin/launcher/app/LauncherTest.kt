@@ -808,7 +808,7 @@ class LauncherTest {
         assertTrue("\"id\":\"12\"" in (view.card as Card.Confirm).details.first().second)
         app.orchestrator.on(Event.Answer(true))
         asked("Change a contact?")
-        assertEquals(listOf("Person" to "Sam Okafor", "Old" to "(nothing)", "New" to "555 0163", "App" to "FreeWill Phone"), (view.card as Card.Confirm).details)
+        assertEquals(listOf("Person" to "Sam Okafor", "Old" to "(nothing)", "New" to "555 0163", "App" to "Gjallarhorn Phone"), (view.card as Card.Confirm).details)
         picture("app-tool")
         assertTrue(lender.asked.none { it.first == "change_contact" })
         app.orchestrator.on(Event.Answer(true))

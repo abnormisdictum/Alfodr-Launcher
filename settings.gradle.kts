@@ -24,7 +24,7 @@ dependencyResolutionManagement {
         }
     }
 }
-rootProject.name = "LocalAILauncher"
+rootProject.name = "AlfodrLauncher"
 
 include(":contracts", ":app")
 // Every folder in modules/ is one feature. A module may use :contracts and nothing else of ours.
