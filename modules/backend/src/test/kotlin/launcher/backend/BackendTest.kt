@@ -144,6 +144,25 @@ class BackendTest {
         assertEquals(listOf(true, false, false), asked)
     }
 
+    /** As LocalAI sends it when its voice model crashes after the answer began. */
+    private fun crashed(vararg samples: Float) = encodeWav(Sound(samples, 24_000)).also { it.fill(-1, 40, 44) } +
+        """{"error":{"code":500,"message":"rpc error: code = Unavailable desc = error reading from server: EOF","type":""}}""".plus("\n").toByteArray()
+
+    @Test fun `an error in the place of sound is told, not played`() {
+        for (before in listOf(floatArrayOf(), FloatArray(100) { 0.5f })) {
+            val told = assertThrows(Problem::class.java) { readWav(crashed(*before).inputStream()) { error("nothing to play") } }
+            assertEquals("The server's voice model failed: rpc error: code = Unavailable desc = error reading from server: EOF", told.message)
+        }
+    }
+
+    @Test fun `a voice that crashes while it streams is asked for all of its sound`() = runBlocking {
+        val wire = object : Wire {
+            override suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T =
+                read((if (JSONObject(request.body!!.decodeToString()).getBoolean("stream")) crashed() else encodeWav(Sound(floatArrayOf(0.5f), 16_000))).inputStream())
+        }
+        assertEquals(0.5f, spoken(ServerMind(wire, models)).single().samples.single(), 0.001f)
+    }
+
     @Test fun `a server that is away is not asked twice`() {
         var asked = 0
         val wire = object : Wire { override suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T { asked++; throw Problem("away", unreachable = true) } }

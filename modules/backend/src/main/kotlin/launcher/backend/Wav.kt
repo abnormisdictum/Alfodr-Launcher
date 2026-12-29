@@ -49,11 +49,23 @@ private fun readSound(file: InputStream, format: Format, size: Int, onSound: (So
     var have = 0
     while (have < whole) {
         val piece = file.atMost(minOf(format.rate / 10 * format.frame, whole - have))
+        failure(piece)?.let { throw it }
         if (piece.remaining() < format.frame) break
         have += piece.remaining()
         onSound(Sound(readSamples(piece, format), format.rate))
     }
     if (have == 0) throw EOFException()
+}
+
+/**
+ * What went wrong when [piece] holds an error instead of sound; null when it is sound. LocalAI begins its answer before the
+ * voice is made. When its voice model fails after that, the error follows as text, which would be heard as a thud.
+ */
+private fun failure(piece: ByteBuffer): Problem? {
+    val text = String(piece.array(), 0, piece.remaining(), Charsets.ISO_8859_1)
+    if (ERROR !in text) return null
+    val message = Regex("\"message\":\"((?:[^\"\\\\]|\\\\.)*)").find(text)?.groupValues?.get(1).orEmpty()
+    return Problem("The server's voice model failed: $message")
 }
 
 private fun readSamples(data: ByteBuffer, format: Format): FloatArray = when {
@@ -84,6 +96,7 @@ private fun InputStream.atMost(count: Int): ByteBuffer {
 }
 
 private const val FLOAT = 3
+private const val ERROR = "{\"error\":"
 
 /** What a file says about itself before its sound is never this long. */
 private const val MOST_ABOUT = 1_000_000
