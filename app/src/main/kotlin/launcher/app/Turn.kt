@@ -3,6 +3,7 @@ package launcher.app
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import launcher.backend.AGENT_OPENING
 import launcher.backend.askedWrongly
 import launcher.backend.endingInWords
 import launcher.backend.phoneBriefing
@@ -11,9 +12,11 @@ import launcher.backend.phoneCorrection
 import launcher.backend.phoneRefusal
 import launcher.backend.phoneReminder
 import launcher.backend.phoneResult
+import launcher.backend.phoneRules
 import launcher.backend.toolsInWords
 import launcher.backend.withoutPhoneCall
 import launcher.contracts.Action
+import launcher.contracts.AgentText
 import launcher.contracts.Asks
 import launcher.contracts.Chat
 import launcher.contracts.Domain
@@ -103,7 +106,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         takenIn = maxOf(takenIn, Whose.STRANGE)
         var message = Outcome((if (goesOn(aloud)) endingInWords() else "") + (if (talk.begun) briefing() else phoneReminder(domains())) + words)
         var about: Domain? = null
-        var corrected = false
+        var handedBack = 0
         val asks = modules.settings.use { it.read() }.asks
         repeat(MOST_STEPS) {
             val outcome = doer.perform(Action.AskAgent(talk.id, message.text, about, asks, message.file, message.pictures), aloud, if (mayHave(about, asks)) Whose.STRANGE else message.words, thinks(), writing(reader))
@@ -111,10 +114,10 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
             if (message.words == Whose.PRIVATE) shared = shared + setOfNotNull(about)
             val answer = outcome.text
             showWriting("")
-            if (!corrected && askedWrongly(answer)) {
-                modules.detail("The agent asked the phone in a way that it doesn't understand, and is told how")
-                corrected = true
-                message = Outcome(phoneCorrection())
+            if (askedWrongly(answer)) {
+                if (handedBack++ == MOST_HANDED_BACK) throw Problem("Your agent tried to use a tool, but in a way that doesn't work. Please ask again.")
+                modules.detail("The agent wrote a tool in a way that does nothing, and is told how")
+                message = Outcome(phoneCorrection(answer))
                 about = null
                 return@repeat
             }
@@ -204,7 +207,10 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
 
     private fun domains() = modules.catalogue.use { it.domains(phone.offered) }
 
-    private fun briefing() = phoneBriefing(domains(), modules.settings.use { it.read() }.wishes)
+    private fun briefing() = modules.settings.use { it.read() }.let { phoneBriefing(it.agentOpening.ifEmpty { AGENT_OPENING }, domains(), it.wishes) }
+
+    /** What the agent is told besides the person's own words: what they may change, and what always goes with it. */
+    fun agentText() = AgentText(AGENT_OPENING, atStart = phoneRules(domains()), later = phoneReminder(domains()).trim(), goingOn = endingInWords().trim())
 
     /** Lets the AI answer, and does what it asks for in between, a few times at most. */
     private suspend fun think(aloud: Boolean, reader: Reader?): String {
@@ -313,6 +319,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
 
     private companion object {
         const val MOST_STEPS = 12
+        const val MOST_HANDED_BACK = 2
         const val MOST_LETTERS = 20_000
         const val MOST_LINES = 20
         const val FEW_LINES = 5

@@ -54,6 +54,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         calendarsOff = text("calendarsOff").split(' ').mapNotNull(String::toLongOrNull).toSet(),
         calendarToFill = text("calendarToFill").toLongOrNull(),
         agent = text("agent").ifEmpty { null }?.let { Agent(it, text("agentName"), text("agentProject")) },
+        agentOpening = text("agentOpening"),
         agentChat = text("agentTalk"),
         agentChatAt = store.getLong("agentChatAt", 0),
         switches = Access.entries.filter { store.contains("may.$it") }.associateWith { store.getBoolean("may.$it", false) },
@@ -102,6 +103,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putString("agent", choices.agent?.id)
         putString("agentName", choices.agent?.name)
         putString("agentProject", choices.agent?.project)
+        putString("agentOpening", choices.agentOpening)
         putString("agentTalk", choices.agentChat)
         putLong("agentChatAt", choices.agentChatAt)
         choices.switches.forEach { (access, on) -> putBoolean("may.$access", on) }
