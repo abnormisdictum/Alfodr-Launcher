@@ -35,6 +35,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Works without AI too** | Turn on "Fixed phrases" in Settings, and simple commands such as "set a timer for 9 minutes" are done at once, without the AI. Change the phrases there, or add your own. |
 | **Asks first** | Calls, messages, calendar changes and anything it should remember wait for your yes, by voice or tap. So does whatever an AI wants to end, clear or replace, and private things from the phone before an AI on your server gets them. |
 | **Asks which one, once** | Several SIM cards, numbers or apps? Answer "Always", and it remembers. |
+| **Its companion apps** | With [Gjallarhorn Phone](https://github.com/abnormisdictum/Gjallarhorn-Phone) and [Hermoder Messenger](https://github.com/abnormisdictum/Hermoder-Messenger) it can also work with your contacts, call history and texts, as far as you switch that on in each app. |
 | **Email** | Search, read, sort and send through [MailDaemon](https://github.com/abnormisdictum/maildaemon-android). With other mail apps it fills in the email, and you press Send. |
 | **Translation** | Messages in another language, shown in both before they go. Also for text you select in any app. |
 
