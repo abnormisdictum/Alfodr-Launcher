@@ -13,10 +13,11 @@ class PhoneWordsTest {
     private val domains = listOf(Domain.CALLS, Domain.CLOCK)
 
     @Test fun `tells an agent what the phone can do`() {
-        val briefing = phoneBriefing(domains, "Be brief.")
+        val briefing = phoneBriefing("You are Luna.", domains, "Be brief.")
+        assertTrue(briefing.startsWith("You are Luna.\n" + phoneRules(domains)))
         assertTrue("Areas: calls (also who called), clock (alarms, timers, reminders)." in briefing)
         assertTrue("How the user wants you to be: Be brief.\n" in briefing && briefing.endsWith("User: "))
-        assertTrue("How the user" !in phoneBriefing(domains, ""))
+        assertTrue("How the user" !in phoneBriefing(AGENT_OPENING, domains, ""))
     }
 
     @Test fun `reminds an agent of the phone, and how to end a conversation`() {
@@ -33,21 +34,34 @@ class PhoneWordsTest {
         assertEquals("$lines\nSIM cards: Work, Home\n$last", toolsInWords(listOf(call), "SIM cards: Work, Home"))
         assertEquals("$lines\n$last", toolsInWords(listOf(call), ""))
         assertTrue("person is missing.\nThe tool is: $lines\n" in phoneRefusal("person is missing.", call))
-        assertEquals("Phone's result: not done. There is no tool x.", phoneRefusal("There is no tool x.", null))
+        assertEquals("Phone's result: not done. There is no tool x. If one of your own tools fits, call it now, without PHONE.", phoneRefusal("There is no tool x.", null))
     }
 
     @Test fun `finds what an agent wants from the phone`() {
         val wanted = ToolCall("PHONE", "send_message", mapOf("person" to "Dad", "message" to "I'm {late}"))
         val old = """PHONE {"tool":"send_message","values":{"person":"Dad","message":"I'm {late}"}}"""
         listOf(call, "Sure.\n$call", "```\n$call\n```", "**$call", "PHONE messages\n$call", call.replace("PHONE", "PHONE messages"), call.replace("person", "person?"), old).forEach { assertEquals(it, wanted, phoneCall(it)) }
-        listOf("PHONE calendar", "PHONE: calendar", "`PHONE calendar`", "PHONE calendar friday").forEach { assertEquals(it, ToolCall("PHONE", "calendar", emptyMap()), phoneCall(it)) }
+        listOf("PHONE calendar", "PHONE: calendar", "`PHONE calendar`", "PHONE calendar friday", "You: PHONE calendar").forEach { assertEquals(it, ToolCall("PHONE", "calendar", emptyMap()), phoneCall(it)) }
         listOf("Your PHONE is fine.", "PHONE is on", "PHONE {broken", "").forEach { assertNull(it, phoneCall(it)) }
     }
 
-    @Test fun `notices an agent that wants the phone but asks in another way`() {
-        listOf("PHONE {broken", "PHONE call {broken", "I tried to use a tool that is not available (read_mail). Please try again.", "The model called a tool that is not available (search_phone_tools).").forEach { assertTrue(it, askedWrongly(it)) }
-        listOf(call, "Your PHONE is fine.", "It rains.", "").forEach { assertTrue(it, !askedWrongly(it)) }
-        assertTrue("PHONE email" in phoneCorrection())
+    /** What a real model wrote instead of using its own tools, and what else does nothing. */
+    private val wrong = listOf(
+        """PHONE homeassistant__HassTurnOn {"area":"kitchen","domain":"light"}""", "PHONE HassTurnOff {domain: \"light\"}", "PHONE light.turn_on kitchen", "PHONE home-assistant", "PHONE homeassistant", "PHONE Turn on the light", "You: PHONE GetLiveContext\nIt is 72 degrees.",
+        """homeassistant__HassTurnOn{"area":"kitchen"}""", "call homeassistant__GetLiveContext{}", "call:my-home__GetLiveContext{}", "declaration:home_2__GetLiveContext{}", "`homeassistant__GetLiveContext`",
+    )
+
+    @Test fun `notices an agent that writes a tool in a way that does nothing`() {
+        val refused = listOf("PHONE {broken", "PHONE call {broken", "I tried to use a tool that is not available (read_mail). Please try again.", "The model called a tool that is not available (search_phone_tools).")
+        (wrong + refused).forEach { assertTrue(it, askedWrongly(it)) }
+        listOf(call, "$call\nhomeassistant__GetLiveContext{}", "Your PHONE is fine.", "PHONES are on.", "It rains.", "__Rain__ at noon.", "Use snake_case__here", "").forEach { assertTrue(it, !askedWrongly(it)) }
+        wrong.forEach { assertTrue("If one of your own tools fits" in phoneCorrection(it)) }
+        refused.forEach { assertTrue(phoneCorrection(it).startsWith("Nothing reached the phone.")) }
+    }
+
+    @Test fun `never shows what does nothing, nor what the agent made up after it`() {
+        wrong.forEach { assertEquals(it, "", withoutPhoneCall(it)) }
+        assertEquals("One moment.", withoutPhoneCall("One moment.\nPHONE GetLiveContext\nIt is 72 degrees."))
     }
 
     @Test fun `never shows such a line, also while it is written`() {

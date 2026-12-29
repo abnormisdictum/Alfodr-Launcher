@@ -517,16 +517,65 @@ class LauncherTest {
         choices = choices.copy(agent = helper, verbose = true)
         open()
         val refused = "I tried to use a tool that is not available (search_phone_tools). Please try again."
-        fake.agentReplies += listOf(refused, """PHONE {"tool":"search_phone_tools","values":{"domain":"email"}}""", "It works.", refused, refused)
+        fake.agentReplies += listOf(refused, """PHONE {"tool":"search_phone_tools","values":{"domain":"email"}}""", "It works.", refused, refused, refused)
         type("I wonder what is in my mail")
         answered("It works.")
         assertTrue(fake.agentWasTold()[1].startsWith("Nothing reached the phone."))
         assertTrue("PHONE open_mail_app " in fake.agentWasTold()[2])
         type("I wonder about it once more")
-        answered(refused)
-        assertEquals("told only once for each request", 5, fake.agentWasTold().size)
+        waitFor("what is wrong") { "in a way that doesn't work" in view.notice }
+        assertTrue("never shown", view.lines.none { "not available" in it.text })
+        assertEquals("told twice for each request at most", 6, fake.agentWasTold().size)
         go(Page.LOG)
         waitFor("the log") { "is told how" in view.log && "wants nothing from the phone" in view.log }
+    }
+
+    @Test fun `an agent that asks the phone for its own tools gets that back, and nobody sees it`() {
+        choices = choices.copy(agent = helper)
+        open()
+        fake.agentReplies += listOf("PHONE homeassistant__HassTurnOn {\"area\":\"kitchen\"}\nThe light is on.", "call homeassistant__HassTurnOn{}", "The kitchen light is on now.")
+        type("Turn on the kitchen light")
+        answered("The kitchen light is on now.")
+        assertTrue(fake.agentWasTold().drop(1).let { told -> told.size == 2 && told.all { "If one of your own tools fits" in it } })
+        assertEquals(2, view.lines.size)
+        fake.agentReplies += listOf("PHONE turn_on_light {}", "It is on.")
+        type("Turn on the hallway light")
+        answered("It is on.")
+        assertTrue("If one of your own tools fits" in fake.agentWasTold().last())
+    }
+
+    @Test fun `the person changes what the agent is told, which begins a new chat, and puts the original back`() {
+        choices = choices.copy(agent = helper, wishes = "Be cheerful.", keepListening = true)
+        open()
+        fake.agentReplies += listOf("Rain.", "Snow.", "Sun.")
+        type("Will it rain tomorrow?")
+        answered("Rain.")
+        val original = "You are the voice assistant on the user's phone"
+        assertTrue(fake.agentWasTold().last().startsWith(original))
+        go(Page.AGENT_TEXT)
+        waitFor("the text") { view.agentText.opening.startsWith(original) }
+        rule.waitForIdle()
+        listOf("PHONE calendar", "Be cheerful.", "Just answer.", "end_conversation").forEach { rule.onNodeWithText(it, substring = true).assertExists() }
+        picture("agent-text")
+        rule.onNodeWithText("At the start of a chat").performTextReplacement("You are Luna, and you run my home.")
+        rule.onNodeWithText("Save").performScrollTo().performClick()
+        waitFor("it to be kept") { view.page == Page.TALKING && view.choices.agentOpening == "You are Luna, and you run my home." && view.choices.agentChat.isEmpty() }
+        go(Page.HOME)
+        rule.waitForIdle()
+        type("And on Sunday?")
+        answered("Snow.")
+        assertTrue(fake.agentWasTold().last().let { it.startsWith("You are Luna, and you run my home.\nTo do or look up anything on the phone") && "PHONE calendar" in it && original !in it })
+        go(Page.AGENT_TEXT)
+        rule.waitForIdle()
+        rule.onNodeWithText("Put the original back").performScrollTo().performClick()
+        rule.onNodeWithText("Save").performScrollTo().performClick()
+        waitFor("the original") { view.page == Page.TALKING && view.choices.agentOpening.isEmpty() }
+        assertEquals(Page.TALKING, app.orchestrator.behind(Page.AGENT_TEXT))
+        go(Page.HOME)
+        rule.waitForIdle()
+        type("And on Monday?")
+        answered("Sun.")
+        assertTrue(fake.agentWasTold().last().startsWith(original))
     }
 
     @Test fun `a question about a timer is answered at once, and an agent finds it too`() {

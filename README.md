@@ -27,7 +27,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Assistant** | Can be the phone's digital assistant: the gesture opens it, listening. |
 | **Says who calls** | With Gjallarhorn Phone. Pick up, decline, or decline with a message, by voice or tap. You choose when it speaks, also with a tile in the quick settings. |
 | **Model or agent** | Talk to an AI model, or straight to an agent you made in LocalAI, with its own tools and Knowledge. |
-| **Your way** | Write how the AI should talk and behave. A bulb can show what it thought and which tools it used. |
+| **Your way** | Write how the AI should talk and behave, and read and change what your agent is told. A bulb can show what it thought and which tools it used. |
 
 | Have it do things | |
 |---|---|

@@ -100,6 +100,7 @@ private fun StepsIn(view: View, on: (Event) -> Unit) {
         on(Event.Choose(view.choices.copy(phoneUse = view.choices.phoneUse + (Use.CHAT to if (yes) PhoneUse.WHEN_AWAY else PhoneUse.NEVER))))
     }
     if (allowed) PhoneModel(view, Use.CHAT, on)
+    SettingRow("What your agent is told", if (view.choices.agentOpening.isNotEmpty()) "In your own words" else "Read and change the text it gets with your words", { on(Event.Go(Page.AGENT_TEXT)) })
 }
 
 /** One of the voices that the server names for the model, or the server's own choice. */

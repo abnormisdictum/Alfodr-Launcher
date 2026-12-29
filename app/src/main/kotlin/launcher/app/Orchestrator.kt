@@ -249,6 +249,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     fun behind(page: Page): Page = when (page) {
         Page.HOME, Page.DRAWER, Page.SETTINGS, Page.SETUP, Page.WIDGETS -> Page.HOME
         Page.ADD_WIDGET -> Page.WIDGETS
+        Page.AGENT_TEXT -> Page.TALKING
         Page.COMMAND -> Page.PHRASES
         Page.PHRASE -> if (view.value.phraseDesk.command == null) Page.PHRASES else Page.COMMAND
         else -> Page.SETTINGS
@@ -262,6 +263,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         if (to == Page.UPDATES || to == Page.BACKGROUND || view.value.page == Page.LOG) notice("")
         if (to == Page.LOG) run { showLog() }
         if (to == Page.PHRASES) phrases.show()
+        if (to == Page.AGENT_TEXT) turn.agentText().let { text -> view.update { it.copy(agentText = text) } }
         if (to == Page.CALENDARS) run { showCalendars() }
         if (to == Page.ADD_WIDGET) run { val offers = modules.widgets.use { it.offers() }; view.update { it.copy(widgetOffers = offers) } }
         view.update { it.copy(page = to, visits = visits, granted = phone.granted, isHome = phone.isHome, isAssistant = isAssistant()) }
@@ -372,10 +374,13 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Keeps the launcher running as long as there is a [download]. */
     private fun carry(download: Pair<String, Int>?) = modules.presence.use { if (download == null) it.downloaded() else it.download(download.first, download.second) }
 
+    /** Whether a chat with the agent can go on: it was told who it is and how to be at its start. */
+    private fun tellsTheSame(one: Choices, other: Choices) = one.agent == other.agent && one.agentOpening == other.agentOpening && one.wishes == other.wishes
+
     private suspend fun choose(choices: Choices) {
         val before = view.value.choices.wake
         val theme = view.value.choices.theme
-        upkeep.choose { now -> choices.copy(server = now.server, projectId = now.projectId, agentChat = if (choices.agent == now.agent) now.agentChat else "", agentChatAt = now.agentChatAt) }
+        upkeep.choose { now -> choices.copy(server = now.server, projectId = now.projectId, agentChat = if (tellsTheSame(choices, now)) now.agentChat else "", agentChatAt = now.agentChatAt) }
         if (choices.theme != theme) upkeep.shareTheme()
         if (choices.wake == before) return
         if (choices.wake != Wake.NEVER) phone.allow(Access.MICROPHONE)

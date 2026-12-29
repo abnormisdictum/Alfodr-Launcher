@@ -43,6 +43,8 @@ data class Choices(
     val calendarToFill: Long? = null,
     /** The agent on the server that is the assistant; none when a model is. */
     val agent: Agent? = null,
+    /** How the first words of a chat to it begin; empty for the launcher's own. */
+    val agentOpening: String = "",
     /** The chat with that agent, and when it began. */
     val agentChat: String = "",
     val agentChatAt: Long = 0,
