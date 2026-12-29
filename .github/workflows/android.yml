@@ -102,7 +102,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
-          path: LocalAI-Launcher-*.apk
+          path: Alfodr-Launcher-*.apk
           compression-level: 0
           retention-days: 7
       - uses: ./.github/actions/keep
@@ -179,7 +179,7 @@ jobs:
         run: |
           for id in $ARTIFACTS; do
             name=$(gh api "repos/$GH_REPO/actions/artifacts/$id" --jq .name)
-            version=$(echo "$name" | sed -E 's/^LocalAI-Launcher-(.*)-[0-9a-f]{12}-(minimal|full)\.apk$/\1/')
+            version=$(echo "$name" | sed -E 's/^Alfodr-Launcher-(.*)-[0-9a-f]{12}-(minimal|full)\.apk$/\1/')
             if gh release view "v$version" > /dev/null 2>&1; then
               echo "::notice::Version $version is already published. Raise versionName in gradle.properties to publish the next one."
               exit 0

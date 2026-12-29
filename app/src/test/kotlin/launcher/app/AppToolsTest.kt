@@ -122,7 +122,7 @@ fun installMaildroid(context: Context, fake: FakeMaildroid, signedWith: String =
 fun installLender(context: Context, fake: FakeLender, ours: Boolean = true) {
     val id = "io.github.abnormisdictum.freewill.phone"
     SignedPackages.ours = if (ours) setOf(id) else emptySet()
-    val door = install(context, fake, id, "FreeWill Phone")
+    val door = install(context, fake, id, "Gjallarhorn Phone")
     shadowOf(context.packageManager).addIntentFilterForProvider(ComponentName(id, door.name), IntentFilter("io.github.abnormisdictum.TOOLS"))
 }
 
@@ -190,7 +190,7 @@ class AppToolsTest {
         assertEquals(listOf("find_contact", "upcoming_birthdays"), tools.all("dark").map { it.tool.name })
         assertEquals("Find a person" to true, people.title to people.looks)
         assertEquals("what doesn't say so changes something", "upcoming birthdays" to false, birthdays.title to birthdays.looks)
-        assertEquals("FreeWill Phone", people.app.label)
+        assertEquals("Gjallarhorn Phone", people.app.label)
         tools.use(birthdays, mapOf("days" to "7"))
         assertEquals(7L, fake.asked.single { it.first == "upcoming_birthdays" }.second.getLong("days"))
         assertTrue("whole number" in problem { tools.use(birthdays, mapOf("days" to "soon")) })

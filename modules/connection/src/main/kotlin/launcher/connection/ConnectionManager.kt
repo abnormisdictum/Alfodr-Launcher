@@ -71,7 +71,7 @@ class ConnectionManager(private val server: () -> Server?) {
             connectTimeout = CONNECT_MS
             readTimeout = patienceMs
             // Android's own would tell strangers which phone this is.
-            if (server == null) setRequestProperty("User-Agent", "LocalAI-Launcher")
+            if (server == null) setRequestProperty("User-Agent", "Alfodr-Launcher")
             if (!server?.apiKey.isNullOrBlank()) setRequestProperty("Authorization", "Bearer ${server.apiKey}")
         }
     }

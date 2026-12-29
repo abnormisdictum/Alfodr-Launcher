@@ -47,9 +47,9 @@ internal fun CallsPage(view: View, on: (Event) -> Unit) = PageOf("Calls", { on(E
     SwitchRow("After a call is announced", "For 6 seconds. Say pick up, decline, or decline with a message", choices.hearCalls) { on(Event.Choose(choices.copy(hearCalls = it))) }
     SwitchRow("Also while the phone is locked", "Anyone near the phone can answer too", choices.hearLocked) { on(Event.Choose(choices.copy(hearLocked = it))) }
     if (choices.tapOnly) Words("It doesn't listen now, because you chose to say yes by tap only.")
-    SettingRow("Digital assistant", if (view.isAssistant) "LocalAI Launcher is your digital assistant" else "Choose LocalAI Launcher. Android lets only the assistant listen while another app is open", { on(Event.OpenSettings(SettingsPage.ASSISTANT)) })
+    SettingRow("Digital assistant", if (view.isAssistant) "Alfodr Launcher is your digital assistant" else "Choose Alfodr Launcher. Android lets only the assistant listen while another app is open", { on(Event.OpenSettings(SettingsPage.ASSISTANT)) })
 
-    Words("This works with FreeWill Phone, once you let it tell the launcher about calls in its own settings.")
+    Words("This works with Gjallarhorn Phone, once you let it tell the launcher about calls in its own settings.")
     Words("The launcher stays silent in Do Not Disturb and during a call. You can add the tile “Say who calls” to Android's quick settings, or tell your assistant “always say who calls”.")
 }
 

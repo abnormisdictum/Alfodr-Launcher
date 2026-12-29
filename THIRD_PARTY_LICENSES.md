@@ -1,6 +1,6 @@
 # Third-party licenses
 
-What LocalAI Launcher is built from, under which license, and which of its code uses it. The launcher itself is under the [GPL-3.0](LICENSE).
+What Alfodr Launcher is built from, under which license, and which of its code uses it. The launcher itself is under the [GPL-3.0](LICENSE).
 
 The license texts are in the repository and inside the APK, under `assets/licenses`. Versions are those in the build files.
 

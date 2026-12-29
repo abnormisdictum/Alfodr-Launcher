@@ -122,7 +122,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val widgets = slot("Widgets") { Widgets(context) }
     val background = slot("Background") { Background(context) }
     val bubble = slot("Bubble") { Bubble(context, { left -> view.update { it.copy(bubbleLeft = left) } }) { window -> fillBubble(window, view, on) } }
-    val releases = slot("Releases") { Releases(BuildConfig.VERSION_NAME, "https://api.github.com/repos/$REPOSITORY/releases/latest", "https://github.com/$REPOSITORY/releases/download/") { version -> "LocalAI-Launcher-$version-${BuildConfig.EDITION}.apk" } }
+    val releases = slot("Releases") { Releases(BuildConfig.VERSION_NAME, "https://api.github.com/repos/$REPOSITORY/releases/latest", "https://github.com/$REPOSITORY/releases/download/") { version -> "Alfodr-Launcher-$version-${BuildConfig.EDITION}.apk" } }
     val installer = slot("Installer") { Installer(context) }
     val chats = slot("Chats") { Chats(File(context.filesDir, "chats")) }
     val memory = slot("Memory") { Memory(File(context.filesDir, "memory.md")) }
@@ -178,6 +178,6 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
 
     private companion object {
         /** Where new versions of the launcher come from. */
-        const val REPOSITORY = "abnormisdictum/LocalAI-Android-Launcher"
+        const val REPOSITORY = "abnormisdictum/Alfodr-Launcher"
     }
 }
