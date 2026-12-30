@@ -45,9 +45,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import launcher.contracts.Access
@@ -1100,20 +1097,6 @@ class LauncherTest {
         type("Good morning to you")
         answered("Hi.")
         assertFalse(view.lines.last().command)
-    }
-
-    @Test fun `asks for the voice sentence by sentence, while the answer is still being written`() = runBlocking<Unit> {
-        choices = choices.copy(speakModel = "qwen")
-        fake.answers["GET /api/models/capabilities"] = """{"data":[{"id":"qwen","capabilities":["FLAG_TTS"]}]}"""
-        fake.answers["POST /v1/audio/speech"] = "not a sound"
-        open()
-        fun asked() = fake.asked.filter { it.first == "POST /v1/audio/speech" }.map { JSONObject(it.second) }.filter { it.getBoolean("stream") }.map { it.getString("input") }
-        val written = Channel<String>(Channel.UNLIMITED)
-        val wrong = async(Dispatchers.Default) { runCatching { Voice(app.modules, app.phone, this) { }.say(written.consumeAsFlow()) }.exceptionOrNull() }
-        written.send("It is noon.")
-        waitFor("the first sentence") { asked() == listOf("It is noon.") }
-        written.close()
-        assertTrue("The server's voice sent a kind of sound the app can't play." in wrong.await()?.message.orEmpty())
     }
 
     @Test fun `a voice on the server is chosen from a list, and sent with what is said`() = runBlocking<Unit> {

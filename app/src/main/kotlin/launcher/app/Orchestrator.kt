@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import launcher.apptools.AppNews
 import launcher.communication.question
@@ -390,15 +389,14 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     }
 
     /**
-     * Answers [words], and reads the answer aloud while it is written if there is a voice. If the conversation goes on, gives
-     * what the person says next: they can say it while the end of the answer is read. Before that, a question may need the microphone.
+     * Answers [words], and reads the answer aloud if there is a voice. If the conversation goes on, gives what the person
+     * says next: they can say it while the answer is read.
      */
-    private suspend fun aloud(words: String): String? = supervisorScope {
-        val reader = if (hasVoice()) Reader(this, voice::say) else null
-        val answer = turn.answer(words, aloud = true, reader)
-        val read: suspend () -> Unit = { reader?.finish(answer); reader?.problem?.let { throw it } }
-        if (!view.value.choices.keepListening || turn.over) return@supervisorScope null.also { read() }
-        if (reader == null) voice.listen() else voice.listenDuring(answer, speak = read)
+    private suspend fun aloud(words: String): String? {
+        val answer = turn.answer(words, aloud = true)
+        val goesOn = view.value.choices.keepListening && !turn.over
+        if (!hasVoice()) return if (goesOn) voice.listen() else null
+        return if (goesOn) voice.talk(answer) else null.also { voice.say(answer) }
     }
 
     private fun hasVoice() = view.value.choices.speakReplies && (view.value.choices.speakModel.isNotEmpty() || modules.phoneCan(Use.SPEAK))
