@@ -44,10 +44,12 @@ import java.io.InputStream
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import launcher.contracts.View
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import launcher.contracts.Access
@@ -110,7 +112,7 @@ import org.robolectric.util.ReflectionHelpers
 
 /** The whole launcher on a simulated phone, with a LocalAI server on this computer. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi", shadows = [OpeningApps::class, SignedPackages::class])
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi", shadows = [OpeningApps::class, SignedPackages::class, WorkingSpeaker::class])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LauncherTest {
     @get:Rule val rule = createEmptyComposeRule()
@@ -1102,18 +1104,73 @@ class LauncherTest {
         assertFalse(view.lines.last().command)
     }
 
-    @Test fun `asks for the voice sentence by sentence, while the answer is still being written`() = runBlocking<Unit> {
-        choices = choices.copy(speakModel = "qwen")
-        fake.answers["GET /api/models/capabilities"] = """{"data":[{"id":"qwen","capabilities":["FLAG_TTS"]}]}"""
-        fake.answers["POST /v1/audio/speech"] = "not a sound"
+    /** An AI that writes [reply] bit by bit, and whose voice has to wait until it [may] begin. It then fails if there is a [fault]. */
+    private class TalkingMind(private val reply: String, private val fault: Problem? = null) : Mind {
+        val asked = CopyOnWriteArrayList<String>()
+        val may = CompletableDeferred<Unit>()
+        override suspend fun answer(messages: List<Message>, tools: List<Tool>, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit) = Message(Role.ASSISTANT, reply).also { reply.indices.forEach { onWords(reply.take(it)) } }
+        override suspend fun hear(speech: Sound) = error("not asked")
+        override suspend fun speak(text: String, onSound: (Sound) -> Unit) {
+            asked += text
+            may.await()
+            fault?.let { throw it }
+            onSound(Sound(FloatArray(2_400) { 0.1f }, 24_000))
+        }
+    }
+
+    /** Asks [mind] something by voice, and gives every answer or part of one that was on the screen before its voice might begin. */
+    private fun shownEarly(mind: TalkingMind): List<String> {
+        choices = choices.copy(speakModel = "voice")
+        fake.answers["GET /api/models/capabilities"] = """{"data":[{"id":"llama","capabilities":["FLAG_CHAT"]},{"id":"voice","capabilities":["FLAG_TTS"]}]}"""
         open()
-        fun asked() = fake.asked.filter { it.first == "POST /v1/audio/speech" }.map { JSONObject(it.second) }.filter { it.getBoolean("stream") }.map { it.getString("input") }
-        val written = Channel<String>(Channel.UNLIMITED)
-        val wrong = async(Dispatchers.Default) { runCatching { Voice(app.modules, app.phone, this) { }.say(written.consumeAsFlow()) }.exceptionOrNull() }
-        written.send("It is noon.")
-        waitFor("the first sentence") { asked() == listOf("It is noon.") }
-        written.close()
-        assertTrue("The server's voice sent a kind of sound the app can't play." in wrong.await()?.message.orEmpty())
+        app.modules.router.make = { DataRouter(mind, { null }) { PhoneUse.NEVER } }
+        app.modules.router.tryAgain()
+        val seen = CopyOnWriteArrayList<View>()
+        val watching = CoroutineScope(Dispatchers.Unconfined).launch { app.view.collect { seen += it } }
+        app.orchestrator.converse { "What about it?" }
+        waitFor("the voice") { mind.asked.isNotEmpty() }
+        watching.cancel()
+        assertTrue("still at work", view.doing.isNotEmpty())
+        return seen.flatMap { now -> now.lines.filterNot { it.mine }.map { it.text } + now.writing }.filter(String::isNotEmpty)
+    }
+
+    @Test fun `a spoken answer goes to the voice in one piece, and shows when that begins to sound`() {
+        val answer = "I will look into that, Abnormis. It may take a while."
+        val mind = TalkingMind(answer)
+        assertEquals(emptyList<String>(), shownEarly(mind))
+        assertEquals("saved, whatever happens next", answer, app.modules.chats.use { it.current(System.currentTimeMillis()) }.lines.last().text)
+        picture("answer-waits")
+        mind.may.complete(Unit)
+        answered(answer)
+        assertEquals(listOf(answer), mind.asked)
+        assertEquals("", view.notice)
+    }
+
+    @Test fun `an answer shows at once when its voice fails`() {
+        val broken = TalkingMind("It is noon.", Problem("No voice"))
+        assertEquals(emptyList<String>(), shownEarly(broken))
+        broken.may.complete(Unit)
+        answered("It is noon.")
+        waitFor("the reason") { view.notice == "No voice" }
+    }
+
+    @Test fun `listens again only once the voice has begun`() {
+        shadowOf(app as Application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        app.modules.engine.make = { throw Problem("It listens again.") }
+        choices = choices.copy(keepListening = true)
+        val mind = TalkingMind("It is noon.")
+        assertEquals(emptyList<String>(), shownEarly(mind))
+        assertEquals("", view.notice)
+        mind.may.complete(Unit)
+        answered("It is noon.")
+        waitFor("listening again") { view.notice == "It listens again." }
+    }
+
+    @Test fun `stop shows an answer that waits for its voice`() {
+        assertEquals(emptyList<String>(), shownEarly(TalkingMind("It is noon.")))
+        app.orchestrator.on(Event.Stop)
+        answered("It is noon.")
+        assertEquals("", view.doing)
     }
 
     @Test fun `a voice on the server is chosen from a list, and sent with what is said`() = runBlocking<Unit> {

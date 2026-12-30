@@ -10,6 +10,7 @@ import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.database.MatrixCursor
 import android.graphics.Rect
+import android.media.AudioTrack
 import android.net.Uri
 import android.os.Bundle
 import android.os.Process
@@ -19,6 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowAudioTrack
 import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.shadows.ShadowLauncherApps
 
@@ -97,3 +99,12 @@ class FakeCalendar : ContentProvider() {
 }
 
 fun keepCalendar() = FakeCalendar().also { ShadowContentResolver.registerProviderInternal("com.android.calendar", it) }
+
+/** Robolectric's speaker, which also takes the kind of sound that the launcher plays, and is always done with it at once. */
+@Implements(AudioTrack::class)
+class WorkingSpeaker : ShadowAudioTrack() {
+    private var given = 0
+
+    @Implementation protected fun native_write_float(samples: FloatArray, from: Int, count: Int, format: Int, waits: Boolean): Int = count.also { given += it }
+    @Implementation override fun getPlaybackHeadPosition() = given
+}

@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import launcher.apptools.AppNews
 import launcher.communication.question
@@ -145,8 +144,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         if (!view.value.onScreen) view.update { it.copy(bubble = Access.BUBBLE in phone.granted) }
         try {
             val words = message.ifEmpty { wordsFor(caller) }
-            voice.say(if (words == null) "I didn't hear a message, so I sent nothing." else turn.answer(words, Action.SendText(Person(caller.name), words), aloud = true))
+            voice.say(if (words == null) "I didn't hear a message, so I sent nothing." else turn.answer(words, Action.SendText(Person(caller.name), words), aloud = true, held = true), turn::reveal)
         } finally {
+            turn.reveal()
             spokenUntil = SystemClock.elapsedRealtime()
             leaveBubble()
         }
@@ -390,15 +390,23 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     }
 
     /**
-     * Answers [words], and reads the answer aloud while it is written if there is a voice. If the conversation goes on, gives
-     * what the person says next: they can say it while the end of the answer is read. Before that, a question may need the microphone.
+     * Answers [words]. If there is a voice, it reads the whole answer, and the text shows when that begins to sound.
+     * If the conversation goes on, gives what the person says next: they can say it while the answer is read.
      */
-    private suspend fun aloud(words: String): String? = supervisorScope {
-        val reader = if (hasVoice()) Reader(this, voice::say) else null
-        val answer = turn.answer(words, aloud = true, reader)
-        val read: suspend () -> Unit = { reader?.finish(answer); reader?.problem?.let { throw it } }
-        if (!view.value.choices.keepListening || turn.over) return@supervisorScope null.also { read() }
-        if (reader == null) voice.listen() else voice.listenDuring(answer, speak = read)
+    private suspend fun aloud(words: String): String? {
+        val hasVoice = hasVoice()
+        try {
+            val answer = turn.answer(words, aloud = true, held = hasVoice)
+            val goesOn = view.value.choices.keepListening && !turn.over
+            return when {
+                hasVoice && goesOn -> voice.talk(answer, show = turn::reveal)
+                hasVoice -> null.also { voice.say(answer, turn::reveal) }
+                goesOn -> voice.listen()
+                else -> null
+            }
+        } finally {
+            turn.reveal()
+        }
     }
 
     private fun hasVoice() = view.value.choices.speakReplies && (view.value.choices.speakModel.isNotEmpty() || modules.phoneCan(Use.SPEAK))
@@ -406,7 +414,8 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Ends the request. The screen is free at once, also when an engine needs a moment to stop. */
     private fun stop() {
         request?.cancel()
-        view.update { it.copy(doing = "", writing = "", thinking = emptyList()) }
+        turn.reveal()
+        view.update { it.copy(doing = "") }
     }
 
     /** Runs [work] as the one request, in place of any other. */

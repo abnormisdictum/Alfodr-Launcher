@@ -22,7 +22,7 @@ class ServerMind(private val wire: Wire, private val models: () -> Models) : Min
 
     override suspend fun answer(messages: List<Message>, tools: List<Tool>, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): Message {
         val request = chatRequest(chosen(models().chat, "chat"), messages, tools)
-        return wire.ask(WebRequest("POST", "/v1/chat/completions", request.toString().toByteArray(), patienceMs = THINKING_MS)) { readReply(it, onThoughts, onWords) }
+        return wire.ask(WebRequest("POST", "/v1/chat/completions", request.toString().toByteArray(), patienceMs = PATIENCE_MS)) { readReply(it, onThoughts, onWords) }
     }
 
     override suspend fun hear(speech: Sound): Heard {
@@ -51,13 +51,13 @@ class ServerMind(private val wire: Wire, private val models: () -> Models) : Min
     private suspend fun speak(model: String, text: String, stream: Boolean, onSound: (Sound) -> Unit) {
         val request = JSONObject().put("model", model).put("input", text).put("response_format", "wav").put("stream", stream)
         models().voice.takeIf(String::isNotBlank)?.let { request.put("voice", it) }
-        wire.ask(WebRequest("POST", "/v1/audio/speech", request.toString().toByteArray())) { readWav(it, onSound) }
+        wire.ask(WebRequest("POST", "/v1/audio/speech", request.toString().toByteArray(), patienceMs = PATIENCE_MS)) { readWav(it, onSound) }
     }
 
     private fun chosen(model: String, what: String) = model.ifBlank { throw Problem("Your server has no $what model yet. Install one there, then choose it in Settings.", unreachable = true) }
 
     private companion object {
-        /** A large model may take minutes to load before its first word. */
-        const val THINKING_MS = 300_000
+        /** A large model may take minutes to load before its first word, and some voices make all of a long speech before they send any. */
+        const val PATIENCE_MS = 300_000
     }
 }

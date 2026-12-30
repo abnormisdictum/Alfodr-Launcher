@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import launcher.contracts.Sound
 
-/** Plays the [pieces] of a sentence as they arrive, and returns when all of it was heard. Cancelling stops it at once. */
-internal suspend fun playSentence(pieces: Flow<Sound>) = withContext(Dispatchers.IO) {
+/** Plays the [pieces] of a sound as they arrive, and returns when all of it was heard. Cancelling stops it at once. */
+internal suspend fun playPieces(pieces: Flow<Sound>) = withContext(Dispatchers.IO) {
     var speaker: Speaker? = null
     try {
         pieces.collect { piece ->

@@ -1,18 +1,18 @@
 package launcher.app
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
-import launcher.communication.spokenPieces
+import launcher.communication.spoken
 import launcher.contracts.Access
 import launcher.contracts.Problem
 import launcher.contracts.Sound
@@ -31,19 +31,18 @@ class Voice(private val modules: Modules, private val phone: Phone, private val 
         return record(speaking, patience)?.let { text(it) }
     }
 
-    /** Says [words], and gives what the person says meanwhile or after it. */
-    suspend fun talk(words: String, patience: Int = Take.PATIENCE_S): String? = listenDuring(words, patience) { say(words) }
-
     /**
-     * Hears the person from now on, while [speak] says the launcher's [own] words and for [patience] seconds after. It stops
-     * speaking once they talk. Gives what they said; null when that was nothing. With a headset, the microphone doesn't hear the launcher.
+     * Says [words], and gives what the person says from its first sound on and for [patience] seconds after it; null when
+     * that was nothing. It stops speaking once they talk. With a headset, the microphone doesn't hear the launcher. [show] is called as in [say].
      */
-    suspend fun listenDuring(own: String, patience: Int = Take.PATIENCE_S, speak: suspend () -> Unit): String? = coroutineScope {
+    suspend fun talk(words: String, patience: Int = Take.PATIENCE_S, show: () -> Unit = {}): String? = coroutineScope {
         val headset = modules.surroundings.use { it.headset }
-        val speaking = launch { speak() }
+        val begun = CompletableDeferred<Unit>()
+        val speaking = launch { say(words) { show(); begun.complete(Unit) } }
         try {
             if (!phone.allow(Access.MICROPHONE)) throw Problem(NOT_ALLOWED)
-            overhear(if (headset) "" else own, patience, speaking, echo = !headset)
+            begun.await()
+            overhear(if (headset) "" else words, patience, speaking, echo = !headset)
         } catch (deaf: Problem) {
             // Its words are still worth hearing.
             speaking.join()
@@ -91,23 +90,23 @@ class Voice(private val modules: Modules, private val phone: Phone, private val 
         done = true
     }
 
-    /** Reads [text] aloud. */
-    suspend fun say(text: String) = say(spokenPieces(text).asFlow())
-
-    /** Reads [sentences] aloud as they come: the next is made while one is heard. */
-    suspend fun say(sentences: Flow<String>) = coroutineScope {
-        val made = Channel<Channel<Sound>>(Channel.UNLIMITED)
-        launch {
-            sentences.collect { sentence -> Channel<Sound>(Channel.UNLIMITED).let { made.send(it); make(sentence, it) } }
-            made.close()
+    /**
+     * Reads [text] aloud. The voice gets all of it at once, so that it can speak it as a whole. [show] is called when it
+     * begins to sound, and at the end in any case, so that no text stays hidden when the voice fails or is stopped.
+     */
+    suspend fun say(text: String, show: () -> Unit = {}) = try {
+        coroutineScope {
+            val pieces = Channel<Sound>(Channel.UNLIMITED)
+            launch { make(spoken(text), pieces) }
+            modules.sound.use { sound -> sound.play(pieces.consumeAsFlow().withIndex().map { (index, piece) -> piece.also { if (index == 0) { modules.detail("The voice begins"); show() } } }) }
         }
-        modules.sound.use { sound -> sound.play(made.consumeAsFlow().map { it.consumeAsFlow() }) }
+    } finally {
+        show()
     }
 
-    /** Makes the sound of [sentence]. What goes wrong is told in [pieces], so that what came before is still heard. */
-    private suspend fun make(sentence: String, pieces: Channel<Sound>) = try {
-        val began = modules.stopwatch("First sound of ${sentence.length} letters")
-        modules.router.use { router -> router.ask(Use.SPEAK) { mind -> mind.speak(sentence) { began(); pieces.trySend(it) } } }
+    /** Makes the sound of [words]. What goes wrong is told in [pieces], so that what came before is still heard. */
+    private suspend fun make(words: String, pieces: Channel<Sound>) = try {
+        if (words.isNotEmpty()) modules.router.use { router -> router.ask(Use.SPEAK) { mind -> mind.speak(words) { pieces.trySend(it) } } }
         pieces.close()
     } catch (wrong: Problem) {
         pieces.close(wrong)

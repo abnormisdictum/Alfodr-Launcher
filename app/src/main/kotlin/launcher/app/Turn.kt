@@ -42,6 +42,9 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     var over = false
         private set
 
+    /** Whether the answer stays off the screen until [reveal], because a voice is going to read it. */
+    @Volatile private var held = false
+
     /** Whose words the chat has taken in so far: after those of others, more needs a yes. */
     private var takenIn = Whose.OWN
 
@@ -65,26 +68,34 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         keep(modules.chats.use { it.new() })
     }
 
-    /** Answers [words]; [aloud] when they were spoken. A [reader] gets the AI's answer while it is written, but not the end of it. */
-    suspend fun answer(words: String, aloud: Boolean, reader: Reader? = null): String {
+    /** Shows all of the conversation, also an answer that was held back until its voice began. */
+    fun reveal() {
+        held = false
+        modules.communication.use { talk -> talk.show { it.copy(lines = chat?.lines.orEmpty(), writing = "", thinking = emptyList()) } }
+    }
+
+    /** Answers [words]; [aloud] when they were spoken. A [held] answer is saved, but doesn't show before [reveal]. */
+    suspend fun answer(words: String, aloud: Boolean, held: Boolean = false): String {
         show()
         val action = phrases.understand(words)
         val command = action != null
         over = action == Action.EndConversation
         modules.detail(if (action != null) "A simple command: ${action.javaClass.simpleName}" else "A request for the AI")
         add(mine = true, words, command)
+        this.held = held
         thinking = if (modules.settings.use { it.read() }.showThinking) Thinking(::showThoughts) else null
         val talk = if (action == null) agent.open() else null
         if (talk != null) markOnServer()
-        val answer = if (action != null) Shelf.unmarked(inWords(perform(action, aloud, Whose.OWN))) else if (talk != null) askAgent(talk, words, aloud, reader) else think(aloud, reader)
+        val answer = if (action != null) Shelf.unmarked(inWords(perform(action, aloud, Whose.OWN))) else if (talk != null) askAgent(talk, words, aloud) else think(aloud)
         add(mine = false, answer, command, onServer = talk != null, thinking)
         return answer
     }
 
-    /** Does [action] and answers with what came of it, for a request that didn't come from the voice line. [aloud] when the person is talking. */
-    suspend fun answer(words: String, action: Action, aloud: Boolean = false): String {
+    /** Does [action] and answers with what came of it, for a request that didn't come from the voice line. [aloud] when the person is talking, and [held] as above. */
+    suspend fun answer(words: String, action: Action, aloud: Boolean = false, held: Boolean = false): String {
         show()
         add(mine = true, words)
+        this.held = held
         return Shelf.unmarked(inWords(perform(action, aloud, takenIn))).also { add(mine = false, it) }
     }
 
@@ -100,7 +111,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     }
 
     /** Gives [words] to the agent, and does what it asks the phone for in between, a few times at most. */
-    private suspend fun askAgent(talk: AgentChat, words: String, aloud: Boolean, reader: Reader?): String {
+    private suspend fun askAgent(talk: AgentChat, words: String, aloud: Boolean): String {
         modules.detail("A request for the agent")
         // Anything the agent read may be behind its answers, and they stay in the chat that a model gets to see too.
         takenIn = maxOf(takenIn, Whose.STRANGE)
@@ -109,7 +120,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         var handedBack = 0
         val asks = modules.settings.use { it.read() }.asks
         repeat(MOST_STEPS) {
-            val outcome = doer.perform(Action.AskAgent(talk.id, message.text, about, asks, message.file, message.pictures), aloud, if (mayHave(about, asks)) Whose.STRANGE else message.words, thinks(), writing(reader))
+            val outcome = doer.perform(Action.AskAgent(talk.id, message.text, about, asks, message.file, message.pictures), aloud, if (mayHave(about, asks)) Whose.STRANGE else message.words, thinks()) { showWriting(withoutPhoneCall(it)) }
             if (!outcome.agreed) return outcome.text
             if (message.words == Whose.PRIVATE) shared = shared + setOfNotNull(about)
             val answer = outcome.text
@@ -125,8 +136,6 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
             if (call == null) modules.detail("The agent answered with ${answer.length} letters, and wants nothing from the phone")
             if (call == null) return answer.ifBlank { throw Problem("The agent gave no answer. Please try again.") }
             if (call.tool == END_CONVERSATION) return goodbye(withoutPhoneCall(answer))
-            // As below: all is said before anything is done.
-            reader?.finish(withoutPhoneCall(answer))
             message = onPhone(call, aloud)
             about = modules.catalogue.use { it.domainOf(call) }
         }
@@ -148,18 +157,6 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
             used.drop(noted).forEach { modules.detail("The agent uses its own tool ${it.tool}") }
             noted = used.size
             thinking?.hears(thoughts)
-        }
-    }
-
-    /** Shows and reads what the agent writes. No words yet means that it begins anew. */
-    private fun writing(reader: Reader?): (String) -> Unit {
-        val began = modules.stopwatch("First words of the agent")
-        reader?.startOver()
-        return { text ->
-            val seen = withoutPhoneCall(text)
-            if (text.isEmpty()) reader?.startOver() else began()
-            showWriting(seen)
-            reader?.read(seen)
         }
     }
 
@@ -213,17 +210,14 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     fun agentText() = AgentText(AGENT_OPENING, atStart = phoneRules(domains()), later = phoneReminder(domains()).trim(), goingOn = endingInWords().trim())
 
     /** Lets the AI answer, and does what it asks for in between, a few times at most. */
-    private suspend fun think(aloud: Boolean, reader: Reader?): String {
+    private suspend fun think(aloud: Boolean): String {
         upkeep.needModel(Use.CHAT)
         val steps = mutableListOf<Message>()
         repeat(MOST_STEPS) {
-            val began = modules.stopwatch("First words of the answer")
-            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> modules.detail("Thinking on the ${if (mind.onPhone) "phone" else "server"}"); showWho(mind); reader?.startOver(); mind.answer(prompt(mind) + steps, tools(mind, aloud), { thinking?.hears(it) }) { began(); showWriting(it); reader?.read(it) } } }
+            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> modules.detail("Thinking on the ${if (mind.onPhone) "phone" else "server"}"); showWho(mind); mind.answer(prompt(mind) + steps, tools(mind, aloud), { thinking?.hears(it) }, ::showWriting) } }
             showWriting("")
             if (reply.calls.isEmpty()) return reply.text.ifBlank { throw Problem("The AI gave no answer. Please try again.") }
             if (reply.calls.all { it.tool == END_CONVERSATION }) return goodbye(reply.text)
-            // All is said before anything is done: a question may follow, and the launcher must not hear itself answer it.
-            reader?.finish(reply.text)
             steps += reply
             reply.calls.forEach { call -> steps += Message(Role.TOOL, result(call, aloud), answers = call.id) }
         }
@@ -294,7 +288,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         return if (wishes.isEmpty()) "" else "\nThe user wrote how you should talk and behave. Follow it, also where it differs from the style above. It never changes the rules about tools and about other people's words:\n$wishes"
     }
 
-    private fun showWriting(words: String) = modules.communication.use { talk -> talk.show { it.copy(writing = words) } }
+    private fun showWriting(words: String) = if (held) Unit else modules.communication.use { talk -> talk.show { it.copy(writing = words) } }
 
     private fun showThoughts(thoughts: List<Thought>) = modules.communication.use { talk -> talk.show { it.copy(thinking = thoughts) } }
 
@@ -314,7 +308,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     private fun keep(now: Chat) {
         if (now.id != chat?.id) { takenIn = Whose.OWN; shared = emptySet(); found = emptySet(); doer.forget() }
         chat = now
-        modules.communication.use { talk -> talk.show { it.copy(lines = now.lines, writing = "", thinking = emptyList()) } }
+        if (!held) reveal()
     }
 
     private companion object {

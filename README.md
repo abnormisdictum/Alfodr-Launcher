@@ -21,7 +21,8 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 
 | Talk to it | |
 |---|---|
-| **Voice or typing** | Notices when you stop talking, reads answers aloud while they are written, and can keep the conversation going. Questions can be answered while they are still read out. |
+| **Voice or typing** | Notices when you stop talking, reads answers aloud, and can keep the conversation going. Questions can be answered while they are still read out. |
+| **Text and voice together** | When an answer is read aloud, its text appears as the speech starts. [Why that takes a moment](#why-a-spoken-answer-takes-a-moment). |
 | **Wake word** | Your own words, such as "Hey Luna". Heard on the phone, and off until you turn it on. |
 | **Bubble** | Stays with you over other apps when you open one by voice. |
 | **Assistant** | Can be the phone's digital assistant: the gesture opens it, listening. |
@@ -50,6 +51,16 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Updates** | Can look for a new version as often as you choose, from every 15 minutes to every 5 days, and install it with a tap, or leave you alone for a day. Off until you turn it on. |
 
 Not there yet: pressing Send in other apps, and two-person translation.
+
+### Why a spoken answer takes a moment
+
+The launcher waits until the AI has written its whole answer, and sends it to the voice in one request. The text appears when the speech starts. Until then, the launcher shows that it is still working.
+
+- **What you gain:** the voice speaks whole sentences without odd pauses, text and speech start together, and your server gets one voice request for each answer.
+- **What it costs:** you see a spoken answer later than the AI finished it. How much later depends on your voice model, and on the length of the answer if the model can't send sound while it makes it.
+- **When you don't wait:** with typed questions, or with reading aloud turned off, the text appears while the AI writes it. If the voice fails, or you press Stop, the text appears at once.
+
+Some voice models have a limit for one request. Where a very long answer is cut off in speech, its text is still complete on the screen.
 
 ## Install
 
