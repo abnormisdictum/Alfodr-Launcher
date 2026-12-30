@@ -144,8 +144,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         if (!view.value.onScreen) view.update { it.copy(bubble = Access.BUBBLE in phone.granted) }
         try {
             val words = message.ifEmpty { wordsFor(caller) }
-            voice.say(if (words == null) "I didn't hear a message, so I sent nothing." else turn.answer(words, Action.SendText(Person(caller.name), words), aloud = true))
+            voice.say(if (words == null) "I didn't hear a message, so I sent nothing." else turn.answer(words, Action.SendText(Person(caller.name), words), aloud = true, held = true), turn::reveal)
         } finally {
+            turn.reveal()
             spokenUntil = SystemClock.elapsedRealtime()
             leaveBubble()
         }
@@ -389,14 +390,23 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     }
 
     /**
-     * Answers [words], and reads the answer aloud if there is a voice. If the conversation goes on, gives what the person
-     * says next: they can say it while the answer is read.
+     * Answers [words]. If there is a voice, it reads the whole answer, and the text shows when that begins to sound.
+     * If the conversation goes on, gives what the person says next: they can say it while the answer is read.
      */
     private suspend fun aloud(words: String): String? {
-        val answer = turn.answer(words, aloud = true)
-        val goesOn = view.value.choices.keepListening && !turn.over
-        if (!hasVoice()) return if (goesOn) voice.listen() else null
-        return if (goesOn) voice.talk(answer) else null.also { voice.say(answer) }
+        val hasVoice = hasVoice()
+        try {
+            val answer = turn.answer(words, aloud = true, held = hasVoice)
+            val goesOn = view.value.choices.keepListening && !turn.over
+            return when {
+                hasVoice && goesOn -> voice.talk(answer, show = turn::reveal)
+                hasVoice -> null.also { voice.say(answer, turn::reveal) }
+                goesOn -> voice.listen()
+                else -> null
+            }
+        } finally {
+            turn.reveal()
+        }
     }
 
     private fun hasVoice() = view.value.choices.speakReplies && (view.value.choices.speakModel.isNotEmpty() || modules.phoneCan(Use.SPEAK))
@@ -404,7 +414,8 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Ends the request. The screen is free at once, also when an engine needs a moment to stop. */
     private fun stop() {
         request?.cancel()
-        view.update { it.copy(doing = "", writing = "", thinking = emptyList()) }
+        turn.reveal()
+        view.update { it.copy(doing = "") }
     }
 
     /** Runs [work] as the one request, in place of any other. */

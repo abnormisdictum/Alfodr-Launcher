@@ -105,10 +105,12 @@ class CommunicationTest {
         assertEquals(listOf("Lucía" to "Text message, 0118", "Will be sent, in Spanish" to "Llego tarde.", "What it says" to "I'm late."), card.details)
     }
 
-    @Test fun `says lengths and sentences plainly`() {
+    @Test fun `says lengths and answers plainly, and never cuts a sentence`() {
         assertEquals("1 hour 30 minutes", length(5400))
         assertEquals("1 second", length(1))
-        assertEquals(listOf("By 14 February.", "See the contract!", "Milk"), sentences("**By 14 February.** See [the contract](http://x)!\n\n- Milk\n---"))
+        assertEquals("By 14 February. See the contract!\nMilk", spoken("**By 14 February.** See [the contract](http://x)!\n\n- Milk\n---"))
+        assertEquals("I will look into that, Abnormis. It may take a while.", spoken("I will look into that, Abnormis. It may take a while."))
+        assertEquals("", spoken("```\nval x = 1\n```"))
     }
 
     @Test fun `tells what is on`() {

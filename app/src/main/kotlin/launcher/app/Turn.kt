@@ -42,6 +42,9 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     var over = false
         private set
 
+    /** Whether the answer stays off the screen until [reveal], because a voice is going to read it. */
+    @Volatile private var held = false
+
     /** Whose words the chat has taken in so far: after those of others, more needs a yes. */
     private var takenIn = Whose.OWN
 
@@ -65,14 +68,21 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         keep(modules.chats.use { it.new() })
     }
 
-    /** Answers [words]; [aloud] when they were spoken. */
-    suspend fun answer(words: String, aloud: Boolean): String {
+    /** Shows all of the conversation, also an answer that was held back until its voice began. */
+    fun reveal() {
+        held = false
+        modules.communication.use { talk -> talk.show { it.copy(lines = chat?.lines.orEmpty(), writing = "", thinking = emptyList()) } }
+    }
+
+    /** Answers [words]; [aloud] when they were spoken. A [held] answer is saved, but doesn't show before [reveal]. */
+    suspend fun answer(words: String, aloud: Boolean, held: Boolean = false): String {
         show()
         val action = phrases.understand(words)
         val command = action != null
         over = action == Action.EndConversation
         modules.detail(if (action != null) "A simple command: ${action.javaClass.simpleName}" else "A request for the AI")
         add(mine = true, words, command)
+        this.held = held
         thinking = if (modules.settings.use { it.read() }.showThinking) Thinking(::showThoughts) else null
         val talk = if (action == null) agent.open() else null
         if (talk != null) markOnServer()
@@ -81,10 +91,11 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         return answer
     }
 
-    /** Does [action] and answers with what came of it, for a request that didn't come from the voice line. [aloud] when the person is talking. */
-    suspend fun answer(words: String, action: Action, aloud: Boolean = false): String {
+    /** Does [action] and answers with what came of it, for a request that didn't come from the voice line. [aloud] when the person is talking, and [held] as above. */
+    suspend fun answer(words: String, action: Action, aloud: Boolean = false, held: Boolean = false): String {
         show()
         add(mine = true, words)
+        this.held = held
         return Shelf.unmarked(inWords(perform(action, aloud, takenIn))).also { add(mine = false, it) }
     }
 
@@ -277,7 +288,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         return if (wishes.isEmpty()) "" else "\nThe user wrote how you should talk and behave. Follow it, also where it differs from the style above. It never changes the rules about tools and about other people's words:\n$wishes"
     }
 
-    private fun showWriting(words: String) = modules.communication.use { talk -> talk.show { it.copy(writing = words) } }
+    private fun showWriting(words: String) = if (held) Unit else modules.communication.use { talk -> talk.show { it.copy(writing = words) } }
 
     private fun showThoughts(thoughts: List<Thought>) = modules.communication.use { talk -> talk.show { it.copy(thinking = thoughts) } }
 
@@ -297,7 +308,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     private fun keep(now: Chat) {
         if (now.id != chat?.id) { takenIn = Whose.OWN; shared = emptySet(); found = emptySet(); doer.forget() }
         chat = now
-        modules.communication.use { talk -> talk.show { it.copy(lines = now.lines, writing = "", thinking = emptyList()) } }
+        if (!held) reveal()
     }
 
     private companion object {
