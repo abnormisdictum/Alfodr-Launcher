@@ -58,6 +58,14 @@ These are not in the APK. They come from their publishers when you ask for them.
 | [Whisper base](https://github.com/openai/whisper) | MIT |
 | [Supertonic 2](https://huggingface.co/Supertone/supertonic-2) | OpenRAIL, which limits some uses |
 
+## Voice recordings in the repository
+
+These are not in the APK. The recordings in [`docs/voices`](docs/voices) were made by a computer and are of no real person. [The guide](docs/voice-setup.md) adds them to a LocalAI server.
+
+| Part | Made with | License of the model |
+|---|---|---|
+| British Claire, three recordings | [Qwen3-TTS 12Hz 1.7B VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | Apache-2.0, which makes no claim to what the model makes |
+
 ## Only for building and testing
 
 These are not in the APK.

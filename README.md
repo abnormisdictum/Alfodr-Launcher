@@ -11,7 +11,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 [![Release](https://img.shields.io/github/v/release/abnormisdictum/Alfodr-Launcher)](https://github.com/abnormisdictum/Alfodr-Launcher/releases/latest)
 [![License](https://img.shields.io/github/license/abnormisdictum/Alfodr-Launcher)](LICENSE)
 
-[Features](#features) · [Install](#install) · [Principles](#principles) · [Exceptions](#exceptions) · [Code](#the-code) · [Build](#build) · [Licenses](#licenses)
+[Features](#features) · [Install](#install) · [Server setup](#recommended-server-setup) · [Principles](#principles) · [Exceptions](#exceptions) · [Code](#the-code) · [Build](#build) · [Licenses](#licenses)
 
 <img src="docs/home.png" width="19%" alt="The home screen in the dark theme: the time, the voice line, a text field with a microphone, and three apps"> <img src="docs/call.png" width="19%" alt="The launcher asks “Call Sam Reyes?” and shows the number, with the buttons Call and Don't call"> <img src="docs/translate.png" width="19%" alt="A WhatsApp message in Spanish, shown with its English meaning before it is written"> <img src="docs/thinking.png" width="19%" alt="An open bubble above an answer lists what the AI thought and which tools it used"> <img src="docs/access.png" width="19%" alt="Phone access: one switch for each thing the launcher may use">
 
@@ -81,6 +81,24 @@ Choose them in Settings, Models and voice. Nothing is downloaded until you ask f
 Other GGUF models, Moonshine and Whisper models and Supertonic voices work too: from a link, from the folder "Models" in your files on the server, or from a file on the phone.
 
 </details>
+
+## Recommended server setup
+
+These models on your LocalAI server suit the launcher. Each is in LocalAI's model list under this name.
+
+| For | Model | Download |
+|---|---|---|
+| The agent's AI | `gemma-4-12b-qat-hauhaucs-balanced` | 7.6 GB |
+| Voice (text to speech) | `qwen3-tts-cpp-1.7b-base` | 2.4 GB |
+| Listening (speech to text) | `parakeet-cpp-tdt-0.6b-v3` | 1.4 GB |
+
+1. Install the three in LocalAI, under **Models**.
+2. Make an agent and give it the AI model.
+3. In the launcher, open **Settings**, **Models and voice**. Choose your agent as **Your assistant**, and the other two models under **Listening** and **Voice**.
+
+The AI model is [an uncensored build of Gemma 4 12B](https://huggingface.co/HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced): it is made not to refuse requests. The launcher's own rules for what needs your yes stay the same with any model. Running the three takes more memory than the size of their downloads.
+
+For the voice, there is **British Claire**, made by a computer: [how to add it to LocalAI](docs/voice-setup.md), with the recordings to download.
 
 ## Principles
 
