@@ -38,6 +38,15 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     /** The parts of the phone that the model asked for the tools of in this chat. */
     private var found = emptySet<Domain>()
 
+    /** Which tools of other apps are on or off, as far as the AI knows in this chat; null before it asked for anything. */
+    private var known: Map<String, Boolean>? = null
+
+    /** What the person changed about those tools, behind the words that they said after it. */
+    private var changes = emptyMap<Line, String>()
+
+    /** What other apps refused in this answer: asking them the same again leads nowhere. */
+    private val refused = mutableMapOf<Pair<String, Map<String, String>>, Outcome>()
+
     /** What the AI thinks about this request; null when the person doesn't want to see that. */
     private var thinking: Thinking? = null
 
@@ -101,9 +110,25 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         return action
     }
 
+    /** Tells the AI, with the person's latest words, what they switched on or off in other apps since it last heard of it. */
+    private suspend fun tellChanges() {
+        upkeep.renewTools()
+        val now = modules.lent?.associate { it.tool.name to it.on } ?: return
+        val before = known.also { known = now } ?: return
+        val (allowed, denied) = now.filter { (name, on) -> on != (before[name] ?: false) }.keys.partition(now::getValue)
+        if (allowed.isEmpty() && denied.isEmpty()) return
+        found = found + modules.lent.orEmpty().filter { it.tool.name in allowed }.map { it.domain }
+        val told = listOf("The user changed the phone tools.", namesOf("Allowed now", allowed), namesOf("Denied now", denied)).filter(String::isNotEmpty).joinToString(" ")
+        chat?.lines?.lastOrNull()?.let { changes = changes + (it to told) }
+    }
+
+    private fun namesOf(title: String, names: List<String>) = if (names.isEmpty()) "" else "$title: ${names.joinToString()}."
+
     /** Lets the AI answer, and does what it asks for in between, a few times at most. */
     private suspend fun think(aloud: Boolean): String {
         upkeep.needModel(Use.CHAT)
+        tellChanges()
+        refused.clear()
         val steps = mutableListOf<Message>()
         repeat(MOST_STEPS) {
             val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> modules.detail("Thinking on the ${if (mind.onPhone) "phone" else "server"}"); showWho(mind); mind.answer(prompt(mind) + steps, tools(mind, aloud), { thinking?.hears(it) }, ::showWriting) } }
@@ -118,11 +143,12 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     }
 
     /** What the AI is told came of its [call]. What goes wrong is told too, so that it can say so or try another way. */
-    private suspend fun result(call: ToolCall, aloud: Boolean): Outcome = try {
+    private suspend fun result(call: ToolCall, aloud: Boolean): Outcome = refused[call.tool to call.values]?.also { modules.detail("${call.tool} was refused already") } ?: try {
         modules.detail("The AI wants ${call.tool} with ${call.values.keys}")
         thinking?.does(stepOf(call))
         val action = actionOf(call)
         val outcome = perform(action, aloud, maxOf(takenIn, Whose.AI))
+        if (outcome.refused) refused[call.tool to call.values] = outcome
         val told = if (action is Action.SearchTools) Outcome(opened(action.domain) + outcome.text) else outcome
         toldTo(call, told, aloud).also { modules.detail("${call.tool} gave ${it.text.length} letters") }
     } catch (wrong: Problem) {
@@ -136,11 +162,11 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         return "Nothing is done yet. You can call these now: ${modules.catalogue.use { it.tools(domain, phone.offered) }.joinToString { it.name }}.\n"
     }
 
-    /** What the model gets of [outcome], which came of its [call]: private words and pictures go to the server only after a yes. */
+    /** What the model gets of [outcome], which came of its [call]: private words and pictures go to the server only after a yes. Apps that ask the person themselves have seen to that. */
     private suspend fun toldTo(call: ToolCall, outcome: Outcome, aloud: Boolean): Outcome {
         val about = modules.catalogue.use { it.domainOf(call) }
         val asks = modules.settings.use { it.read() }.asks
-        if (outcome.words != Whose.PRIVATE || upkeep.thinksHere() || mayHave(about, asks)) return outcome
+        if (outcome.words != Whose.PRIVATE || outcome.settled || upkeep.thinksHere() || mayHave(about, asks)) return outcome
         if (!doer.perform(Action.TellModel(outcome.text, about, asks, outcome.pictures), aloud, Whose.PRIVATE).agreed) return Outcome("The user doesn't want you to know this.")
         shared = shared + setOfNotNull(about)
         return outcome
@@ -174,7 +200,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
 
     private fun history(most: Int) = chat?.lines.orEmpty().takeLast(most)
 
-    private fun messageOf(line: Line) = Message(if (line.mine) Role.USER else Role.ASSISTANT, line.text)
+    private fun messageOf(line: Line) = Message(if (line.mine) Role.USER else Role.ASSISTANT, line.text + changes[line]?.let { "\n($it)" }.orEmpty())
 
     private fun instructions(): Message {
         val memory = modules.memory.use { it.read() }
@@ -199,7 +225,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     }
 
     private fun keep(now: Chat) {
-        if (now.id != chat?.id) { takenIn = Whose.OWN; shared = emptySet(); found = emptySet(); doer.forget() }
+        if (now.id != chat?.id) { takenIn = Whose.OWN; shared = emptySet(); found = emptySet(); known = null; changes = emptyMap(); doer.forget() }
         chat = now
         if (!held) reveal()
     }

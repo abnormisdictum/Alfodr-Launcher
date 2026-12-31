@@ -98,6 +98,7 @@ internal fun AccessPage(view: View, on: (Event) -> Unit) = PageOf("What it can u
     Words("Each switch is for one thing. Android may ask about several at once, but the launcher never uses one that is off here.")
     Access.entries.filter { it in view.offered }.forEach { access -> SwitchRow(access.label, access.why, access in view.granted) { on(Event.Allow(access, it)) } }
     DropDown("Before the AI reads something private", nameOf(view.choices.asks), Asks.entries.map(::nameOf)) { on(Event.Choose(view.choices.copy(asks = Asks.entries[it]))) }
+    Words("Gjallarhorn Phone, Hermoder Messenger and MailDaemon ask you themselves. What they may do, and how often they ask before the AI reads, is set in each of them.")
     Words("Calls, texts, replies and WhatsApp messages always wait for your yes. Login codes in your texts and notifications are hidden and never sent to your server.")
     Words("If Android refuses texts, calls, notifications or the bubble because the app wasn't installed from a store: open the app's page, tap the three dots, then “Allow restricted settings”.")
     WideButton("Open the app's page", Modifier.fillMaxWidth()) { on(Event.OpenSettings(SettingsPage.THIS_APP)) }

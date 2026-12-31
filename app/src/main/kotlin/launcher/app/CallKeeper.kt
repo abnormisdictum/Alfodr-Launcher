@@ -18,7 +18,7 @@ import org.json.JSONObject
 /** Tells the person who calls, hears what they want to do, and has the phone app do it. */
 class CallKeeper(private val modules: Modules, private val phone: Phone, private val voice: Voice, private val view: MutableStateFlow<View>) {
 
-    /** Asks the phone apps to tell of calls, or not to, as the person chose. */
+    /** Asks the other apps to tell when their tools change, and of calls, if the person chose that. */
     suspend fun follow() {
         val wanted = if (choices().sayWho == SayWho.NEVER) emptySet() else setOf(AppNews.RINGING)
         modules.news.useAside { it.follow(wanted) }

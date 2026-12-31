@@ -43,7 +43,7 @@ import launcher.contracts.Wake
 class Orchestrator(private val modules: Modules, private val view: MutableStateFlow<View>, private val android: Phone) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1) + CoroutineExceptionHandler { _, fault -> unexpected(fault) })
     private val upkeep = Upkeep(modules)
-    private val phone = SwitchedPhone(android, { modules.settings.use { it.read() }.switches }, { access, on -> upkeep.choose { it.copy(switches = it.switches + (access to on)) } }) { access -> modules.communication.use { it.confirm(question(access)) } }
+    private val phone = SwitchedPhone(android, { modules.settings.use { it.read() }.switches }, { access, on -> upkeep.choose { it.copy(switches = it.switches + (access to on)) } }, { modules.decidedElsewhere }) { access -> modules.communication.use { it.confirm(question(access)) } }
     private val keeper = ModelKeeper(modules, phone)
     private val voice = Voice(modules, phone, scope, { upkeep.needModel(Use.HEAR) })
     private val widgets = WidgetKeeper(modules, phone, upkeep)
@@ -75,7 +75,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Telling the person who calls. */
     private var announcing: Job? = null
 
-    /** Having other apps tell of calls, as the person chose. */
+    /** Having other apps tell of their tools, and of calls as the person chose. */
     private var following: Job? = null
 
     /** Waiting for the wake word, whenever that may be. */
@@ -87,7 +87,8 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { view.map(::state).distinctUntilChanged().collect(modules::detail) }
         run { modules.timers.use { it.restore(System.currentTimeMillis()) } }
         run { upkeep.scanApps() }
-        run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() }; run { calls.follow() } } } }
+        run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() }; run { calls.follow() }; run { borrowTools() } } } }
+        run { borrowTools() }
         run { if (view.value.choices.server != null) upkeep.checkServer() }
         run { modules.presence.use { presence -> presence.watch { inUse -> view.update { it.copy(awake = inUse) }; if (!inUse && request?.isActive != true) run { leaveBubble() } } } }
         floating?.cancel()
@@ -118,8 +119,15 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             when (news.uri) {
                 AppNews.RINGING -> rang(calls.caller(news))
                 AppNews.OTHERS -> calls.follow()
+                AppNews.TOOLS -> borrowTools()
             }
         }
+    }
+
+    /** Looks what other apps lend now. That can change what the launcher itself has switches for. */
+    private suspend fun borrowTools() {
+        upkeep.borrowTools()
+        view.update { it.copy(offered = phone.offered) }
     }
 
     /** It rings for [caller], or for nobody any more. The same call may be told of twice. */

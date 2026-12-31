@@ -16,7 +16,7 @@ import launcher.contracts.News
 interface NewsTaker { fun take(news: News) }
 
 /**
- * Where apps signed with the launcher's own key say that something changed in them. It is open only while the person wants that.
+ * Where the apps that the launcher trusts say that something changed in them. It is open only while there is such an app on the phone.
  * What comes in is nothing but an address: the launcher then asks the same app what is there. The app never waits.
  */
 class NewsDoor : ContentProvider() {
@@ -25,7 +25,7 @@ class NewsDoor : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val context = context ?: throw SecurityException("Not ready")
         val caller = callingPackage ?: throw SecurityException("Nobody")
-        if (context.packageManager.checkSignatures(context.packageName, caller) != PackageManager.SIGNATURE_MATCH) throw SecurityException("Not for $caller")
+        if (!Trust(context).trusts(caller)) throw SecurityException("Not for $caller")
         val uri = if (method == "mcp") changedIn(extras?.getString("message").orEmpty()) else null
         // The launcher may only just be starting for this.
         if (uri != null) Handler(Looper.getMainLooper()).post { (context.applicationContext as? NewsTaker)?.take(News(caller, uri)) }

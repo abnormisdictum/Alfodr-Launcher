@@ -59,6 +59,9 @@ fun question(action: Action): Card.Confirm = when (action) {
     else -> Card.Confirm("Do this?", listOf("What" to doing(action)), "Yes", "No")
 }
 
+/** The question of another [app], which wrote all of it itself in [text]. The first line is the whole question. */
+fun question(app: String, text: String) = Card.Confirm(text.lineSequence().first(), listOf("Asked by" to app) + optional("Details" to text.substringAfter('\n', "").trim()), "Yes", "No")
+
 /** The question before [action] as it is read aloud. The number of someone with a name takes long to read, and is on the screen. */
 fun spoken(action: Action): String {
     val to = when (action) { is Action.Call -> action.to; is Action.SendText -> action.to; is Action.WriteInApp -> action.to; else -> null }

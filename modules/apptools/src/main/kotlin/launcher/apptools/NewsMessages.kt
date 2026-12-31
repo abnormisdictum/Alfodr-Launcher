@@ -10,26 +10,28 @@ import org.json.JSONObject
 /** Names the launcher's one subscription in each app. */
 private const val SUBSCRIPTION = "launcher-news"
 internal const val LIST_CHANGED = "list_changed"
+internal const val TOOLS_CHANGED = "tools_changed"
 
 internal fun resourcesRequest(launcher: String) = request("resources/list", JSONObject(), launcher)
 
 internal fun readRequest(uri: String, launcher: String) = request("resources/read", JSONObject().put("uri", uri), launcher)
 
-/** Asks to be told of changes in [uris], and when others can be had. */
-internal fun listenRequest(uris: List<String>, launcher: String) = request("subscriptions/listen", JSONObject().put("notifications", JSONObject().put("resourcesListChanged", true).put("resourceSubscriptions", JSONArray(uris))), launcher).put("id", SUBSCRIPTION)
+/** Asks to be told of changes in [uris], when others can be had, and when the tools change. */
+internal fun listenRequest(uris: List<String>, launcher: String) = request("subscriptions/listen", JSONObject().put("notifications", JSONObject().put("toolsListChanged", true).put("resourcesListChanged", true).put("resourceSubscriptions", JSONArray(uris))), launcher).put("id", SUBSCRIPTION)
 
-/** Ends what [listenRequest] began. */
-internal fun cancelNotice() = JSONObject().put("jsonrpc", "2.0").put("method", "notifications/cancelled").put("params", JSONObject().put("requestId", SUBSCRIPTION))
+/** Whether an app that got [listenRequest] says in its [answer] that it will tell when its tools change. */
+internal fun tellsOfTools(answer: String): Boolean = try { JSONObject(answer).optJSONObject("params")?.optJSONObject("notifications")?.optBoolean("toolsListChanged") == true } catch (_: JSONException) { false }
 
 /** The addresses in the answer to [resourcesRequest]. */
 internal fun urisIn(result: JSONObject): List<String> = result.optJSONArray("resources").objects().map { it.optString("uri") }
 
-/** What the launcher is told has changed: an address, [LIST_CHANGED], or null when [message] is anything else. */
+/** What the launcher is told has changed: an address, [LIST_CHANGED], [TOOLS_CHANGED], or null when [message] is anything else. */
 internal fun changedIn(message: String): String? {
     val said = try { JSONObject(message) } catch (_: JSONException) { return null }
     return when (said.optString("method")) {
         "notifications/resources/updated" -> said.optJSONObject("params")?.optString("uri")?.ifEmpty { null }
         "notifications/resources/list_changed" -> LIST_CHANGED
+        "notifications/tools/list_changed" -> TOOLS_CHANGED
         else -> null
     }
 }
