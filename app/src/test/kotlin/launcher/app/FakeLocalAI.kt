@@ -24,6 +24,16 @@ class FakeLocalAI : AutoCloseable {
     /** What the model says, one reply for each time it is asked. */
     val replies = CopyOnWriteArrayList<String>()
 
+    /** Whether its search model works. */
+    @Volatile var reads = true
+
+    /** A search model that knows only one thing: a guarantee is a warranty. */
+    private fun meanings(request: String): String {
+        val texts = JSONObject(request).getJSONArray("input")
+        val data = List(texts.length()) { at -> JSONObject().put("index", at).put("embedding", JSONArray(if (Regex("(?i)warrant|guarant").containsMatchIn(texts.getString(at))) listOf(1.0, 0.1) else listOf(0.1, 1.0))) }
+        return JSONObject().put("data", JSONArray(data)).toString()
+    }
+
     /** The chats that someone went on with on the server. */
     val touched = CopyOnWriteArrayList<String>()
 
@@ -42,7 +52,7 @@ class FakeLocalAI : AutoCloseable {
         createContext("/") { call ->
             val key = "${call.requestMethod} ${call.requestURI}"
             asked += key to call.requestBody.readBytes().decodeToString()
-            val answer = if (key == "POST /v1/chat/completions") replies.removeAt(0) else answers[key] ?: chats(key)
+            val answer = if (key == "POST /v1/chat/completions") replies.removeAt(0) else if (key == "POST /v1/embeddings" && reads) meanings(asked.last { it.first == key }.second) else answers[key] ?: chats(key)
             val bytes = answer.orEmpty().toByteArray()
             call.sendResponseHeaders(if (answer == null) 404 else 200, bytes.size.toLong().takeIf { it > 0 } ?: -1)
             call.responseBody.use { it.write(bytes) }

@@ -66,6 +66,12 @@ android {
     }
 }
 
+// The module knowledge has its add-on to SQLite only for phones too, and gets one for the computer that tests.
+tasks.withType<Test>().configureEach {
+    dependsOn(":modules:knowledge:unpackVecForTests")
+    environment("LD_LIBRARY_PATH", rootDir.resolve("modules/knowledge/build/sqlite-vec-for-tests").path)
+}
+
 dependencies {
     implementation(project(":contracts"))
     rootDir.resolve("modules").listFiles { file -> file.isDirectory }!!.sorted().forEach { implementation(project(":modules:${it.name}")) }

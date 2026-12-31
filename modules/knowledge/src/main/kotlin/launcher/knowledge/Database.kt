@@ -1,18 +1,30 @@
 package launcher.knowledge
 
+import android.database.SQLException
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import java.io.File
 
-/** The database in [file], with what it takes to speak SQL to it. */
-internal class Database(private val file: File) {
-    private val connection: SQLiteConnection by lazy(::opened)
+/** The database in [file], with what it takes to speak SQL to it, and with the [addOn] for vectors if that is wanted. */
+internal class Database(private val file: File, private val addOn: String? = null) {
+    private val opening = lazy(::opened)
+    private val connection: SQLiteConnection by opening
+
+    /** Whether the add-on is there and works. */
+    val hasAddOn: Boolean get() = addOn != null && rows("SELECT count(*) FROM pragma_function_list WHERE name = 'vec_distance_cosine'") { it.getLong(0) }.single() > 0
 
     /** Does [sql] with [values], and gives what [read] makes of each row. */
     fun <T> rows(sql: String, vararg values: Any, read: (SQLiteStatement) -> T): List<T> = connection.prepare(sql).use { statement ->
-        values.forEachIndexed { index, value -> if (value is Number) statement.bindLong(index + 1, value.toLong()) else statement.bindText(index + 1, value.toString()) }
+        values.forEachIndexed { index, value ->
+            when (value) {
+                is Double -> statement.bindDouble(index + 1, value)
+                is Number -> statement.bindLong(index + 1, value.toLong())
+                is ByteArray -> statement.bindBlob(index + 1, value)
+                else -> statement.bindText(index + 1, value.toString())
+            }
+        }
         buildList { while (statement.step()) add(read(statement)) }
     }
 
@@ -30,20 +42,27 @@ internal class Database(private val file: File) {
         }
     }
 
-    fun close() = connection.close()
+    fun close() { if (opening.isInitialized()) connection.close() }
 
     private fun opened(): SQLiteConnection {
         file.parentFile?.mkdirs()
-        val fresh = BundledSQLiteDriver().open(file.path)
+        val fresh = connected()
         try {
             BEFORE_USE.forEach(fresh::execSQL)
             val version = fresh.prepare("PRAGMA user_version").use { it.step(); it.getLong(0) }
             if (version < 1) VERSION_1.forEach(fresh::execSQL)
+            if (version < 2) VERSION_2.forEach(fresh::execSQL)
         } catch (failure: Throwable) {
             fresh.close()
             throw failure
         }
         return fresh
+    }
+
+    /** Without its add-on, the database still finds everything by its words. */
+    private fun connected(): SQLiteConnection {
+        if (addOn != null) try { return BundledSQLiteDriver().apply { addExtension(addOn, "sqlite3_vec_init") }.open(file.path) } catch (_: SQLException) { }
+        return BundledSQLiteDriver().open(file.path)
     }
 
     private companion object {
@@ -58,6 +77,15 @@ internal class Database(private val file: File) {
             "CREATE VIRTUAL TABLE passages USING fts5(title, text, document UNINDEXED, tokenize = 'porter unicode61 remove_diacritics 2')",
             "INSERT INTO passages(passages, rank) VALUES('secure-delete', 1)",
             "PRAGMA user_version = 1",
+            "COMMIT",
+        )
+
+        /** What the search model made of each passage. These numbers go with their document. */
+        val VERSION_2 = listOf(
+            "BEGIN",
+            "CREATE TABLE meanings(passage INTEGER PRIMARY KEY, document TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, model TEXT NOT NULL, vector BLOB NOT NULL)",
+            "CREATE INDEX meanings_of_document ON meanings(document)",
+            "PRAGMA user_version = 2",
             "COMMIT",
         )
     }

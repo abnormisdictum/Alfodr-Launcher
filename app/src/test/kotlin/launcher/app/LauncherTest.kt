@@ -28,6 +28,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -71,6 +72,8 @@ import launcher.contracts.Offer
 import launcher.contracts.Page
 import launcher.contracts.PhoneUse
 import launcher.contracts.Problem
+import launcher.contracts.Reader
+import launcher.contracts.Reading
 import launcher.contracts.Release
 import launcher.contracts.Role
 import launcher.contracts.Server
@@ -471,6 +474,73 @@ class LauncherTest {
         type("And when did I buy it?")
         answered("In March 2025.")
         assertTrue("the yes still counts", "Bought on" in fake.results().last())
+    }
+
+    @Test fun `documents are found by their meaning, once the person lets a search model read them`() {
+        fake.answers["GET /api/models/capabilities"] = """{"data":[{"id":"llama","capabilities":["FLAG_CHAT"]},{"id":"granite-embedding-97m","capabilities":["FLAG_EMBEDDINGS"]}]}"""
+        open()
+        note("Household papers", "Washing machine", "The warranty lasts five years.")
+        note("Garden", "Tomatoes", "Water them every morning.")
+        go(Page.KNOWLEDGE_SETTINGS)
+        assertNull(view.reading)
+        rule.onNodeWithText("Vector search add-on").performClick()
+        waitFor("what is missing") { view.reading?.problem == "Choose a search model to download." && view.offline.offers.isNotEmpty() }
+        picture("knowledge-add-on")
+        rule.onNodeWithText("Search model").performScrollTo().performClick()
+        waitFor("the search models") { view.page == Page.SEARCH_MODEL }
+        rule.onNodeWithText("Granite Embedding 97M").assertExists()
+        rule.onNodeWithText("Qwen3 Embedding 0.6B").assertExists()
+        picture("knowledge-search-model")
+        rule.onNodeWithText("Another server").performScrollTo().performClick()
+        rule.onNodeWithText("Address of the .gguf file").assertExists()
+        rule.onAllNodesWithText("Download from there").assertCountEquals(0)
+        go(Page.KNOWLEDGE_SETTINGS)
+        rule.onNodeWithText("Where documents are read").performScrollTo().performClick()
+        rule.onNodeWithText("On your LocalAI server").performClick()
+        rule.waitForIdle()
+        assertTrue("nothing is sent before the second tap", fake.asked.none { "embeddings" in it.first })
+        picture("knowledge-on-server")
+        rule.onNodeWithText("Let my server read them").performScrollTo().performClick()
+        waitFor("all to be read") { view.reading == Reading(2, 2) && view.choices.searchModel == "granite-embedding-97m" }
+        picture("knowledge-read")
+        go(Page.HOME)
+        fake.wants("search_knowledge", "words" to "guarantee for the laundry appliance")
+        fake.says("Five years.")
+        type("How long is the guarantee for the laundry appliance?")
+        asked("Give this to your AI?")
+        app.orchestrator.on(Event.Answer(true))
+        answered("Five years.")
+        assertEquals("From Washing machine: The warranty lasts five years.", fake.results().single())
+        fake.reads = false
+        note("Garden", "Roses", "Cut them in March.")
+        waitFor("a problem that is told") { view.reading?.problem?.isNotEmpty() == true }
+        go(Page.HOME)
+        fake.wants("search_knowledge", "words" to "tomatoes")
+        fake.says("Every morning.")
+        type("How often do the tomatoes need water?")
+        answered("Every morning.")
+        assertEquals("the words still find it", "From Tomatoes: Water them every morning.", fake.results().last())
+        app.orchestrator.on(Event.FindMeaning(false))
+        waitFor("words only") { view.reading == null }
+    }
+
+    @Test fun `a search model on the phone reads the documents, and another one reads them again`() {
+        val read = mutableListOf<String>()
+        app.modules.phoneReader.make = { object : Reader { override suspend fun read(texts: List<String>) = texts.map { read += it; floatArrayOf(1f, 0f) } } }
+        choices = choices.copy(findsMeaning = true)
+        open()
+        note("Papers", "Lease", "The rent is 900.")
+        waitFor("the missing model") { view.reading?.problem?.isNotEmpty() == true }
+        fun arrives(name: String) { File(app.filesDir, "models/SEARCH").apply { deleteRecursively(); mkdirs() }.resolve(name).writeText("GGUF"); app.orchestrator.on(Event.ReadAgain) }
+        arrives("Granite Embedding 97M")
+        waitFor("one read") { view.reading == Reading(1, 1) }
+        assertEquals(listOf("Lease\nThe rent is 900."), read.toList())
+        arrives("EmbeddingGemma 300M")
+        waitFor("it read again") { read.size == 2 && view.reading == Reading(1, 1) }
+        assertEquals("title: Lease | text: The rent is 900.", read.last())
+        app.orchestrator.on(Event.Drop(Use.SEARCH))
+        waitFor("no model") { view.reading?.problem == "Choose a search model to download." }
+        assertTrue("nothing goes to the server", fake.asked.none { "embeddings" in it.first })
     }
 
     @Test fun `an agent searches only the collections it may`() {

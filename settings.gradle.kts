@@ -16,11 +16,17 @@ dependencyResolutionManagement {
             metadataSources { artifact() }
             content { includeGroup("k2-fsa") }
         }
-        // The AI engine's source, at one fixed version. It is built with the app.
+        // The AI engine's source, and SQLite's header files, each at one fixed version. They are used to build the app.
         ivy("https://codeload.github.com") {
             patternLayout { artifact("[organisation]/[module]/tar.gz/refs/tags/[revision]") }
             metadataSources { artifact() }
-            content { includeGroup("ggml-org") }
+            content { includeGroup("ggml-org"); includeGroup("rusqlite") }
+        }
+        // The add-on to SQLite that compares vectors: its source for the app, and as its publisher built it for the tests.
+        ivy("https://github.com/asg017/sqlite-vec/releases/download") {
+            patternLayout { artifact("v[revision]/[module]-[revision]-[classifier].[ext]") }
+            metadataSources { artifact() }
+            content { includeGroup("asg017") }
         }
     }
 }

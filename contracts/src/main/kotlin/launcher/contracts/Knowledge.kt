@@ -15,6 +15,17 @@ enum class DocumentKind { NOTE, FILE }
 /** A passage found in Knowledge, and the title of the document it is from. [document] is that one's id if it is on this phone. */
 data class Passage(val text: String, val source: String, val document: String = "")
 
+/** A model that reads texts: it turns each into numbers that lie close together for texts that mean the same. */
+interface Reader {
+    suspend fun read(texts: List<String>): List<FloatArray>
+}
+
+/** What the search model called [model] made of some words: only what the same model read can be compared with it. */
+class Meaning(val model: String, val numbers: FloatArray)
+
+/** How many passages the search model has [read], [of] all there are, and what [problem] keeps it from the rest. */
+data class Reading(val read: Int, val of: Int, val problem: String = "")
+
 /** Knowledge as a source of tools, for [Agent.off]. */
 const val KNOWLEDGE = "knowledge"
 

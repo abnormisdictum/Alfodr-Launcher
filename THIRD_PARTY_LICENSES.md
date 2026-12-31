@@ -8,7 +8,8 @@ The license texts are in the repository and inside the APK, under `assets/licens
 
 | Part | License | Used by |
 |---|---|---|
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) b13689, with ggml | [MIT](modules/engine/src/main/assets/licenses/llama.cpp-MIT.txt) | `engine`: [`thinker.cpp`](modules/engine/src/main/cpp/thinker.cpp), [`jni.cpp`](modules/engine/src/main/cpp/jni.cpp) |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) b13689, with ggml | [MIT](modules/engine/src/main/assets/licenses/llama.cpp-MIT.txt) | `engine`: [`thinker.cpp`](modules/engine/src/main/cpp/thinker.cpp), [`reader.cpp`](modules/engine/src/main/cpp/reader.cpp), [`jni.cpp`](modules/engine/src/main/cpp/jni.cpp) |
+| [sqlite-vec](https://github.com/asg017/sqlite-vec) 0.1.9, built with SQLite's public domain header files | [MIT](modules/knowledge/src/main/assets/licenses/sqlite-vec-MIT.txt), or Apache-2.0 | `knowledge`: [`Knowledge.kt`](modules/knowledge/src/main/kotlin/launcher/knowledge/Knowledge.kt), which compares meanings with it |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | [MIT](modules/engine/src/main/assets/licenses/nlohmann-json-MIT.txt) | Inside llama.cpp and sherpa-onnx |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4 | [Apache-2.0](modules/engine/src/main/assets/licenses/sherpa-onnx-Apache-2.0.txt) | `engine`: [`Speech.kt`](modules/engine/src/main/kotlin/launcher/engine/Speech.kt), [`SpeechDetector.kt`](modules/engine/src/main/kotlin/launcher/engine/SpeechDetector.kt), [`WakeWord.kt`](modules/engine/src/main/kotlin/launcher/engine/WakeWord.kt) |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.28.2 | [MIT](modules/engine/src/main/assets/licenses/onnxruntime-MIT.txt), with [notices for its own parts](modules/engine/src/main/assets/licenses/onnxruntime-third-party-notices.txt) | Runs the models for sherpa-onnx |
@@ -58,6 +59,9 @@ These are not in the APK. They come from their publishers when you ask for them.
 | [Moonshine tiny](https://github.com/moonshine-ai/moonshine), English | MIT |
 | [Whisper base](https://github.com/openai/whisper) | MIT |
 | [Supertonic 2](https://huggingface.co/Supertone/supertonic-2) | OpenRAIL, which limits some uses |
+| [Granite Embedding 97M multilingual R2](https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2), in the [GGUF form by mykor](https://huggingface.co/mykor/granite-embedding-97m-multilingual-r2-GGUF) | Apache-2.0 |
+| [Qwen3 Embedding 0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) | Apache-2.0 |
+| [EmbeddingGemma 300M](https://huggingface.co/google/embeddinggemma-300m), in the [GGUF form by ggml-org](https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF) | [Gemma terms of use](https://ai.google.dev/gemma/terms), Google's own, which limit some uses |
 
 ## Voice recordings in the repository
 
@@ -75,6 +79,7 @@ These are not in the APK.
 |---|---|---|
 | [Gradle](https://github.com/gradle/gradle), with its wrapper in [`gradle/wrapper`](gradle/wrapper) | Apache-2.0 | Building |
 | [Android Gradle plugin](https://developer.android.com/build) and the Kotlin plugins | Apache-2.0 | Building |
+| [rusqlite](https://github.com/rusqlite/rusqlite) 0.36.0 | MIT; SQLite's header files in it are in the public domain | Building sqlite-vec |
 | [JUnit 4](https://github.com/junit-team/junit4) | EPL-1.0 | Tests |
 | [Robolectric](https://github.com/robolectric/robolectric) | MIT | Tests on a simulated phone |
 | Compose UI test, coroutines test | Apache-2.0 | Tests |

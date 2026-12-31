@@ -2,6 +2,8 @@ package launcher.app
 
 import android.net.Uri
 import java.util.UUID
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import launcher.contracts.Action
@@ -17,7 +19,9 @@ import launcher.contracts.collectionHere
 import launcher.contracts.collectionOnServer
 
 /** Takes care of the person's documents: shows them, and finds what an agent looks for, on this phone and on the server. */
-class KnowledgeKeeper(private val modules: Modules, private val phone: Phone, private val view: MutableStateFlow<View>) {
+class KnowledgeKeeper(private val modules: Modules, private val phone: Phone, private val upkeep: Upkeep, private val view: MutableStateFlow<View>, private val run: (suspend () -> Unit) -> Job) {
+    private val index = KnowledgeIndex(modules, view)
+    private var reading: Job? = null
 
     /** Shows the collections, and the documents of the one that is open. */
     suspend fun show() {
@@ -25,6 +29,33 @@ class KnowledgeKeeper(private val modules: Modules, private val phone: Phone, pr
         val open = all.find { it.id == view.value.collection?.id }
         val documents = if (open == null) emptyList() else modules.knowledge.useAside { it.documents(open.id) }
         view.update { it.copy(collections = all, collection = open, documents = documents) }
+    }
+
+    /** Has the search model go on with what it hasn't read yet, if the person wants that. */
+    fun read() {
+        reading?.cancel()
+        reading = run { index.read() }
+    }
+
+    /** Goes on when the server is back; what went wrong on the phone would only go wrong again. */
+    fun refresh() { if (view.value.choices.serverReads && view.value.reading?.problem?.isNotEmpty() == true) read() }
+
+    /** Finds documents also by their meaning from now on, or by their words only. */
+    fun findMeaning(on: Boolean) {
+        upkeep.choose { it.copy(findsMeaning = on) }
+        read()
+    }
+
+    /** Has [model] on the server read the documents, or the phone's own when there is none. */
+    fun letRead(model: String?) {
+        upkeep.choose { it.copy(serverReads = model != null, searchModel = model ?: it.searchModel) }
+        read()
+    }
+
+    suspend fun readAgain() {
+        reading?.cancelAndJoin()
+        modules.knowledge.useAside { it.forgetMeanings() }
+        read()
     }
 
     /** Shows which collections the server has. */
@@ -93,7 +124,8 @@ class KnowledgeKeeper(private val modules: Modules, private val phone: Phone, pr
 
     /** The passages for [asked]: first those on this phone, which need no server. */
     suspend fun find(asked: Action.SearchKnowledge): List<Passage> {
-        val here = modules.knowledge.useAside { it.search(asked.words, namesIn(asked.off, collectionHere("")), if (asked.small) FEW else MOST) }
+        val meaning = index.meaningOf(asked.words)
+        val here = modules.knowledge.useAside { it.search(asked.words, namesIn(asked.off, collectionHere("")), if (asked.small) FEW else MOST, meaning) }
         return if (asked.small || modules.settings.use { it.read() }.server == null) here else here + onServer(asked)
     }
 
@@ -123,6 +155,7 @@ class KnowledgeKeeper(private val modules: Modules, private val phone: Phone, pr
     private suspend fun changed() {
         view.update { it.copy(found = emptyList()) }
         show()
+        read()
     }
 
     private companion object {

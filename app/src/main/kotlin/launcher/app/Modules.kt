@@ -13,6 +13,7 @@ import launcher.assistant.Assistant
 import launcher.backend.Library
 import launcher.backend.Models
 import launcher.backend.ServerMind
+import launcher.backend.ServerReader
 import launcher.background.Background
 import launcher.bubble.Bubble
 import launcher.calendar.PhoneCalendar
@@ -30,6 +31,7 @@ import launcher.contracts.Event
 import launcher.contracts.Mind
 import launcher.contracts.PhoneUse
 import launcher.contracts.Problem
+import launcher.contracts.Reader
 import launcher.contracts.Refused
 import launcher.contracts.Shortcut
 import launcher.contracts.Use
@@ -42,6 +44,7 @@ import launcher.deeplink.DeepLinks
 import launcher.downloads.Downloads
 import launcher.drawing.fillBubble
 import launcher.engine.PhoneMind
+import launcher.engine.PhoneReader
 import launcher.engine.SpeechDetector
 import launcher.engine.WakeWord
 import launcher.files.Files
@@ -92,6 +95,8 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val library = slot("LocalAI") { Library(wire) }
     val router = slot("Data router") { DataRouter(ServerMind(wire, ::models), ::phoneMind) { view.value.choices.phoneFor(it) } }
     val phoneMind = slot("AI on the phone") { PhoneMind(context, ::note, ::modelFile) }
+    val phoneReader: Slot<Reader> = slot("Search model on the phone") { PhoneReader(context, ::note) { modelFile(Use.SEARCH) } }
+    val serverReader: Slot<Reader> = slot("Search model on the server") { ServerReader(wire) { view.value.choices.searchModel } }
     val store = slot("Models on the phone") { ModelStore(File(context.filesDir, "models")) }
     val downloads = slot("Download manager") { Downloads(File(context.filesDir, "downloads.json")) { change -> view.update { it.copy(offline = it.offline.copy(downloads = change(it.offline.downloads))) } } }
     val communication = slot("Conversation") { Communication(view) }
@@ -131,7 +136,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val installer = slot("Installer") { Installer(context) }
     val chats = slot("Chats") { Chats(File(context.filesDir, "chats")) }
     val memory = slot("Memory") { Memory(File(context.filesDir, "memory"), File(context.filesDir, "memory.md"), Vault()::lock, Vault()::open) }
-    val knowledge = slot("Knowledge") { Knowledge(File(context.filesDir, "knowledge/documents.db")) }
+    val knowledge = slot("Knowledge") { Knowledge(File(context.filesDir, "knowledge/documents.db"), "libvec0.so") }
 
     val all: List<Slot<*>> get() = slots
 

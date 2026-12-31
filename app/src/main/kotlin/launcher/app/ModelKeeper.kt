@@ -11,8 +11,8 @@ import launcher.contracts.Offline
 import launcher.contracts.phoneFor
 import launcher.models.OFFERS
 
-/** Brings models to the phone when the person asks for them, and only then: the download manager says whose turn it is, the connection manager downloads, the store checks and keeps. */
-class ModelKeeper(private val modules: Modules, private val phone: Phone) {
+/** Brings models to the phone when the person asks for them, and only then: the download manager says whose turn it is, the connection manager downloads, the store checks and keeps. [onSearchModel] is told when there is another one for searching, or none. */
+class ModelKeeper(private val modules: Modules, private val phone: Phone, private val onSearchModel: () -> Unit) {
 
     /** Shows what is on the phone, and what can be had. */
     suspend fun look() {
@@ -26,7 +26,7 @@ class ModelKeeper(private val modules: Modules, private val phone: Phone) {
         if (phone.metered && !modules.settings.use { it.read() }.anyNetwork) throw Problem("There is no Wi-Fi now. You can allow downloads over mobile data on this page.")
         val part = modules.store.use { it.partOf(offer.link) }
         val print = patiently(offer) { modules.connection.use { it.fetch(offer.link, part, offer.print, onBytes) } }
-        modules.store.use { it.keep(part, offer.name, print) }
+        modules.store.use { it.keep(part, offer.name, print, offer.use) }
     }
 
     /** Has [work] go on after a lost connection, a few times. Without a fingerprint it would start from the beginning, so that is left to the person. */
@@ -52,6 +52,7 @@ class ModelKeeper(private val modules: Modules, private val phone: Phone) {
     suspend fun drop(use: Use) {
         withContext(Dispatchers.IO) { modules.store.use { it.remove(use) } }
         look()
+        if (use == Use.SEARCH) onSearchModel()
     }
 
     /** Has [work] done when its turn comes, and then shows the new model. */
@@ -64,6 +65,7 @@ class ModelKeeper(private val modules: Modules, private val phone: Phone) {
 
     private suspend fun ready(name: String, use: Use) {
         look()
+        if (use == Use.SEARCH) return onSearchModel()
         if (modules.settings.use { it.read() }.phoneFor(use) == PhoneUse.NEVER) modules.communication.use { talk -> talk.show { it.copy(notice = "$name is ready. To use it, choose “This phone” in Settings, ${if (use == Use.CHAT) "Agents" else "Models and voice"}.") } }
     }
 

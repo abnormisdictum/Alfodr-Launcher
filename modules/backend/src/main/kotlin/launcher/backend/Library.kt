@@ -120,6 +120,6 @@ class Library(private val wire: Wire) {
         const val COLLECTIONS = "/api/collections"
         const val MOST_COLLECTIONS = 8
         const val PASSAGE_LETTERS = 1_500
-        val USES = mapOf("FLAG_CHAT" to Use.CHAT, "FLAG_TRANSCRIPT" to Use.HEAR, "FLAG_TTS" to Use.SPEAK)
+        val USES = mapOf("FLAG_CHAT" to Use.CHAT, "FLAG_TRANSCRIPT" to Use.HEAR, "FLAG_TTS" to Use.SPEAK, "FLAG_EMBEDDINGS" to Use.SEARCH)
     }
 }

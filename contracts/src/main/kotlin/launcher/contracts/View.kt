@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, MEMORY, NOTE, MEMORY_SETTINGS, KNOWLEDGE, COLLECTION, DOCUMENT, KNOWLEDGE_SETTINGS, AGENT_KNOWLEDGE, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, MEMORY, NOTE, MEMORY_SETTINGS, KNOWLEDGE, COLLECTION, DOCUMENT, KNOWLEDGE_SETTINGS, SEARCH_MODEL, AGENT_KNOWLEDGE, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -64,6 +64,8 @@ data class View(
     val collection: DocumentCollection? = null,
     val documents: List<Document> = emptyList(),
     val document: OpenDocument? = null,
+    /** How far the search model is with the documents; null while they are found by their words only. */
+    val reading: Reading? = null,
     /** What an agent found in documents on this phone for the latest request. */
     val found: List<Passage> = emptyList(),
     /** The debug log, while its page is open. */
@@ -135,6 +137,14 @@ sealed interface Event {
 
     /** Lets the person pick a file for the collection that is open, or in place of [document]. */
     data class AddFile(val document: Document? = null) : Event
+    /** Also finds documents by their meaning from now on, or by their words only. */
+    data class FindMeaning(val on: Boolean) : Event
+
+    /** Has [model] on the server read all documents, or the model on this phone when there is none. */
+    data class LetRead(val model: String?) : Event
+
+    /** Has the search model read all documents anew. */
+    data object ReadAgain : Event
     data object ClearKnowledge : Event
     data class Allow(val access: Access, val on: Boolean = true) : Event
     data class OpenSettings(val page: SettingsPage) : Event

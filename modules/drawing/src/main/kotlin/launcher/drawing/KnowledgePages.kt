@@ -99,15 +99,6 @@ private fun FileText(text: String) {
     if (text.length > MOST_IN_NOTE) Words("The rest isn't shown here, but it is searched too.")
 }
 
-@Composable
-internal fun KnowledgeSettingsPage(view: View, on: (Event) -> Unit) = PageOf("Knowledge settings", { on(Event.Go(Page.KNOWLEDGE)) }) {
-    SettingRow("Database", "SQLite, packed into the app. It finds documents by their words", {})
-    Words("Your documents stay in the launcher's own storage, where no other app can look. Before an AI on your server reads from them, you are asked. How often is set in Phone access.")
-    Told(view)
-    SureButton("Delete all documents from this phone", "all") { on(Event.ClearKnowledge) }
-    Words("The files you added them from stay, and so does what is on your server.")
-}
-
 /** Which collections one agent may search. */
 @Composable
 internal fun AgentKnowledgePage(view: View, on: (Event) -> Unit) {
@@ -161,11 +152,11 @@ private fun NameButton(text: String, before: String, done: String, strong: Boole
     WideButton(done, Modifier.fillMaxWidth(), strong = true) { if (name.isNotBlank()) { open = false; onName(name) } }
 }
 
-/** A button for what can't be taken back: it asks once more. [of] is what it is about. */
+/** A button for what can't be taken back or takes long: it asks once more, with [again]. [of] is what it is about. */
 @Composable
-private fun SureButton(text: String, of: String, onSure: () -> Unit) {
+internal fun SureButton(text: String, of: String, again: String = "Tap again: this can't be taken back", onSure: () -> Unit) {
     var sure by rememberSaveable(of) { mutableStateOf(false) }
-    WideButton(if (sure) "Tap again: this can't be taken back" else text, Modifier.fillMaxWidth()) { if (sure) onSure(); sure = !sure }
+    WideButton(if (sure) again else text, Modifier.fillMaxWidth()) { if (sure) onSure(); sure = !sure }
 }
 
 @Composable

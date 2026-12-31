@@ -35,7 +35,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Works without AI too** | Turn on "Fixed phrases" in Settings, and simple commands such as "set a timer for 9 minutes" are done at once, without the AI. Change the phrases there, or add your own. |
 | **Asks first** | Calls, messages, calendar changes and choices it should keep wait for your yes, by voice or tap. So does whatever an AI wants to end, clear or replace, and private things from the phone before an AI on your server gets them. |
 | **Remembers** | What you tell your agents is kept encrypted on this phone. See, change and forget it in Settings, Memory. You choose whether an agent may add to it by itself, and whether your server has the same memory. |
-| **Knows your documents** | Put notes and text files into collections in Settings, Knowledge. Your agents search them by words, also without the server, and the document that something was found in is one tap away. You choose which collections each agent may search, and it can still search those of your LocalAI server. |
+| **Knows your documents** | Put notes and text files into collections in Settings, Knowledge. Your agents search them by words, also without the server, and by meaning if you switch on the add-on and choose a search model, so “guarantee” finds “warranty”. The document that something was found in is one tap away. You choose which collections each agent may search, and it can still search those of your LocalAI server. |
 | **Asks which one, once** | Several SIM cards, numbers or apps? Answer "Always", and it remembers. |
 | **Its companion apps** | With [Gjallarhorn Phone](https://github.com/abnormisdictum/Gjallarhorn-Phone) and [Hermoder Messenger](https://github.com/abnormisdictum/Hermoder-Messenger) it can also work with your contacts, call history and texts, as far as you switch that on in each app. These apps decide what needs your yes. The launcher shows or speaks their question and hands back your answer. |
 | **Email** | Search, read, sort and send through [MailDaemon](https://github.com/abnormisdictum/maildaemon-android). With other mail apps it fills in the email, and you press Send. |
@@ -81,7 +81,7 @@ You need Android 10 or later on a 64-bit ARM phone, and a LocalAI server or a mo
 <summary><b>Models for the phone</b></summary>
 <br>
 
-Choose the one for thinking in Settings, Agents, at an agent whose model is on this phone, and the others in Models and voice. Nothing is downloaded until you ask for it there.
+Choose the one for thinking in Settings, Agents, at an agent whose model is on this phone, the one for searching in Settings, Knowledge, Knowledge settings, and the others in Models and voice. Nothing is downloaded until you ask for it there.
 
 | For | Tried with the launcher | Download | License |
 |---|---|---|---|
@@ -89,6 +89,9 @@ Choose the one for thinking in Settings, Agents, at an agent whose model is on t
 | Listening | [Moonshine tiny](https://github.com/moonshine-ai/moonshine), English | 108 MB | MIT |
 | Listening | [Whisper base](https://github.com/openai/whisper), many languages | 208 MB | MIT |
 | Voice | [Supertonic 2](https://huggingface.co/Supertone/supertonic-2) | 85 MB | OpenRAIL |
+| Searching documents by meaning | [Granite Embedding 97M](https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2), many languages, suggested | 115 MB | Apache-2.0 |
+| Searching documents by meaning | [EmbeddingGemma 300M](https://huggingface.co/google/embeddinggemma-300m), many languages, slower | 334 MB | [Gemma terms](https://ai.google.dev/gemma/terms) |
+| Searching documents by meaning | [Qwen3 Embedding 0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF), many languages, much slower | 639 MB | Apache-2.0 |
 
 Other GGUF models, Moonshine and Whisper models and Supertonic voices work too: from a link, from the folder "Models" in your files on the server, or from a file on the phone.
 
@@ -145,6 +148,7 @@ Every place where the code departs from a principle, and why.
 |---|---|---|
 | **Secure** | A model can be downloaded from Hugging Face, GitHub or a link of yours. | The phone needs models to work offline. Only you can start it. It must be encrypted, never carries your server's key, and is checked against its SHA-256 fingerprint when there is one. |
 | **Secure** | It can look on GitHub for a newer version of itself, and download it. | You want updates without a store. It is off until you turn it on in Settings, Updates. GitHub isn't told anything about you or your server. The APK must have the SHA-256 fingerprint GitHub gives for it, and Android refuses one that isn't signed with the key of the app you have. |
+| **Secure** | Your LocalAI server can read all documents on this phone, so that they are found by meaning. | You may want its faster models. It is off until you choose it in Knowledge settings and agree there. It is your one server, as for everything else. |
 | **Secure** | Unencrypted `http` is possible. | Many home servers have no certificate. It works only for addresses on a private network, and only after you agree. |
 | **Secure** | The speech engine has a process of its own, but not an isolated one like the AI. | It must open its model files by name, which Android forbids in an isolated process. |
 | **Secure** | Other apps use the internet for you: the browser, maps, or MailDaemon. | You asked for something only they can do. The launcher hands over the request and opens no connection itself. |
@@ -216,7 +220,7 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 |---|---|
 | `connection` | The only way to the network |
 | `backend` | What LocalAI's calls look like |
-| `engine` | The AI, listening, voice and wake word on the phone |
+| `engine` | The AI, listening, voice, wake word and search model on the phone |
 | `downloads` | One download at a time, while the others wait |
 | `models` | Checks, unpacks and keeps downloaded models |
 
@@ -230,7 +234,7 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 | `settings` | Your choices, with the server's key encrypted |
 | `chats` | Conversations, and which still need a copy on the server |
 | `memory` | What your agents remember about you, encrypted, and how it is kept the same as the server's |
-| `knowledge` | Your documents on this phone, and finding passages in them |
+| `knowledge` | Your documents on this phone, and finding passages in them by words and by meaning |
 | `logbook` | The debug log |
 | `updates` | Reads which version is the newest, and hands its APK to Android |
 

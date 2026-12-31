@@ -42,6 +42,10 @@ data class Choices(
     val keepsMemory: Boolean = true,
     val learns: Learns = Learns.TELL,
     val syncsMemory: Boolean = false,
+    /** Whether documents are also found by their meaning, and whether a model on the server reads them for that instead of one on this phone. */
+    val findsMeaning: Boolean = false,
+    val serverReads: Boolean = false,
+    val searchModel: String = "",
     /** The calendars that the launcher leaves out, by number. */
     val calendarsOff: Set<Long> = emptySet(),
     /** The calendar that new appointments go to; null until the person chose one. */

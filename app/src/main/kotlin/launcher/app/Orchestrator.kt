@@ -45,7 +45,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1) + CoroutineExceptionHandler { _, fault -> unexpected(fault) })
     private val upkeep = Upkeep(modules)
     private val phone = SwitchedPhone(android, { modules.settings.use { it.read() }.switches }, { access, on -> upkeep.choose { it.copy(switches = it.switches + (access to on)) } }, { modules.decidedElsewhere }) { access -> modules.communication.use { it.confirm(question(access)) } }
-    private val keeper = ModelKeeper(modules, phone)
+    private val keeper = ModelKeeper(modules, phone) { documents.read() }
     private val voice = Voice(modules, phone, scope, { upkeep.needModel(Use.HEAR) })
     private val widgets = WidgetKeeper(modules, phone, upkeep)
     private val background = BackgroundKeeper(modules, phone, upkeep)
@@ -53,7 +53,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private val phrases = PhraseKeeper(modules, upkeep, view)
     private val agents = AgentKeeper(upkeep, view)
     private val memories = MemoryKeeper(modules, phone, upkeep, view) { run(it) }
-    private val documents = KnowledgeKeeper(modules, phone, view)
+    private val documents = KnowledgeKeeper(modules, phone, upkeep, view) { run(it) }
     private val calls = CallKeeper(modules, phone, voice, view)
     private val consent = Consent(modules, voice)
     private val turn = Turn(modules, phone, Doer(modules, phone, consent, upkeep, memories, documents), upkeep, phrases, memories, documents)
@@ -91,7 +91,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { view.map(::state).distinctUntilChanged().collect(modules::detail) }
         run { modules.timers.use { it.restore(System.currentTimeMillis()) } }
         run { memories.show() }
-        run { documents.show() }
+        run { documents.show(); documents.read() }
         run { upkeep.scanApps() }
         run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() }; run { calls.follow() }; run { borrowTools() } } } }
         run { borrowTools() }
@@ -117,6 +117,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { upkeep.scanDaily() }
         run { upkeep.refresh() }
         run { memories.refresh() }
+        run { documents.refresh() }
     }
 
     /** Another app says that something changed in it. */
@@ -255,6 +256,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.KeepDocument -> run { documents.keep(event.document, event.text); go(Page.COLLECTION) }
             is Event.DropDocument -> run { documents.drop(event.document); go(Page.COLLECTION) }
             is Event.AddFile -> run { notice(""); if (documents.addFile(event.document)) go(Page.COLLECTION) }
+            is Event.FindMeaning -> run { documents.findMeaning(event.on) }
+            is Event.LetRead -> run { documents.letRead(event.model) }
+            Event.ReadAgain -> run { documents.readAgain() }
             Event.ClearKnowledge -> run { notice(""); documents.clear(); notice("Your documents are deleted from this phone.") }
             is Event.Allow -> run { allow(event.access, event.on) }
             is Event.OpenSettings -> run { modules.phoneSettings.use { it.open(event.page) } }
@@ -287,6 +291,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         Page.AGENT_TOOLS, Page.AGENT_KNOWLEDGE -> Page.AGENT
         Page.COLLECTION, Page.KNOWLEDGE_SETTINGS -> Page.KNOWLEDGE
         Page.DOCUMENT -> Page.COLLECTION
+        Page.SEARCH_MODEL -> Page.KNOWLEDGE_SETTINGS
         Page.NOTE, Page.MEMORY_SETTINGS -> Page.MEMORY
         Page.COMMAND -> Page.PHRASES
         Page.PHRASE -> if (view.value.phraseDesk.command == null) Page.PHRASES else Page.COMMAND
@@ -425,7 +430,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private suspend fun choose(choices: Choices) {
         val before = view.value.choices.wake
         val theme = view.value.choices.theme
-        upkeep.choose { now -> choices.copy(server = now.server, projectId = now.projectId, agents = now.agents, agentId = now.agentId, syncsMemory = now.syncsMemory) }
+        upkeep.choose { now -> choices.copy(server = now.server, projectId = now.projectId, agents = now.agents, agentId = now.agentId, syncsMemory = now.syncsMemory, findsMeaning = now.findsMeaning, serverReads = now.serverReads, searchModel = now.searchModel) }
         if (choices.theme != theme) upkeep.shareTheme()
         if (choices.wake == before) return
         if (choices.wake != Wake.NEVER) phone.allow(Access.MICROPHONE)
@@ -508,10 +513,10 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     private companion object {
         /** The pages that have models to choose from. */
-        val MODEL_PAGES = setOf(Page.TALKING, Page.AGENTS, Page.AGENT)
+        val MODEL_PAGES = setOf(Page.TALKING, Page.AGENTS, Page.AGENT, Page.KNOWLEDGE_SETTINGS, Page.SEARCH_MODEL)
 
         /** The pages that show what went wrong on them, and nothing from before. */
-        val CLEAN_PAGES = setOf(Page.UPDATES, Page.BACKGROUND, Page.MEMORY, Page.MEMORY_SETTINGS, Page.KNOWLEDGE, Page.COLLECTION, Page.DOCUMENT, Page.KNOWLEDGE_SETTINGS)
+        val CLEAN_PAGES = setOf(Page.UPDATES, Page.BACKGROUND, Page.MEMORY, Page.MEMORY_SETTINGS, Page.KNOWLEDGE, Page.COLLECTION, Page.DOCUMENT, Page.KNOWLEDGE_SETTINGS, Page.SEARCH_MODEL)
 
         const val MOST_PINNED = 4
         const val REST_MS = 5_000L

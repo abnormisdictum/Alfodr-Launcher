@@ -4,8 +4,10 @@ import java.io.File
 import launcher.contracts.Document
 import launcher.contracts.DocumentCollection
 import launcher.contracts.DocumentKind
+import launcher.contracts.Meaning
 import launcher.contracts.Passage
 import launcher.contracts.Problem
+import launcher.contracts.Reading
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -22,7 +24,7 @@ import org.robolectric.annotation.Config
 class KnowledgeTest {
     @get:Rule val folder = TemporaryFolder()
     private val file by lazy { File(folder.root, "deep/knowledge") }
-    private val knowledge by lazy { Knowledge(file) }
+    private val knowledge by lazy { Knowledge(file, "libvec0.so") }
 
     private fun note(title: String, text: String, into: DocumentCollection, id: String = title, at: Long = 1) = Document(id, into.id, title, DocumentKind.NOTE, at).also { knowledge.keep(it, text) }
 
@@ -32,7 +34,7 @@ class KnowledgeTest {
         val papers = knowledge.collect(" Household \n papers ")
         note("Meter readings", "Gas: 9 032", papers, at = 1)
         note("Boiler", "Serviced in May", papers, at = 2)
-        val again = Knowledge(file)
+        val again = Knowledge(file, "libvec0.so")
         assertEquals(listOf(DocumentCollection(papers.id, "Household papers", 2)), again.collections())
         assertEquals(listOf("Boiler", "Meter readings"), again.documents(papers.id).map(Document::title))
         assertEquals("Gas: 9 032", again.open("Meter readings").text)
@@ -108,5 +110,95 @@ class KnowledgeTest {
         assertTrue(passages.none { it.first().isLowSurrogate() || it.last().isHighSurrogate() })
         assertEquals(listOf("a\nb\n\nc"), passagesOf("a\r\nb\n\nc\n"))
         assertEquals(listOf("a".repeat(600), "b".repeat(300)), passagesOf("a".repeat(600) + "\n\n" + "b".repeat(300)))
+    }
+
+    /** Has a model of three words read everything: each is a direction of its own. */
+    private fun read(model: String = "toy", numbers: (String) -> FloatArray = ::toy) = generateSequence { knowledge.unread(model, 2).ifEmpty { null } }.forEach { some -> some.forEach { knowledge.understand(it, Meaning(model, numbers(it.toRead))) } }
+
+    private fun toy(text: String) = floatArrayOf(if ("warranty" in text) 1f else 0f, if ("rent" in text) 1f else 0f, 0.01f)
+
+    private fun near(vararg numbers: Float, words: String = "", without: Set<String> = emptySet(), model: String = "toy") = knowledge.search(words, without, 9, Meaning(model, numbers)).map(Passage::source)
+
+    @Test fun `finds by meaning, with SQLite's add-on`() {
+        assertTrue(knowledge.useAddOn(true))
+        val papers = knowledge.collect("Papers")
+        val flat = knowledge.collect("Flat")
+        note("Washer", "The warranty is five years", papers)
+        note("Lease", "The rent is 900", flat)
+        assertEquals(Reading(0, 2), knowledge.reading("toy"))
+        read()
+        assertEquals(Reading(2, 2), knowledge.reading("toy"))
+        assertEquals(listOf("Washer", "Lease"), near(1f, 0.1f, 0f, words = "guarantee"))
+        assertEquals("what the words say counts too", listOf("Lease", "Washer"), near(1f, 0.9f, 0f, words = "rent"))
+        assertEquals(listOf("Lease"), near(1f, 0.1f, 0f, without = setOf(papers.id)))
+        assertEquals("another model's numbers can't be compared", emptyList<String>(), near(1f, 0f, 0f, model = "other"))
+        assertEquals("nor can numbers of another length", emptyList<String>(), near(1f, 0f))
+    }
+
+    @Test fun `leaves out what is too far from the question, for a model that it knows`() {
+        knowledge.useAddOn(true)
+        val papers = knowledge.collect("Papers")
+        note("Washer", "The warranty is five years", papers)
+        note("Lease", "The rent is 900", papers)
+        val model = "Granite Embedding 97M, 115 bytes"
+        read(model)
+        assertEquals(listOf("Washer"), near(1f, 0.1f, 0f, model = model))
+        assertEquals("title: A | text: b", mannerOf("embeddinggemma-300m on the server").passage("A", "b"))
+        assertTrue(questionFor("Qwen3 Embedding 0.6B, 9 bytes", "rent").endsWith("\nQuery:rent"))
+        assertEquals("rent", questionFor(model, "rent"))
+    }
+
+    @Test fun `what a document meant goes with it, also while the add-on is off`() {
+        knowledge.useAddOn(true)
+        val papers = knowledge.collect("Papers")
+        val washer = note("Washer", "The warranty is five years", papers)
+        read()
+        knowledge.useAddOn(false)
+        assertEquals("without the add-on, only words count", emptyList<String>(), near(1f, 0f, 0f, words = "guarantee"))
+        val old = knowledge.unread("other", 9).single()
+        note("Washer", "The rent is 900", papers)
+        knowledge.understand(old, Meaning("toy", toy(old.toRead)))
+        assertEquals("a text that changed meanwhile isn't mixed up", Reading(0, 1), knowledge.reading("toy"))
+        read()
+        knowledge.drop(washer)
+        assertEquals(Reading(0, 0), knowledge.reading("toy"))
+        note("Washer", "The warranty is five years", papers)
+        read()
+        knowledge.forgetMeanings()
+        assertEquals(Reading(0, 1), knowledge.reading("toy"))
+        read()
+        knowledge.drop(papers)
+        assertEquals(Reading(0, 0), knowledge.reading("toy"))
+    }
+
+    @Test fun `an add-on that doesn't work leaves the search by words`() {
+        val without = Knowledge(file, "libnothing.so")
+        val papers = without.collect("Papers")
+        without.keep(Document("a", papers.id, "Lease", DocumentKind.NOTE, 1), "The rent is 900")
+        assertFalse(without.useAddOn(true))
+        assertEquals(listOf("Lease"), without.search("rent", emptySet(), 9, Meaning("toy", floatArrayOf(1f))).map(Passage::source))
+    }
+
+    @Test fun `opens the documents of 0_2_22`() {
+        file.parentFile!!.mkdirs()
+        val papers = knowledge.collect("Papers")
+        note("Lease", "The rent is 900", papers)
+        Database(file).run { change("DROP TABLE meanings"); change("PRAGMA user_version = 1"); close() }
+        val again = Knowledge(file, "libvec0.so")
+        assertEquals(Reading(0, 1), again.reading("toy"))
+        assertEquals(listOf("Lease"), again.search("rent", emptySet(), 9).map(Passage::source))
+    }
+
+    @Test fun `finds quickly among many documents`() {
+        knowledge.useAddOn(true)
+        val papers = knowledge.collect("Papers")
+        knowledge.keep(Document("a", papers.id, "Long", DocumentKind.NOTE, 1), (1..3_000).joinToString("\n\n") { "Line $it " + "word ".repeat(110) })
+        val some = java.util.Random(1)
+        read { FloatArray(384) { some.nextFloat() - 0.5f } }
+        val start = System.nanoTime()
+        near(*FloatArray(384) { 1f }, words = "nothing")
+        val took = (System.nanoTime() - start) / 1_000_000
+        println("${knowledge.reading("toy").of} passages compared in $took ms")
+        assertTrue("$took ms", took < 1_000)
     }
 }

@@ -31,8 +31,8 @@ interface Mind {
     suspend fun speak(text: String, onSound: (Sound) -> Unit)
 }
 
-/** What a model can be used for. */
-enum class Use { CHAT, HEAR, SPEAK }
+/** What a model can be used for. SEARCH is finding documents by their meaning. */
+enum class Use { CHAT, HEAR, SPEAK, SEARCH }
 
 data class Model(val id: String, val uses: Set<Use>)
 
