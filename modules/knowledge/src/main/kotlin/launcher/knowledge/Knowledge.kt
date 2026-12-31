@@ -1,6 +1,7 @@
 package launcher.knowledge
 
 import android.database.SQLException
+import androidx.sqlite.SQLiteStatement
 import java.io.File
 import java.util.UUID
 import launcher.contracts.Document
@@ -8,6 +9,7 @@ import launcher.contracts.DocumentCollection
 import launcher.contracts.DocumentKind
 import launcher.contracts.Meaning
 import launcher.contracts.OpenDocument
+import launcher.contracts.PAGE_END
 import launcher.contracts.Passage
 import launcher.contracts.Problem
 import launcher.contracts.Reading
@@ -39,22 +41,27 @@ class Knowledge(private val file: File, private val addOn: String) {
 
     /** What is in the [collection] with this id, the latest first. */
     @Synchronized fun documents(collection: String): List<Document> = safely {
-        rows("SELECT id, collection, title, kind, at FROM documents WHERE collection = ? ORDER BY at DESC", collection) { Document(it.getText(0), it.getText(1), it.getText(2), DocumentKind.valueOf(it.getText(3)), it.getLong(4)) }
+        rows("SELECT $OF_DOCUMENT FROM documents WHERE collection = ? ORDER BY at DESC", collection) { document(it) }
     }
 
     @Synchronized fun open(id: String): OpenDocument = safely {
-        rows("SELECT id, collection, title, kind, at, text FROM documents WHERE id = ?", id) { OpenDocument(Document(it.getText(0), it.getText(1), it.getText(2), DocumentKind.valueOf(it.getText(3)), it.getLong(4)), it.getText(5)) }
+        rows("SELECT $OF_DOCUMENT, text FROM documents WHERE id = ?", id) { OpenDocument(document(it), it.getText(7)) }
     }.firstOrNull() ?: throw Problem("That document isn't on this phone any more.")
 
     /** Keeps [document] with this [text] in place of the one with its id, or as a new one. */
     @Synchronized fun keep(document: Document, text: String) = safely {
         val title = named(document.title)
-        val passages = passagesOf(text)
-        if (passages.isEmpty()) throw Problem("There is no text in it.")
+        val pages = text.split(PAGE_END).map(::passagesOf)
+        if (pages.all { it.isEmpty() }) throw Problem("There is no text in it.")
         together {
             forget(document.id)
-            change("INSERT INTO documents VALUES(?, ?, ?, ?, ?, ?)", document.id, document.collection, title, document.kind.name, document.at, text)
-            passages.forEach { change("INSERT INTO passages(title, text, document) VALUES(?, ?, ?)", title, it, document.id) }
+            change("INSERT INTO documents(id, collection, title, kind, at, text, address, pages) VALUES(?, ?, ?, ?, ?, ?, ?, ?)", document.id, document.collection, title, document.kind.name, document.at, text, document.address, if (pages.size > 1 || document.kind == DocumentKind.PDF) pages.size else 0)
+            pages.forEachIndexed { index, passages ->
+                passages.forEach { passage ->
+                    change("INSERT INTO passages(title, text, document) VALUES(?, ?, ?)", title, passage, document.id)
+                    if (pages.size > 1) change("INSERT INTO places VALUES(last_insert_rowid(), ?, ?)", document.id, index + 1)
+                }
+            }
         }
     }
 
@@ -92,7 +99,7 @@ class Knowledge(private val file: File, private val addOn: String) {
     @Synchronized fun search(words: String, without: Set<String>, most: Int, meaning: Meaning? = null): List<Passage> = safely {
         val near = if (meaning != null && database.hasAddOn) near(meaning, without) else emptyList()
         together(fitting(words, without), near).take(most).flatMap { number ->
-            rows("SELECT text, title, document FROM passages WHERE rowid = ?", number) { Passage(it.getText(0), it.getText(1), it.getText(2)) }
+            rows("SELECT text, title || coalesce(', page ' || (SELECT page FROM places WHERE passage = passages.rowid), ''), document FROM passages WHERE rowid = ?", number) { Passage(it.getText(0), it.getText(1), it.getText(2)) }
         }
     }
 
@@ -127,6 +134,8 @@ class Knowledge(private val file: File, private val addOn: String) {
         change("DELETE FROM documents WHERE id = ?", id)
     }
 
+    private fun document(row: SQLiteStatement) = Document(row.getText(0), row.getText(1), row.getText(2), DocumentKind.valueOf(row.getText(3)), row.getLong(4), row.getText(5), row.getLong(6).toInt())
+
     private fun named(name: String) = name.replace(Regex("\\s+"), " ").trim().ifEmpty { throw Problem("Give it a name first.") }
 
     /** A full phone or a damaged file is no fault of this module. */
@@ -139,5 +148,8 @@ class Knowledge(private val file: File, private val addOn: String) {
     private companion object {
         /** How many passages of each kind of search are put together. */
         const val MOST_COMPARED = 20
+
+        /** What the list of documents needs of each, in the order that [document] reads it. */
+        const val OF_DOCUMENT = "id, collection, title, kind, at, address, pages"
     }
 }

@@ -253,9 +253,11 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.RenameCollection -> run { notice(""); documents.rename(event.collection, event.name) }
             is Event.DropCollection -> run { documents.drop(event.collection); go(Page.KNOWLEDGE) }
             is Event.ShowDocument -> run { documents.open(event.id); go(Page.DOCUMENT) }
-            is Event.KeepDocument -> run { documents.keep(event.document, event.text); go(Page.COLLECTION) }
+            is Event.KeepDocument -> run { documents.change(event.document, event.text); go(Page.COLLECTION) }
             is Event.DropDocument -> run { documents.drop(event.document); go(Page.COLLECTION) }
             is Event.AddFile -> run { notice(""); if (documents.addFile(event.document)) go(Page.COLLECTION) }
+            is Event.AddPage -> run { notice(""); documents.addPage(event.address, event.collection); go(Page.COLLECTION) }
+            is Event.FetchAgain -> run { notice(""); documents.fetchAgain(event.document); go(Page.COLLECTION) }
             is Event.FindMeaning -> run { documents.findMeaning(event.on) }
             is Event.LetRead -> run { documents.letRead(event.model) }
             Event.ReadAgain -> run { documents.readAgain() }
@@ -290,7 +292,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         Page.AGENT -> Page.AGENTS
         Page.AGENT_TOOLS, Page.AGENT_KNOWLEDGE -> Page.AGENT
         Page.COLLECTION, Page.KNOWLEDGE_SETTINGS -> Page.KNOWLEDGE
-        Page.DOCUMENT -> Page.COLLECTION
+        Page.DOCUMENT, Page.WEB_PAGE -> Page.COLLECTION
         Page.SEARCH_MODEL -> Page.KNOWLEDGE_SETTINGS
         Page.NOTE, Page.MEMORY_SETTINGS -> Page.MEMORY
         Page.COMMAND -> Page.PHRASES
@@ -516,7 +518,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         val MODEL_PAGES = setOf(Page.TALKING, Page.AGENTS, Page.AGENT, Page.KNOWLEDGE_SETTINGS, Page.SEARCH_MODEL)
 
         /** The pages that show what went wrong on them, and nothing from before. */
-        val CLEAN_PAGES = setOf(Page.UPDATES, Page.BACKGROUND, Page.MEMORY, Page.MEMORY_SETTINGS, Page.KNOWLEDGE, Page.COLLECTION, Page.DOCUMENT, Page.KNOWLEDGE_SETTINGS, Page.SEARCH_MODEL)
+        val CLEAN_PAGES = setOf(Page.UPDATES, Page.BACKGROUND, Page.MEMORY, Page.MEMORY_SETTINGS, Page.KNOWLEDGE, Page.COLLECTION, Page.DOCUMENT, Page.WEB_PAGE, Page.KNOWLEDGE_SETTINGS, Page.SEARCH_MODEL)
 
         const val MOST_PINNED = 4
         const val REST_MS = 5_000L

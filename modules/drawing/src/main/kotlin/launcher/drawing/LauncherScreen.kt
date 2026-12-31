@@ -74,6 +74,7 @@ private fun PageOnScreen(view: View, on: (Event) -> Unit) = when (view.page) {
     Page.KNOWLEDGE -> KnowledgePage(view, on)
     Page.COLLECTION -> CollectionPage(view, on)
     Page.DOCUMENT -> DocumentPage(view, on)
+    Page.WEB_PAGE -> WebPagePage(view, on)
     Page.KNOWLEDGE_SETTINGS -> KnowledgeSettingsPage(view, on)
     Page.SEARCH_MODEL -> SearchModelPage(view, on)
     Page.AGENT_KNOWLEDGE -> AgentKnowledgePage(view, on)

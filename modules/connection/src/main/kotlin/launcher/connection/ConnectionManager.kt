@@ -18,12 +18,14 @@ import launcher.contracts.Problem
 import launcher.contracts.Refused
 import launcher.contracts.Server
 import launcher.contracts.Visit
+import launcher.contracts.WebPage
 import launcher.contracts.WebRequest
 
 /**
  * Opens every connection the app makes. All of them go to the server that [server] names now, and
- * redirects are never followed, so nothing can lead anywhere else. The one exception is [fetch], for
- * a file that the person asked for in the settings: a model, or a newer version of the launcher.
+ * redirects are never followed, so nothing can lead anywhere else. The two exceptions are what the
+ * person asked for on the settings pages: [fetch], for a model or a newer version of the launcher, and
+ * [page], for a web page that their agents should know.
  */
 class ConnectionManager(private val server: () -> Server?) {
     private val visits = ConcurrentHashMap<String, Long>()
@@ -61,6 +63,20 @@ class ConnectionManager(private val server: () -> Server?) {
             address = next ?: return@withContext known
         }
         throw Problem("That link leads in circles.")
+    }
+
+    /** The web page at [link], without what it is made up with: nothing else on it is fetched. No site gets the server's key. */
+    suspend fun page(link: String): WebPage = withContext(Dispatchers.IO) {
+        var address = pageAddress(link)
+        repeat(MOST_HOPS) {
+            val connection = open(address, null, PAGE_MS).apply { setRequestProperty("Accept", "text/html, application/pdf, text/*;q=0.9, */*;q=0.1") }
+            var page: WebPage? = null
+            val next = whileWanted(connection, ::unreached) {
+                if (connection.responseCode in 300..399) nextPage(address, connection.getHeaderField("Location")) else null.also { page = received(connection, address) }
+            }
+            address = next ?: return@withContext page!!
+        }
+        throw Problem("That address leads in circles.")
     }
 
     private fun open(address: URL, server: Server?, patienceMs: Int): HttpURLConnection {
@@ -111,7 +127,10 @@ class ConnectionManager(private val server: () -> Server?) {
 
     private fun stopped(failure: IOException) = Problem("The download stopped. Start it again, and it goes on from there when it can.", unreachable = true, cause = failure)
 
+    private fun unreached(failure: IOException) = if (failure is SSLException) Problem("Couldn't connect securely to that site.", cause = failure) else Problem("That site isn't answering.", unreachable = true, cause = failure)
+
     private companion object {
+        const val PAGE_MS = 20_000
         const val FETCH_MS = 60_000
         const val MOST_HOPS = 5
         const val CONNECT_MS = 8_000

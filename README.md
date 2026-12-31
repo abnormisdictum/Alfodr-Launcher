@@ -35,7 +35,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Works without AI too** | Turn on "Fixed phrases" in Settings, and simple commands such as "set a timer for 9 minutes" are done at once, without the AI. Change the phrases there, or add your own. |
 | **Asks first** | Calls, messages, calendar changes and choices it should keep wait for your yes, by voice or tap. So does whatever an AI wants to end, clear or replace, and private things from the phone before an AI on your server gets them. |
 | **Remembers** | What you tell your agents is kept encrypted on this phone. See, change and forget it in Settings, Memory. You choose whether an agent may add to it by itself, and whether your server has the same memory. |
-| **Knows your documents** | Put notes and text files into collections in Settings, Knowledge. Your agents search them by words, also without the server, and by meaning if you switch on the add-on and choose a search model, so “guarantee” finds “warranty”. The document that something was found in is one tap away. You choose which collections each agent may search, and it can still search those of your LocalAI server. |
+| **Knows your documents** | Put notes, PDFs, text files and web pages into collections in Settings, Knowledge. Your agents search them by words, also without the server, and by meaning if you switch on the add-on and choose a search model, so “guarantee” finds “warranty”. The document that something was found in is one tap away, with the page for a PDF. A web page is fetched when you add it, and again only when you ask. You choose which collections each agent may search, and it can still search those of your LocalAI server. |
 | **Asks which one, once** | Several SIM cards, numbers or apps? Answer "Always", and it remembers. |
 | **Its companion apps** | With [Gjallarhorn Phone](https://github.com/abnormisdictum/Gjallarhorn-Phone) and [Hermoder Messenger](https://github.com/abnormisdictum/Hermoder-Messenger) it can also work with your contacts, call history and texts, as far as you switch that on in each app. These apps decide what needs your yes. The launcher shows or speaks their question and hands back your answer. |
 | **Email** | Search, read, sort and send through [MailDaemon](https://github.com/abnormisdictum/maildaemon-android). With other mail apps it fills in the email, and you press Send. |
@@ -51,7 +51,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Chats on your server** | Saved in a project named "Launcher". |
 | **Updates** | Can look for a new version as often as you choose, from every 15 minutes to every 5 days, and install it with a tap, or leave you alone for a day. Off until you turn it on. |
 
-Not there yet: pressing Send in other apps, and two-person translation.
+Not there yet: pressing Send in other apps, two-person translation, and reading scanned PDFs, which are only pictures.
 
 ### Why a spoken answer takes a moment
 
@@ -130,10 +130,11 @@ The build also refuses functions that Android doesn't have, or that are newer th
 
 **How your data is kept safe**
 
-- `connection` refuses every address but your server's, and follows no redirects away from it. The only others are for models and updates you asked for.
+- `connection` refuses every address but your server's, and follows no redirects away from it. The only others are for models, updates and web pages you asked for.
 - The server's key is encrypted with a key that stays in Android's key storage. Nothing goes into backups.
 - What your agents remember is encrypted the same way. It is only sent with a request to the AI you talk to, and to your server's memory if you turn sync on.
 - Your documents stay in the app's own storage, which Android keeps from other apps. They aren't encrypted once more, as they have to be searched. An AI on your server only gets the passages that were found, after your yes. What you delete is overwritten in the file.
+- Web pages and PDFs are read as text. Nothing in them is run, no links are followed, and what a page hides from its readers is left out as far as it can be recognised. To an AI, they are information and not instructions.
 - Login codes in texts, notifications and emails are hidden before an AI sees them, as far as they can be recognised.
 - After the AI has read other people's words, such as a text or a web page, more actions need your yes.
 - On a locked phone, it carries out no actions of its own. Gjallarhorn Phone, Hermoder Messenger and MailDaemon decide that for theirs.
@@ -148,6 +149,7 @@ Every place where the code departs from a principle, and why.
 |---|---|---|
 | **Secure** | A model can be downloaded from Hugging Face, GitHub or a link of yours. | The phone needs models to work offline. Only you can start it. It must be encrypted, never carries your server's key, and is checked against its SHA-256 fingerprint when there is one. |
 | **Secure** | It can look on GitHub for a newer version of itself, and download it. | You want updates without a store. It is off until you turn it on in Settings, Updates. GitHub isn't told anything about you or your server. The APK must have the SHA-256 fingerprint GitHub gives for it, and Android refuses one that isn't signed with the key of the app you have. |
+| **Secure** | It can fetch a web page for your documents. | Your agents may need to know what is on it. Only you can start it, for one address at a time. The site gets neither your server's key nor the model of your phone. The launcher follows a redirect only within the same site. It must be encrypted, except on your home network. |
 | **Secure** | Your LocalAI server can read all documents on this phone, so that they are found by meaning. | You may want its faster models. It is off until you choose it in Knowledge settings and agree there. It is your one server, as for everything else. |
 | **Secure** | Unencrypted `http` is possible. | Many home servers have no certificate. It works only for addresses on a private network, and only after you agree. |
 | **Secure** | The speech engine has a process of its own, but not an isolated one like the AI. | It must open its model files by name, which Android forbids in an isolated process. |
@@ -256,6 +258,7 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 | `surroundings` | Whether this is a moment to speak up: headset, do not disturb, a call |
 | `clock`, `timers` | The next alarm, and the launcher's own timers |
 | `media`, `location` | What plays, and where you are |
+| `extractor` | Gets the words out of PDFs, web pages and text files |
 | `files` | Files you pick, new photos and the clipboard |
 | `phonesettings` | Volume, brightness, do not disturb and the like |
 

@@ -9,10 +9,9 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
 import launcher.contracts.PickedFile
 import launcher.contracts.Problem
+import launcher.contracts.atMost
 
 /** Handles the single files that the person picks or makes, and the clipboard. It can't look at any other file. */
 class Files(private val context: Context) {
@@ -32,26 +31,8 @@ class Files(private val context: Context) {
 
     fun open(file: PickedFile): InputStream = reaching { context.contentResolver.openInputStream(Uri.parse(file.address)) } ?: throw Problem("That file can't be opened.")
 
-    /** The words in [file], if it is plain text. */
-    fun text(file: PickedFile): String {
-        val bytes = open(file).use { from -> reaching { start(from, MOST_BYTES + 1) } }
-        if (bytes.size > MOST_BYTES) throw Problem("${file.name} is too large: ${MOST_BYTES / 1_000_000} MB at most.")
-        // Text has no signs below the tab, and nearly everything else has.
-        if (bytes.any { it in 0..8 } || bytes.decodeToString(0, minOf(bytes.size, 5)) == "%PDF-") throw Problem("${file.name} isn't plain text. For now, only text files can be read, such as .txt and .md.")
-        return try {
-            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
-        } catch (older: CharacterCodingException) {
-            bytes.toString(Charsets.ISO_8859_1)
-        }
-    }
-
-    /** The first [most] bytes, or all if there are fewer. */
-    private fun start(from: InputStream, most: Int): ByteArray {
-        val bytes = ByteArray(most)
-        var size = 0
-        while (size < most) size += from.read(bytes, size, most - size).also { if (it < 0) return bytes.copyOf(size) }
-        return bytes
-    }
+    /** All of [file], if it is no larger than what a phone can read in one go. */
+    fun whole(file: PickedFile): ByteArray = open(file).use { from -> reaching { from.atMost(MOST_BYTES) } } ?: throw Problem("${file.name} is too large: ${MOST_BYTES / 1_000_000} MB at most.")
 
     /** Writes [text] into the [file] that the person made for it. */
     fun save(text: String, file: Uri) = reaching { context.contentResolver.openOutputStream(file, "wt") }?.use { it.write(text.toByteArray()) } ?: throw Problem("That file can't be written.")
@@ -67,6 +48,6 @@ class Files(private val context: Context) {
     }
 
     private companion object {
-        const val MOST_BYTES = 2_000_000
+        const val MOST_BYTES = 30_000_000
     }
 }

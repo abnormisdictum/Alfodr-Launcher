@@ -52,6 +52,7 @@ internal class Database(private val file: File, private val addOn: String? = nul
             val version = fresh.prepare("PRAGMA user_version").use { it.step(); it.getLong(0) }
             if (version < 1) VERSION_1.forEach(fresh::execSQL)
             if (version < 2) VERSION_2.forEach(fresh::execSQL)
+            if (version < 3) VERSION_3.forEach(fresh::execSQL)
         } catch (failure: Throwable) {
             fresh.close()
             throw failure
@@ -86,6 +87,17 @@ internal class Database(private val file: File, private val addOn: String? = nul
             "CREATE TABLE meanings(passage INTEGER PRIMARY KEY, document TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, model TEXT NOT NULL, vector BLOB NOT NULL)",
             "CREATE INDEX meanings_of_document ON meanings(document)",
             "PRAGMA user_version = 2",
+            "COMMIT",
+        )
+
+        /** Where a web page is, how many pages a document has, and on which of them a passage is. */
+        val VERSION_3 = listOf(
+            "BEGIN",
+            "ALTER TABLE documents ADD COLUMN address TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE documents ADD COLUMN pages INTEGER NOT NULL DEFAULT 0",
+            "CREATE TABLE places(passage INTEGER PRIMARY KEY, document TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, page INTEGER NOT NULL)",
+            "CREATE INDEX places_of_document ON places(document)",
+            "PRAGMA user_version = 3",
             "COMMIT",
         )
     }

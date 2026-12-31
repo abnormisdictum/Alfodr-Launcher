@@ -183,10 +183,35 @@ class KnowledgeTest {
         file.parentFile!!.mkdirs()
         val papers = knowledge.collect("Papers")
         note("Lease", "The rent is 900", papers)
-        Database(file).run { change("DROP TABLE meanings"); change("PRAGMA user_version = 1"); close() }
+        Database(file).run { listOf("DROP TABLE meanings", "DROP TABLE places", "ALTER TABLE documents DROP COLUMN address", "ALTER TABLE documents DROP COLUMN pages", "PRAGMA user_version = 1").forEach { change(it) }; close() }
         val again = Knowledge(file, "libvec0.so")
         assertEquals(Reading(0, 1), again.reading("toy"))
         assertEquals(listOf("Lease"), again.search("rent", emptySet(), 9).map(Passage::source))
+    }
+
+    @Test fun `opens the documents of 0_2_23, and their meanings`() {
+        knowledge.useAddOn(true)
+        note("Lease", "The rent is 900", knowledge.collect("Papers"))
+        read()
+        Database(file).run { listOf("DROP TABLE places", "ALTER TABLE documents DROP COLUMN address", "ALTER TABLE documents DROP COLUMN pages", "PRAGMA user_version = 2").forEach { change(it) }; close() }
+        val again = Knowledge(file, "libvec0.so")
+        assertEquals(Reading(1, 1), again.reading("toy"))
+        assertEquals("", again.open("Lease").document.address)
+    }
+
+    @Test fun `tells the page that something is on, and where a web page came from`() {
+        val papers = knowledge.collect("Papers")
+        val receipt = Document("r", papers.id, "Receipt", DocumentKind.PDF, 1)
+        knowledge.keep(receipt, "Bought on 14 March\u000C\u000CWarranty of five years")
+        val web = Document("w", papers.id, "Boiler", DocumentKind.WEB, 2, "https://boiler.example/manual")
+        knowledge.keep(web, "Press reset")
+        assertEquals(listOf("Receipt, page 3"), found("warranty"))
+        assertEquals(listOf("Receipt, page 1"), found("march"))
+        assertEquals(listOf("Boiler"), found("reset"))
+        assertEquals(listOf(web, receipt.copy(pages = 3)), knowledge.documents(papers.id))
+        knowledge.keep(receipt, "Warranty of two years")
+        assertEquals("a new text has new places", listOf("Receipt"), found("warranty"))
+        assertEquals(1, knowledge.open("r").document.pages)
     }
 
     @Test fun `finds quickly among many documents`() {

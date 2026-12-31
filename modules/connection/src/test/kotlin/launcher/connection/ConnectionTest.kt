@@ -8,6 +8,7 @@ import launcher.contracts.Problem
 import launcher.contracts.Refused
 import launcher.contracts.Server
 import launcher.contracts.WebRequest
+import launcher.contracts.WebPage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,5 +126,34 @@ class ConnectionTest {
         assertTrue(isOn(server, server.address + "/x"))
         assertFalse(isOn(server, server.address + "0/x"))
         assertFalse(isOn(server, server.address + "@evil.example/x"))
+    }
+
+    private fun page(path: String, to: Server? = server): WebPage = runBlocking { ConnectionManager { to }.page(server.address + path) }
+
+    @Test fun `a web page is fetched without the key, and also without a server`() {
+        assertEquals("ok", page("/manual#part").bytes.decodeToString())
+        assertEquals(server.address + "/manual", page("/manual", to = null).address)
+        assertEquals(List(2) { "GET /manual null " }, asked)
+    }
+
+    @Test fun `a web page elsewhere isn't followed, and a refusal is told`() {
+        assertTrue("localhost" in assertThrows(Problem::class.java) { page("/away") }.message)
+        assertEquals("nothing went there", 1, asked.size)
+        assertTrue("sign-in" in assertThrows(Problem::class.java) { page("/no") }.message)
+        fake.stop(0)
+        assertTrue(assertThrows(Problem::class.java) { page("/") }.unreachable)
+    }
+
+    @Test fun `the address of a web page is taken as people write it, but always encrypted`() {
+        assertEquals("https://example.com/manual", pageAddress(" example.com/manual ").toString())
+        assertEquals("https://de.wikipedia.org/wiki/K%C3%B6ln", pageAddress("https://de.wikipedia.org/wiki/K\u00F6ln#Geschichte").toString())
+        assertEquals("http://192.168.1.5:8080/wiki", pageAddress("http://192.168.1.5:8080/wiki").toString())
+        listOf("", "http://example.com", "ftp://example.com", "file:///etc/hosts", "https://user@example.com", "two words", "javascript://x").forEach { link ->
+            assertThrows(link, Problem::class.java) { pageAddress(link) }
+        }
+        val from = pageAddress("https://example.com/a/b")
+        assertEquals("https://www.example.com/a/c", nextPage(from, "https://www.example.com/a/c").toString())
+        assertEquals("https://example.com/a/c", nextPage(from, "c").toString())
+        listOf("https://example.com.evil.example/", "http://example.com/a/b", "https://evil.example", "http://127.0.0.1/").forEach { to -> assertThrows(to, Problem::class.java) { nextPage(from, to) } }
     }
 }

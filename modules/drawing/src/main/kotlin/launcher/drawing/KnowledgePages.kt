@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import launcher.contracts.Agent
 import launcher.contracts.Document
@@ -25,6 +27,7 @@ import launcher.contracts.DocumentKind
 import launcher.contracts.Event
 import launcher.contracts.KNOWLEDGE
 import launcher.contracts.Page
+import launcher.contracts.PAGE_END
 import launcher.contracts.Passage
 import launcher.contracts.View
 import launcher.contracts.collectionHere
@@ -61,12 +64,39 @@ internal fun CollectionPage(view: View, on: (Event) -> Unit) {
         Told(view)
         if (view.documents.isEmpty()) Words("No documents yet.")
         view.documents.forEach { document -> SettingRow(document.title, about(document), { on(Event.ShowDocument(document.id)) }) }
-        WideButton("Add a text file", Modifier.fillMaxWidth(), strong = true) { on(Event.AddFile()) }
+        Adding(view)
+        if (view.adding.isEmpty()) WideButton("Add a PDF or text file", Modifier.fillMaxWidth(), strong = true) { on(Event.AddFile()) }
+        if (view.adding.isEmpty()) WideButton("Add a web page", Modifier.fillMaxWidth()) { on(Event.Go(Page.WEB_PAGE)) }
         WideButton("Write a note", Modifier.fillMaxWidth()) { on(Event.ShowDocument()) }
-        Words("Text and Markdown files, read on this phone. Nothing is uploaded.")
+        Words("PDF, text and Markdown files, read on this phone. A scanned PDF without text can't be read yet.")
         Title("This collection")
         NameButton("Rename it", collection.name, "Rename") { on(Event.RenameCollection(collection, it)) }
         SureButton("Delete it with all its documents", collection.id) { on(Event.DropCollection(collection)) }
+    }
+}
+
+/** What is being added right now. */
+@Composable
+private fun Adding(view: View) {
+    if (view.adding.isEmpty()) return
+    Words("Adding ${view.adding}")
+    LinearProgressIndicator(Modifier.fillMaxWidth(), color = LocalPalette.current.accent, trackColor = LocalPalette.current.line)
+}
+
+/** Where the person gives the address of a web page. */
+@Composable
+internal fun WebPagePage(view: View, on: (Event) -> Unit) {
+    val collection = view.collection ?: return
+    var address by rememberSaveable { mutableStateOf("") }
+    var into by rememberSaveable { mutableStateOf(collection.id) }
+    PageOf("Add a web page", { on(Event.Go(Page.COLLECTION)) }) {
+        Words("This is outside your server. The launcher connects to the site to fetch the page, only when you press the button.")
+        OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Address") }, placeholder = { Text("https://") }, textStyle = Type.body, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        if (view.collections.size > 1) DropDown("Add it to", view.collections.find { it.id == into }?.name.orEmpty(), view.collections.map(DocumentCollection::name)) { into = view.collections[it].id }
+        Told(view)
+        Adding(view)
+        if (view.adding.isEmpty()) WideButton("Fetch and add", Modifier.fillMaxWidth(), strong = true) { if (address.isNotBlank()) on(Event.AddPage(address, into)) }
+        Words("Only the text of this one page is kept. Links aren't followed, and it is fetched again only when you ask. A page that needs a sign-in or scripts may come out empty.")
     }
 }
 
@@ -85,9 +115,21 @@ internal fun DocumentPage(view: View, on: (Event) -> Unit) {
         if (view.collections.size > 1) DropDown("Collection", view.collections.find { it.id == into }?.name.orEmpty(), view.collections.map(DocumentCollection::name)) { into = view.collections[it].id }
         Told(view)
         WideButton("Save", Modifier.fillMaxWidth(), strong = true) { on(Event.KeepDocument(document.copy(title = title, collection = into), if (isNote) text else kept)) }
-        if (!isNote) WideButton("Replace it with another file", Modifier.fillMaxWidth()) { on(Event.AddFile(document)) }
+        Adding(view)
+        if (view.adding.isEmpty()) NewText(document, on)
         if (known) SureButton(if (isNote) "Delete this note" else "Remove it from this phone", document.id) { on(Event.DropDocument(document)) }
         if (!isNote) FileText(kept)
+    }
+}
+
+/** How to get a newer text for [document], if it isn't a note. */
+@Composable
+private fun NewText(document: Document, on: (Event) -> Unit) = when (document.kind) {
+    DocumentKind.NOTE -> Unit
+    DocumentKind.FILE, DocumentKind.PDF -> WideButton("Replace it with another file", Modifier.fillMaxWidth()) { on(Event.AddFile(document)) }
+    DocumentKind.WEB -> {
+        Words("From ${document.address}")
+        WideButton("Fetch it again", Modifier.fillMaxWidth()) { on(Event.FetchAgain(document)) }
     }
 }
 
@@ -95,7 +137,7 @@ internal fun DocumentPage(view: View, on: (Event) -> Unit) {
 @Composable
 private fun FileText(text: String) {
     Title("What your agents can read")
-    SelectionContainer { Text(text.take(MOST_IN_NOTE), style = Type.body, color = LocalPalette.current.ink) }
+    SelectionContainer { Text(text.take(MOST_IN_NOTE).replace("$PAGE_END", "\n\n"), style = Type.body, color = LocalPalette.current.ink) }
     if (text.length > MOST_IN_NOTE) Words("The rest isn't shown here, but it is searched too.")
 }
 
@@ -162,7 +204,12 @@ internal fun SureButton(text: String, of: String, again: String = "Tap again: th
 @Composable
 private fun about(document: Document): String {
     val day = DateUtils.getRelativeTimeSpanString(document.at, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString().replaceFirstChar(Char::lowercase)
-    return if (document.kind == DocumentKind.NOTE) "A note · changed $day" else "Text file · added $day"
+    return when (document.kind) {
+        DocumentKind.NOTE -> "A note · changed $day"
+        DocumentKind.FILE -> "Text file · added $day"
+        DocumentKind.PDF -> "PDF, ${if (document.pages == 1) "1 page" else "${document.pages} pages"} · added $day"
+        DocumentKind.WEB -> "Web page · fetched $day"
+    }
 }
 
 private fun counted(documents: Int) = if (documents == 1) "1 document" else "$documents documents"

@@ -4,6 +4,7 @@
   Only system certificate authorities are trusted (no user-installed CAs).
   Which host the app may reach is enforced in code: modules/connection builds every URL
   from the one server saved in Settings, refuses http outside a home network, and never follows redirects.
+  Models, updates and web pages that the person asks for are the exceptions, which must be encrypted, or at home.
 -->
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
     <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">

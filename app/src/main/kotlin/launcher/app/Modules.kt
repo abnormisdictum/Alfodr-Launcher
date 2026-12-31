@@ -47,6 +47,7 @@ import launcher.engine.PhoneMind
 import launcher.engine.PhoneReader
 import launcher.engine.SpeechDetector
 import launcher.engine.WakeWord
+import launcher.extractor.Extractor
 import launcher.files.Files
 import launcher.knowledge.Knowledge
 import launcher.location.Location
@@ -116,6 +117,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val sims = slot("SIM cards") { Sims(context) }
     val chooser = slot("Chooser") { Chooser() }
     val files = slot("Files") { Files(context) }
+    val extractor = slot("Reading of files and pages") { Extractor(context) }
     val clock = slot("Clock") { Clock(context) }
     val timers = slot("Timers") { Timers(context) }
     val location = slot("Location") { Location(context) }

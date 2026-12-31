@@ -54,6 +54,7 @@ class FakeLocalAI : AutoCloseable {
             asked += key to call.requestBody.readBytes().decodeToString()
             val answer = if (key == "POST /v1/chat/completions") replies.removeAt(0) else if (key == "POST /v1/embeddings" && reads) meanings(asked.last { it.first == key }.second) else answers[key] ?: chats(key)
             val bytes = answer.orEmpty().toByteArray()
+            if (answer.orEmpty().startsWith("<")) call.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
             call.sendResponseHeaders(if (answer == null) 404 else 200, bytes.size.toLong().takeIf { it > 0 } ?: -1)
             call.responseBody.use { it.write(bytes) }
         }

@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, MEMORY, NOTE, MEMORY_SETTINGS, KNOWLEDGE, COLLECTION, DOCUMENT, KNOWLEDGE_SETTINGS, SEARCH_MODEL, AGENT_KNOWLEDGE, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, MEMORY, NOTE, MEMORY_SETTINGS, KNOWLEDGE, COLLECTION, DOCUMENT, WEB_PAGE, KNOWLEDGE_SETTINGS, SEARCH_MODEL, AGENT_KNOWLEDGE, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -64,6 +64,8 @@ data class View(
     val collection: DocumentCollection? = null,
     val documents: List<Document> = emptyList(),
     val document: OpenDocument? = null,
+    /** What is being fetched or read to become a document; empty when nothing is. */
+    val adding: String = "",
     /** How far the search model is with the documents; null while they are found by their words only. */
     val reading: Reading? = null,
     /** What an agent found in documents on this phone for the latest request. */
@@ -137,6 +139,13 @@ sealed interface Event {
 
     /** Lets the person pick a file for the collection that is open, or in place of [document]. */
     data class AddFile(val document: Document? = null) : Event
+
+    /** Fetches the web page at [address] once, and keeps its text in the [collection] with this id. */
+    data class AddPage(val address: String, val collection: String) : Event
+
+    /** Fetches the web page that [document] came from, and keeps its text as it is now. */
+    data class FetchAgain(val document: Document) : Event
+
     /** Also finds documents by their meaning from now on, or by their words only. */
     data class FindMeaning(val on: Boolean) : Event
 

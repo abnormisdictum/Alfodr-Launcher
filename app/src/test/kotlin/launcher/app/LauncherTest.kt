@@ -421,10 +421,10 @@ class LauncherTest {
         picture("knowledge-note")
         rule.onNodeWithText("Save").performClick()
         waitFor("the note") { view.page == Page.COLLECTION && view.documents.map { it.title } == listOf("Meter readings") }
-        rule.onNodeWithText("Add a text file").performClick()
+        rule.onNodeWithText("Add a PDF or text file").performClick()
         pick(fileWith("scan.pdf", "%PDF-1.7 nothing to read".toByteArray()))
-        waitFor("words about it") { "isn't plain text" in view.notice }
-        rule.onNodeWithText("Add a text file").performClick()
+        waitFor("words about it") { "may be damaged" in view.notice && view.adding.isEmpty() }
+        rule.onNodeWithText("Add a PDF or text file").performClick()
         pick(fileWith("lease.txt", "The rent is 900 \u20ac.\nNotice: three months.".toByteArray()))
         waitFor("the file") { view.documents.size == 2 && view.notice.isEmpty() }
         picture("knowledge-collection")
@@ -448,6 +448,82 @@ class LauncherTest {
         rule.onNodeWithText("Tap again: this can't be taken back").performClick()
         waitFor("nothing left") { view.collections.isEmpty() && "deleted" in view.notice }
         assertTrue("nothing is uploaded", fake.asked.none { it.first.startsWith("POST") || it.first.startsWith("PUT") })
+    }
+
+    /** A small PDF with one page for each of [words]. */
+    private fun pdf(vararg words: String): ByteArray {
+        val pages = words.flatMapIndexed { index, text ->
+            val drawn = "BT /F1 12 Tf 50 700 Td ($text) Tj ET"
+            listOf("${10 + 2 * index} 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents ${11 + 2 * index} 0 R>> endobj", "${11 + 2 * index} 0 obj <</Length ${drawn.length}>> stream\n$drawn\nendstream endobj")
+        }
+        val kids = words.indices.joinToString(" ") { "${10 + 2 * it} 0 R" }
+        return (listOf("%PDF-1.4", "1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj", "2 0 obj <</Type/Pages/Kids[$kids]/Count ${words.size}>> endobj", "3 0 obj <</Type/Font/Subtype/Type1/BaseFont/Helvetica>> endobj") + pages + "trailer <</Root 1 0 R>>\n%%EOF").joinToString("\n").toByteArray()
+    }
+
+    @Test fun `an agent finds what is in a PDF, and says on which page`() {
+        open()
+        note("Household papers", "Meter readings", "Gas, 1 December: 9 032")
+        rule.onNodeWithText("Add a PDF or text file").performClick()
+        pick(fileWith("Washing machine receipt.pdf", pdf("Bought on 14 March 2025", "Warranty valid until 14 March 2027")))
+        waitFor("the PDF") { view.documents.size == 2 && view.adding.isEmpty() }
+        val receipt = view.documents.single { it.kind == DocumentKind.PDF }
+        assertEquals(2, receipt.pages)
+        picture("knowledge-pdf-collection")
+        app.orchestrator.on(Event.ShowDocument(receipt.id))
+        waitFor("its text") { view.page == Page.DOCUMENT }
+        picture("knowledge-pdf")
+        go(Page.HOME)
+        fake.wants("search_knowledge", "words" to "warranty")
+        fake.says("On 14 March 2027.")
+        type("When does the washing machine warranty end?")
+        asked("Give this to your AI?")
+        app.orchestrator.on(Event.Answer(true))
+        answered("On 14 March 2027.")
+        assertTrue(fake.results().single(), fake.results().single().startsWith("From ${receipt.title}, page 2: Warranty valid until 14 March 2027"))
+        picture("knowledge-pdf-found")
+    }
+
+    @Test fun `a web page is fetched when the person adds it, and again only when they ask`() {
+        fake.answers["GET /boiler"] = "<title>Boiler manual</title><nav>Shop</nav><h1>Reset</h1><p>Press the red button.</p>"
+        fake.answers["GET /empty"] = "<div></div><script>start()</script>"
+        open()
+        note("Manuals", "Toaster", "Clean it monthly.")
+        note("Household papers", "Meter readings", "Gas, 1 December: 9 032")
+        rule.onNodeWithText("Add a web page").performClick()
+        waitFor("the page for it") { view.page == Page.WEB_PAGE }
+        picture("knowledge-web-page")
+        fun fetches() = fake.asked.count { it.first == "GET /boiler" }
+        fun add(address: String) {
+            rule.onNodeWithText("Address").performTextReplacement(address)
+            assertEquals("nothing is fetched before the button", 0, fetches())
+            rule.onNodeWithText("Fetch and add").performScrollTo().performClick()
+        }
+        add("http://boiler.example/manual")
+        waitFor("words about it") { "https://" in view.notice }
+        add("${fake.address}/empty")
+        waitFor("words about that") { "no text" in view.notice && view.adding.isEmpty() }
+        picture("knowledge-web-page-empty")
+        add("${fake.address}/boiler")
+        waitFor("the page's text") { view.page == Page.COLLECTION && view.documents.any { it.title == "Boiler manual" } }
+        picture("knowledge-web-collection")
+        val page = view.documents.single { it.kind == DocumentKind.WEB }
+        fun opened(): String { app.orchestrator.on(Event.ShowDocument(page.id)); waitFor("the document") { view.page == Page.DOCUMENT && view.document?.document?.id == page.id }; return view.document!!.text }
+        assertEquals("Reset\n\nPress the red button.", opened())
+        picture("knowledge-web-document")
+        rule.onNodeWithText("Title").performTextReplacement("Our boiler")
+        rule.onNodeWithText("Save").performClick()
+        waitFor("its new name, fetched as before") { view.page == Page.COLLECTION && view.documents.any { it == page.copy(title = "Our boiler") } }
+        opened()
+        assertEquals("one fetch so far", 1, fetches())
+        fake.answers["GET /boiler"] = "<title>New</title><p>Press the green button.</p>"
+        rule.onNodeWithText("Fetch it again").performScrollTo().performClick()
+        waitFor("the new text") { view.page == Page.COLLECTION && view.adding.isEmpty() && fetches() == 2 }
+        assertEquals("Press the green button.", opened())
+        assertEquals("Our boiler", view.document!!.document.title)
+        fake.answers.remove("GET /boiler")
+        rule.onNodeWithText("Fetch it again").performScrollTo().performClick()
+        waitFor("words about it") { view.notice.isNotEmpty() && view.adding.isEmpty() }
+        assertEquals("the old text stays", "Press the green button.", opened())
     }
 
     @Test fun `an agent finds what is in the documents, after one yes for a chat, and the person can open them`() {

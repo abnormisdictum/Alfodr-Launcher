@@ -40,7 +40,14 @@ All are under the [Apache-2.0](modules/engine/src/main/assets/licenses/sherpa-on
 | [Kotlin](https://github.com/JetBrains/kotlin) standard library | All Kotlin code |
 | [Kotlin coroutines](https://github.com/Kotlin/kotlinx.coroutines) | `contracts`, and through it `app` and the modules |
 | [Kotlin serialization](https://github.com/Kotlin/kotlinx.serialization), [JetBrains annotations](https://github.com/JetBrains/java-annotations), [JSpecify](https://github.com/jspecify/jspecify), [Guava ListenableFuture](https://github.com/google/guava) | Come with the libraries above |
+| [PdfBox-Android](https://github.com/TomRoush/PdfBox-Android) 2.0.27.0, with Apache PDFBox and FontBox, and with fonts, glyph lists and character maps under [their own terms](modules/extractor/src/main/assets/licenses/pdfbox-android-NOTICE.txt). Without Bouncy Castle, which it only needs for PDFs locked with a certificate | `extractor`: [`Pdf.kt`](modules/extractor/src/main/kotlin/launcher/extractor/Pdf.kt), which reads PDFs |
 | [Commons Compress](https://commons.apache.org/proper/commons-compress/), with Commons [IO](https://commons.apache.org/proper/commons-io/), [Lang](https://commons.apache.org/proper/commons-lang/) and [Codec](https://commons.apache.org/proper/commons-codec/) ([notice](app/src/main/assets/licenses/apache-commons-NOTICE.txt)) | `models`: [`Archive.kt`](modules/models/src/main/kotlin/launcher/models/Archive.kt), which unpacks speech models |
+
+Under the MIT license:
+
+| Part | License | Used by |
+|---|---|---|
+| [jsoup](https://jsoup.org) 1.24.1 | [MIT](modules/extractor/src/main/assets/licenses/jsoup-MIT.txt) | `extractor`: [`Web.kt`](modules/extractor/src/main/kotlin/launcher/extractor/Web.kt), which reads web pages. Its own code for connections isn't used, and isn't in the APK |
 
 ## Typefaces in the APK
 
@@ -48,6 +55,7 @@ All are under the [Apache-2.0](modules/engine/src/main/assets/licenses/sherpa-on
 |---|---|---|
 | [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) | [OFL-1.1](modules/drawing/src/main/assets/licenses/BricolageGrotesque-OFL.txt) | `drawing`: [`Type.kt`](modules/drawing/src/main/kotlin/launcher/drawing/Type.kt) |
 | [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) | [OFL-1.1](modules/drawing/src/main/assets/licenses/HankenGrotesk-OFL.txt) | `drawing`: [`Type.kt`](modules/drawing/src/main/kotlin/launcher/drawing/Type.kt) |
+| [Liberation Sans](https://github.com/liberationfonts/liberation-fonts) | [OFL-1.1](modules/extractor/src/main/assets/licenses/LiberationSans-OFL.txt) | Comes with PdfBox-Android, for PDFs that don't bring their own typefaces |
 
 ## Models you can download in Settings
 
