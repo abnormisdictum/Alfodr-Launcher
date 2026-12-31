@@ -34,6 +34,7 @@ import launcher.contracts.SettingsPage
 import launcher.contracts.Use
 import launcher.contracts.View
 import launcher.contracts.Wake
+import launcher.contracts.agent
 
 /**
  * The main app: it starts the modules, passes what the person does to the one that handles it, and
@@ -50,9 +51,11 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private val background = BackgroundKeeper(modules, phone, upkeep)
     private val updates = UpdateKeeper(modules, upkeep, view)
     private val phrases = PhraseKeeper(modules, upkeep, view)
+    private val agents = AgentKeeper(upkeep, view)
+    private val memories = MemoryKeeper(modules, phone, upkeep, view) { run(it) }
     private val calls = CallKeeper(modules, phone, voice, view)
     private val consent = Consent(modules, voice)
-    private val turn = Turn(modules, phone, Doer(modules, phone, consent, upkeep), upkeep, phrases)
+    private val turn = Turn(modules, phone, Doer(modules, phone, consent, upkeep, memories), upkeep, phrases, memories)
 
     /** The request being answered. There is one at a time: a new one ends it. */
     private var request: Job? = null
@@ -86,6 +89,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { upkeep.loadChoices(); keepSwitches(); if (!view.value.choices.setUp) go(Page.SETUP) }
         run { view.map(::state).distinctUntilChanged().collect(modules::detail) }
         run { modules.timers.use { it.restore(System.currentTimeMillis()) } }
+        run { memories.show() }
         run { upkeep.scanApps() }
         run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() }; run { calls.follow() }; run { borrowTools() } } } }
         run { borrowTools() }
@@ -110,6 +114,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { if (request?.isActive != true) turn.show() }
         run { upkeep.scanDaily() }
         run { upkeep.refresh() }
+        run { memories.refresh() }
     }
 
     /** Another app says that something changed in it. */
@@ -213,7 +218,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.Go -> run { go(event.page) }
             is Event.AnswerRing -> run { view.value.ringing?.let { answerCall(it.caller, HeardAnswer(event.answer)) } }
             is Event.Announce -> run { upkeep.choose { it.copy(sayWho = event.who) } }
-            Event.NewChat -> run { request?.cancelAndJoin(); turn.startAnew() }
+            Event.NewChat -> run { request?.cancelAndJoin(); view.update { it.copy(learned = null) }; turn.startAnew() }
             Event.ReadNotice -> notice("")
             Event.CloseBubble -> run { stop(); leaveCall(); leaveBubble() }
             Event.ComeBack -> run { phone.show() }
@@ -230,6 +235,16 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.Connect -> run { if (Build.VERSION.SDK_INT >= 37) phone.allow(Access.HOME_NETWORK); upkeep.connect(event.server) }
             is Event.Choose -> run { choose(event.choices) }
             Event.TryVoice -> run { notice(""); voice.say("Hello. This is how I sound.") }
+            is Event.ChooseAgent -> run { meet { agents.choose(event.agent) } }
+            is Event.OpenAgent -> run { agents.open(event.agent); go(Page.AGENT) }
+            is Event.KeepAgent -> run { meet { agents.keep(event.agent) } }
+            is Event.DropAgent -> run { meet { agents.drop(event.agent) }; go(Page.AGENTS) }
+            is Event.OpenNote -> run { memories.open(event.note); go(Page.NOTE) }
+            is Event.KeepNote -> run { memories.keep(event.note); go(Page.MEMORY) }
+            is Event.DropNote -> run { memories.forget(event.note); if (view.value.page == Page.NOTE) go(Page.MEMORY) }
+            is Event.SyncMemory -> run { notice(""); memories.share(event.on) }
+            Event.ExportMemory -> run { notice(if (memories.export()) "Your file is written." else "") }
+            Event.ClearMemory -> run { notice(""); memories.clear() }
             is Event.Allow -> run { allow(event.access, event.on) }
             is Event.OpenSettings -> run { modules.phoneSettings.use { it.open(event.page) } }
             Event.BecomeHome -> run { phone.becomeHome(); view.update { it.copy(isHome = phone.isHome) } }
@@ -257,6 +272,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     fun behind(page: Page): Page = when (page) {
         Page.HOME, Page.DRAWER, Page.SETTINGS, Page.SETUP, Page.WIDGETS -> Page.HOME
         Page.ADD_WIDGET -> Page.WIDGETS
+        Page.AGENT -> Page.AGENTS
+        Page.AGENT_TOOLS -> Page.AGENT
+        Page.NOTE, Page.MEMORY_SETTINGS -> Page.MEMORY
         Page.COMMAND -> Page.PHRASES
         Page.PHRASE -> if (view.value.phraseDesk.command == null) Page.PHRASES else Page.COMMAND
         else -> Page.SETTINGS
@@ -266,8 +284,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         // The first setup has its own list of the same pages.
         val to = if (page == Page.SETTINGS && !view.value.choices.setUp) Page.SETUP else page
         val visits = if (to == Page.CONNECTIONS) modules.connection.use { it.visits() } else emptyList()
-        if (to == Page.TALKING) { run { keeper.look() }; if (view.value.choices.server != null) run { upkeep.checkServer() } }
-        if (to == Page.UPDATES || to == Page.BACKGROUND || view.value.page == Page.LOG) notice("")
+        if (to in MODEL_PAGES) { run { keeper.look() }; if (view.value.choices.server != null) run { upkeep.checkServer() } }
+        if (to == Page.AGENT_TOOLS) run { borrowTools() }
+        if (to == Page.UPDATES || to == Page.BACKGROUND || to == Page.MEMORY || to == Page.MEMORY_SETTINGS || view.value.page == Page.LOG) notice("")
         if (to == Page.LOG) run { showLog() }
         if (to == Page.PHRASES) phrases.show()
         if (to == Page.CALENDARS) run { showCalendars() }
@@ -380,10 +399,19 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     /** Keeps the launcher running as long as there is a [download]. */
     private fun carry(download: Pair<String, Int>?) = modules.presence.use { if (download == null) it.downloaded() else it.download(download.first, download.second) }
 
+    /** Does [change] to the agents. When another one answers after that, the conversation with the last one is over: what it was told isn't for others. */
+    private suspend fun meet(change: () -> Unit) {
+        val before = view.value.choices.agent.talker
+        change()
+        if (view.value.choices.agent.talker == before) return
+        request?.cancelAndJoin()
+        turn.show()
+    }
+
     private suspend fun choose(choices: Choices) {
         val before = view.value.choices.wake
         val theme = view.value.choices.theme
-        upkeep.choose { now -> choices.copy(server = now.server, projectId = now.projectId) }
+        upkeep.choose { now -> choices.copy(server = now.server, projectId = now.projectId, agents = now.agents, agentId = now.agentId, syncsMemory = now.syncsMemory) }
         if (choices.theme != theme) upkeep.shareTheme()
         if (choices.wake == before) return
         if (choices.wake != Wake.NEVER) phone.allow(Access.MICROPHONE)
@@ -426,7 +454,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         announcing?.cancel()
         request?.cancelAndJoin()
         request = run {
-            view.update { it.copy(page = Page.HOME, notice = "", doing = "One moment") }
+            view.update { it.copy(page = Page.HOME, notice = "", doing = "One moment", learned = null) }
             try { work() } finally { view.update { it.copy(doing = "", writing = "", thinking = emptyList()) } }
         }
     }
@@ -465,6 +493,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     }
 
     private companion object {
+        /** The pages that have models to choose from. */
+        val MODEL_PAGES = setOf(Page.TALKING, Page.AGENTS, Page.AGENT)
+
         const val MOST_PINNED = 4
         const val REST_MS = 5_000L
         const val MOMENT_MS = 3_000L

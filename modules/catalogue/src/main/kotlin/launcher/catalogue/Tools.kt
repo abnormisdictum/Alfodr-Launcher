@@ -34,7 +34,7 @@ internal class Tools(private val apps: () -> List<App>, private val shortcuts: (
     private fun possible(allowed: Set<Access>) = offers.filter { it.needs == null || it.needs in allowed }
 
     private companion object {
-        val FEW = setOf("call", "send_message", "open_app", "set_timer", "set_alarm", "navigate", "play", "read_messages", "read_notifications", "phone_setting", "read_calendar", "add_to_calendar")
+        val FEW = setOf("call", "send_message", "open_app", "set_timer", "set_alarm", "navigate", "play", "read_messages", "read_notifications", "phone_setting", "read_calendar", "add_to_calendar", REMEMBER)
 
         /** Basic tools that have another name in their domain. */
         val SAME = mapOf("missed_calls" to Domain.CALLS, "read_messages" to Domain.MESSAGES, "send_message" to Domain.MESSAGES, "add_to_calendar" to Domain.CALENDAR, "phone_setting" to Domain.DEVICE)

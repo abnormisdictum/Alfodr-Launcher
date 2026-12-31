@@ -20,7 +20,7 @@ import launcher.contracts.Use
 import launcher.contracts.View
 import launcher.contracts.firstFor
 
-/** Who thinks, listens and speaks, each on its own and with its models; and how a conversation goes. */
+/** Who listens and speaks, each on its own and with its models; and how a conversation goes. */
 @Composable
 internal fun TalkingPage(view: View, on: (Event) -> Unit) = PageOf("Models and voice", { on(Event.Go(Page.SETTINGS)) }) {
     val choices = view.choices
@@ -28,9 +28,7 @@ internal fun TalkingPage(view: View, on: (Event) -> Unit) = PageOf("Models and v
     listOf(view.check.problem, view.notice).filter(String::isNotEmpty).forEach { Text(it, style = Type.body, color = LocalPalette.current.accent) }
     Downloads(view.offline.downloads, on)
 
-    Title("Thinking")
-    Who(view, Use.CHAT, choices.chatModel, { choose(choices.copy(chatModel = it)) }, on)
-    SwitchRow("Show thinking", "Puts a bulb beside answers. Tap it to read how the AI got there", choices.showThinking) { choose(choices.copy(showThinking = it)) }
+    SettingRow("Thinking", "Each of your agents has its own model for that", { on(Event.Go(Page.AGENTS)) })
 
     Title("Listening")
     Who(view, Use.HEAR, choices.hearModel, { choose(choices.copy(hearModel = it)) }, on)
@@ -71,12 +69,12 @@ private fun ServerModel(view: View, use: Use, chosen: String, onChoose: (String)
 
 /** The one model that the phone keeps for [use]. Choosing another downloads it. */
 @Composable
-private fun PhoneModel(view: View, use: Use, on: (Event) -> Unit) {
+internal fun PhoneModel(view: View, use: Use, on: (Event) -> Unit) {
     val offline = view.offline
     val kept = offline.kept.find { it.use == use }
     val offers = offline.offers.filter { it.use == use && it.name != kept?.name && offline.downloads.none { going -> going.offer.id == it.id } }
     val options = offers.map { "Download ${it.name}, ${size(it.bytes)}" to Event.Fetch(it) } + listOfNotNull(kept?.let { "Remove ${it.name}" to Event.Drop(use) })
-    DropDown("Model on this phone", kept?.let { "${it.name}, ${size(it.bytes)}" } ?: "None yet, so your server does it. Tap to download one.", options.map { it.first }) { on(options[it].second) }
+    DropDown("Model on this phone", kept?.let { "${it.name}, ${size(it.bytes)}" } ?: if (use == Use.CHAT) "None yet. Tap to download one." else "None yet, so your server does it. Tap to download one.", options.map { it.first }) { on(options[it].second) }
 }
 
 /** One of the voices that the server names for the model, or the server's own choice. */

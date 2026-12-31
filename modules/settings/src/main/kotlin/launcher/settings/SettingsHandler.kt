@@ -3,12 +3,14 @@ package launcher.settings
 import android.content.Context
 import android.content.SharedPreferences
 import launcher.contracts.Access
+import launcher.contracts.Agent
 import launcher.contracts.Asks
 import launcher.contracts.Blank
 import launcher.contracts.Choices
 import launcher.contracts.Command
 import launcher.contracts.DrawerStyle
 import launcher.contracts.Habit
+import launcher.contracts.Learns
 import launcher.contracts.Pause
 import launcher.contracts.PhoneUse
 import launcher.contracts.Phrase
@@ -26,11 +28,16 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
 
     constructor(context: Context) : this(context.getSharedPreferences("choices", Context.MODE_PRIVATE), Vault()::lock, Vault()::open)
 
-    init { if (store.contains("agentOpening")) leaveAgent() }
+    init {
+        if (store.contains("agentOpening")) leaveAgent()
+        if (!store.contains("agents") && store.contains("wishes")) makeAgents()
+    }
 
     fun read(): Choices = Choices(
         server = server(),
-        chatModel = text("chatModel"),
+        agents = agents(),
+        agentId = text("agentId").ifEmpty { Choices().agentId },
+        standInId = text("standInId"),
         hearModel = text("hearModel"),
         speakModel = text("speakModel"),
         voice = text("voice"),
@@ -41,10 +48,9 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         pinned = text("pinned").split(' ').filter(String::isNotEmpty),
         setUp = store.getBoolean("setUp", false),
         projectId = text("projectId"),
-        phoneUse = Use.entries.associateWith(::phoneUse),
+        phoneUse = listOf(Use.HEAR, Use.SPEAK).associateWith(::phoneUse),
         anyNetwork = store.getBoolean("anyNetwork", false),
         drawer = DrawerStyle.entries.find { it.name == text("drawer") } ?: DrawerStyle.LIST,
-        wishes = text("wishes"),
         widgets = text("widgets").lines().mapNotNull(::widget),
         wake = Wake.entries.find { it.name == text("wake") } ?: Wake.NEVER,
         wakeWords = text("wakeWords").ifEmpty { Choices().wakeWords },
@@ -52,12 +58,14 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         keepListening = store.getBoolean("keepListening", false),
         chatMinutes = store.getInt("chatMinutes", Choices().chatMinutes),
         saveCommands = store.getBoolean("saveCommands", false),
+        keepsMemory = store.getBoolean("keepsMemory", true),
+        learns = Learns.entries.find { it.name == text("learns") } ?: Choices().learns,
+        syncsMemory = store.getBoolean("syncsMemory", false),
         calendarsOff = text("calendarsOff").split(' ').mapNotNull(String::toLongOrNull).toSet(),
         calendarToFill = text("calendarToFill").toLongOrNull(),
         switches = Access.entries.filter { store.contains("may.$it") }.associateWith { store.getBoolean("may.$it", false) },
         asks = Asks.entries.find { it.name == text("asks") } ?: Choices().asks,
         habits = habits(),
-        showThinking = store.getBoolean("showThinking", false),
         fixedPhrases = store.getBoolean("fixedPhrases", false),
         phrases = phrases(),
         commandsOff = text("commandsOff").split(' ').mapNotNull { name -> Command.entries.find { it.name == name } }.toSet(),
@@ -73,7 +81,9 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putString("address", choices.server?.address.orEmpty())
         putString("key", choices.server?.apiKey.orEmpty().let { if (it.isEmpty()) "" else lock(it) })
         putBoolean("plainAllowed", choices.server?.plainAllowed == true)
-        putString("chatModel", choices.chatModel)
+        putString("agents", JSONArray(choices.agents.map(::json)).toString())
+        putString("agentId", choices.agentId)
+        putString("standInId", choices.standInId)
         putString("hearModel", choices.hearModel)
         putString("speakModel", choices.speakModel)
         putString("voice", choices.voice)
@@ -87,7 +97,6 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         choices.phoneUse.forEach { (use, phoneUse) -> putString("phoneUse.$use", phoneUse.name) }
         putBoolean("anyNetwork", choices.anyNetwork)
         putString("drawer", choices.drawer.name)
-        putString("wishes", choices.wishes)
         putString("widgets", choices.widgets.joinToString("\n") { "${it.id} ${it.tall} ${it.name.replace('\n', ' ')}" })
         putString("wake", choices.wake.name)
         putString("wakeWords", choices.wakeWords)
@@ -95,12 +104,14 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putBoolean("keepListening", choices.keepListening)
         putInt("chatMinutes", choices.chatMinutes)
         putBoolean("saveCommands", choices.saveCommands)
+        putBoolean("keepsMemory", choices.keepsMemory)
+        putString("learns", choices.learns.name)
+        putBoolean("syncsMemory", choices.syncsMemory)
         putString("calendarsOff", choices.calendarsOff.joinToString(" "))
         putString("calendarToFill", choices.calendarToFill?.toString())
         choices.switches.forEach { (access, on) -> putBoolean("may.$access", on) }
         putString("asks", choices.asks.name)
         putString("habits", JSONArray(choices.habits.map { JSONArray(listOf(it.key, it.about, it.id, it.label)) }).toString())
-        putBoolean("showThinking", choices.showThinking)
         putBoolean("fixedPhrases", choices.fixedPhrases)
         putString("phrases", written(choices.phrases))
         putString("commandsOff", choices.commandsOff.joinToString(" ") { it.name })
@@ -120,6 +131,22 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         listOf("agent", "agentName", "agentProject", "agentOpening", "agentTalk", "agentChatAt").forEach(::remove)
         apply()
     }
+
+    /** Until version 0.2.19 there was one assistant. It becomes the first agent and, if the phone stepped in for it, a second one does that from now on. */
+    private fun makeAgents() = store.edit().run {
+        val first = Agent("1", behaviour = text("wishes"), model = text("chatModel"), onPhone = phoneUse(Use.CHAT) == PhoneUse.ALWAYS, showThinking = store.getBoolean("showThinking", false))
+        val second = if (phoneUse(Use.CHAT) == PhoneUse.WHEN_AWAY) first.copy(id = "2", name = "On this phone", onPhone = true) else null
+        putString("agents", JSONArray(listOfNotNull(first, second).map(::json)).toString())
+        putString("standInId", second?.id.orEmpty())
+        listOf("wishes", "chatModel", "showThinking", "phoneUse.${Use.CHAT}").forEach(::remove)
+        apply()
+    }
+
+    private fun json(agent: Agent) = JSONObject().put("id", agent.id).put("name", agent.name).put("behaviour", agent.behaviour).put("model", agent.model).put("onPhone", agent.onPhone).put("showThinking", agent.showThinking).put("off", JSONArray(agent.off))
+
+    private fun agents(): List<Agent> = JSONArray(text("agents").ifEmpty { "[]" }).let { all -> (0 until all.length()).map(all::getJSONObject).map(::agent) }.ifEmpty { Choices().agents }
+
+    private fun agent(json: JSONObject) = Agent(json.getString("id"), json.getString("name"), json.getString("behaviour"), json.getString("model"), json.getBoolean("onPhone"), json.getBoolean("showThinking"), json.getJSONArray("off").let { off -> (0 until off.length()).map(off::getString).toSet() })
 
     /** Earlier versions had one choice for all uses: it counts for each until that has its own. */
     private fun phoneUse(use: Use) = text("phoneUse.$use").ifEmpty { text("phoneUse") }.let { name -> PhoneUse.entries.find { it.name == name } } ?: PhoneUse.NEVER

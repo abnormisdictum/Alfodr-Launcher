@@ -136,7 +136,8 @@ sealed interface Action {
     /** Chooses when the launcher says aloud who calls. */
     data class Announce(val who: SayWho) : Action
     data class Translate(val text: String, val language: String) : Action
-    data class Remember(val note: String) : Action
+    /** [asked] when the person said that it should be remembered, and [ask] when they want to be asked before. */
+    data class Remember(val note: String, val asked: Boolean = false, val ask: Boolean = false) : Action
     data class ReadTexts(val from: String = "", val words: String = "", val days: Int = 2) : Action
     data class RecentCalls(val kind: CallKind = CallKind.MISSED) : Action
     data class ReadNotifications(val from: String = "") : Action

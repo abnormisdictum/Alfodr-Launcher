@@ -39,7 +39,7 @@ fun question(action: Action): Card.Confirm = when (action) {
     is Action.ShareText -> Card.Confirm("Hand this to ${action.app?.label ?: "another app"}?", listOf("Text" to action.text), "Open it", "Don't")
     is Action.OpenPage -> Card.Confirm("Open this web page?", listOf("Address" to action.address), "Open", "Don't open")
     is Action.Keep -> Card.Confirm("Remember this?", listOf(action.habit.about to action.habit.label), "Remember", "No")
-    is Action.Remember -> Card.Confirm("Remember this?", listOf("In the Launcher project's memory" to action.note), "Remember", "No")
+    is Action.Remember -> Card.Confirm("Remember this?", listOf("Kept in the memory" to action.note), "Remember", "No")
     is Action.AddAppointment -> Card.Confirm("Add this to your calendar?", about(action.what) + optional("Repeats" to if (action.what.repeat == Repeat.NEVER) "" else action.what.repeat.words, "Reminder" to action.what.remind?.let { "$it minutes before" }.orEmpty(), "Calendar" to action.calendar?.name.orEmpty()) + overlap(action.overlaps), "Add", "Don't add")
     is Action.ChangeAppointment -> Card.Confirm("Change “${action.old?.title}”?", listOf("Before" to action.old?.let(::whole).orEmpty(), "After" to action.new?.let(::whole).orEmpty()) + series(action.old, action.which) + overlap(action.overlaps) + guests(action.guests), "Change", "Don't change")
     is Action.DeleteAppointment -> Card.Confirm("Delete “${action.old?.title}”?", listOf("What" to action.old?.let(::whole).orEmpty()) + series(action.old, action.which) + guests(action.guests), "Delete", "Don't delete")

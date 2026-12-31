@@ -3,6 +3,7 @@ package launcher.app
 import android.util.Log
 import launcher.contracts.App
 import launcher.contracts.AppMenu
+import launcher.contracts.AppTool
 import launcher.contracts.Chat
 import launcher.contracts.Choices
 import launcher.contracts.Habit
@@ -15,9 +16,11 @@ import launcher.contracts.ServerCheck
 import launcher.contracts.Theme
 import launcher.contracts.Use
 import launcher.contracts.View
+import launcher.contracts.agent
 import launcher.contracts.firstFor
+import launcher.contracts.phoneFor
 
-/** Keeps what the launcher knows up to date: choices, apps, the server's models, the memory, and the copies of chats on the server. */
+/** Keeps what the launcher knows up to date: choices, apps, the server's models, and the copies of chats on the server. */
 class Upkeep(private val modules: Modules) {
     private var scannedAt = 0L
     private var refreshedAt = 0L
@@ -49,7 +52,10 @@ class Upkeep(private val modules: Modules) {
     }
 
     /** Asks the other apps on this phone which tools they lend now. */
-    suspend fun borrowTools() { modules.lent = themeName().let { theme -> modules.appTools.useAside { it.all(theme) } } }
+    suspend fun borrowTools() {
+        modules.lent = themeName().let { theme -> modules.appTools.useAside { it.all(theme) } }
+        show { it.copy(lenders = modules.lent.orEmpty().map(AppTool::app).distinct()) }
+    }
 
     /** Asks them again if they may lend others since, and don't tell that themselves. The AI can do without them. */
     suspend fun renewTools() {
@@ -81,7 +87,7 @@ class Upkeep(private val modules: Modules) {
     /** Takes [server] as the one server from now on and looks what it has. What belonged to another server is forgotten. */
     suspend fun connect(server: Server) {
         if (server.address != modules.settings.use { it.read() }.server?.address) modules.chats.use { it.forgetServer() }
-        choose { if (it.server?.address == server.address) it.copy(server = server) else it.copy(server = server, projectId = "", chatModel = "", hearModel = "", speakModel = "", voice = "") }
+        choose { if (it.server?.address == server.address) it.copy(server = server) else it.copy(server = server, projectId = "", agents = it.agents.map { agent -> agent.copy(model = "") }, hearModel = "", speakModel = "", voice = "", syncsMemory = false) }
         checkServer()
     }
 
@@ -103,6 +109,7 @@ class Upkeep(private val modules: Modules) {
     /** Makes sure that the server's model for [use] is known, as it isn't when the server was away at the start. The phone may do without. */
     suspend fun needModel(use: Use) {
         val choices = modules.settings.use { it.read() }
+        if (use == Use.CHAT && choices.agent.onPhone && !modules.phoneCan(use)) throw Problem("“${choices.agent.called}” thinks on this phone, but there is no model here yet. Get one in Settings, Agents.")
         if (phoneAlone(use, choices) || chosen(use, choices).isNotEmpty()) return
         try {
             if (choices.server == null) throw Problem("Connect to your LocalAI server first, in Settings.", unreachable = true)
@@ -123,42 +130,31 @@ class Upkeep(private val modules: Modules) {
     /** Whether what the AI is told never leaves the phone. */
     fun thinksHere() = phoneAlone(Use.CHAT, modules.settings.use { it.read() })
 
-    private fun phoneAlone(use: Use, choices: Choices) = modules.phoneCan(use) && choices.phoneUse[use] == PhoneUse.ALWAYS
+    private fun phoneAlone(use: Use, choices: Choices) = modules.phoneCan(use) && choices.phoneFor(use) == PhoneUse.ALWAYS
 
     private fun chosen(use: Use, choices: Choices) = when (use) {
-        Use.CHAT -> choices.chatModel
+        Use.CHAT -> choices.agent.model
         Use.HEAR -> choices.hearModel
         Use.SPEAK -> choices.speakModel
     }
 
-    private fun pickModels(models: List<Model>) = choose { it.copy(chatModel = pick(it.chatModel, Use.CHAT, models), hearModel = pick(it.hearModel, Use.HEAR, models), speakModel = pick(it.speakModel, Use.SPEAK, models)) }
+    private fun pickModels(models: List<Model>) = choose { it.copy(agents = it.agents.map { agent -> agent.copy(model = pick(agent.model, Use.CHAT, models)) }, hearModel = pick(it.hearModel, Use.HEAR, models), speakModel = pick(it.speakModel, Use.SPEAK, models)) }
 
     private fun pick(chosen: String, use: Use, models: List<Model>): String {
         val fitting = models.filter { use in it.uses }.map(Model::id)
         return if (chosen in fitting) chosen else fitting.firstOrNull().orEmpty()
     }
 
-    /** Reads the memory again and copies finished chats, now and then. Without the server, both wait for the next time. */
+    /** Copies finished chats, now and then. Without the server, that waits for the next time. */
     suspend fun refresh() {
         val now = System.currentTimeMillis()
         if (modules.settings.use { it.read() }.server == null || now - refreshedAt < REFRESH_MS) return
         refreshedAt = now
         try {
-            val memory = modules.library.use { it.memory(project()) }
-            modules.memory.use { it.keep(memory) }
             copyChats(now)
         } catch (away: Problem) {
             if (!away.unreachable) throw away
         }
-    }
-
-    suspend fun remember(note: String) {
-        val project = project()
-        // Chats on the server write to the memory too, so it is read again just before.
-        val memory = modules.library.use { it.memory(project) }
-        val whole = modules.memory.use { it.with(memory, note) }
-        modules.library.use { it.saveMemory(project, whole) }
-        modules.memory.use { it.keep(whole) }
     }
 
     /** The Launcher project's id. It is kept, so that renaming the project on the server doesn't make a second one. */
@@ -179,7 +175,7 @@ class Upkeep(private val modules: Modules) {
         if (lines.isNotEmpty()) {
             val before = modules.chats.use { chats -> chats.onServer()?.takeIf { chats.belong(lines, it, choices.chatMinutes) } }?.takeIf { there -> modules.library.use { it.isUntouched(there.id) } }
             val all = before?.lines.orEmpty() + lines
-            val id = modules.library.use { it.importChat(all, choices.chatModel) }
+            val id = modules.library.use { it.importChat(all, choices.agent.model) }
             modules.chats.use { it.keep(ServerChat(id, all, replaces = before?.id.orEmpty())) }
         }
         modules.chats.use { it.save(chat.copy(copied = true)) }

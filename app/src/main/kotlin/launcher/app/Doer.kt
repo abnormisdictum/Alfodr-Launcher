@@ -26,7 +26,7 @@ import launcher.contracts.Whose
 class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolean = true, val pictures: List<Attachment> = emptyList(), val settled: Boolean = false, val refused: Boolean = false)
 
 /** Takes an action from a wish to its end: has it completed and checked, asks for the yes, and hands it to the module that does it. */
-class Doer(private val modules: Modules, private val phone: Phone, private val consent: Consent, private val upkeep: Upkeep) {
+class Doer(private val modules: Modules, private val phone: Phone, private val consent: Consent, private val upkeep: Upkeep, private val memories: MemoryKeeper) {
     private val shelf = Shelf()
     private val reading = Reading(modules, phone, shelf, upkeep)
     private val completer = Completer(modules, phone, Decider(modules, consent, upkeep), reading, upkeep, shelf)
@@ -139,7 +139,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.OpenSettings -> modules.phoneSettings.use { it.open(action.page) }
             is Action.UseTheme -> { upkeep.choose { it.copy(theme = action.theme) }; upkeep.shareTheme() }
             is Action.Announce -> upkeep.choose { it.copy(sayWho = action.who) }
-            is Action.Remember -> upkeep.remember(action.note)
+            is Action.Remember -> memories.learn(action.note, action.asked)
             is Action.Translate -> return completer.translate(action.text, action.language)
             is Action.ReadTexts -> return reading.texts(action)
             is Action.ReadMail -> return reading.mail(action.from)
