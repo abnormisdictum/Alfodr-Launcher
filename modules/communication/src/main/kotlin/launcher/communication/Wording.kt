@@ -55,6 +55,7 @@ fun question(action: Action): Card.Confirm = when (action) {
     is Action.SnoozeNotification -> Card.Confirm("Hide this notification for ${length(action.minutes * 60)}?", listOf(action.alert?.from.orEmpty() to action.alert?.text.orEmpty(), "App" to action.alert?.app.orEmpty()), "Hide it", "Don't")
     is Action.CopyText -> Card.Confirm("Copy this?", listOf("Text" to action.text, "Then" to "It replaces what you copied before"), "Copy", "Don't")
     is Action.UseAppTool -> Card.Confirm("${action.tool.title}?", shown(action.values) + ("App" to action.tool.app.label), "Yes", "No")
+    is Action.UseServerTool -> action.tool.run { Card.Confirm("Let ${server.called} do “$title”?", action.values.map { (name, value) -> name to value.ifEmpty { "(nothing)" } }.ifEmpty { listOf("It gets" to "Only the request itself") } + ("Sent to" to "${server.host}, outside this phone") + ("Tool" to name), "Yes", "No") }
     is Action.TellModel -> Card.Confirm("Give this to your AI?", pictures(action.pictures.size) + listOf("On your server" to action.text) + fromNowOn(action.about, action.asks), "Give it", "Don't")
     else -> Card.Confirm("Do this?", listOf("What" to doing(action)), "Yes", "No")
 }
@@ -66,6 +67,7 @@ fun question(app: String, text: String) = Card.Confirm(text.lineSequence().first
 fun spoken(action: Action): String {
     val to = when (action) { is Action.Call -> action.to; is Action.SendText -> action.to; is Action.WriteInApp -> action.to; else -> null }
     val card = question(action)
+    if (action is Action.UseServerTool) return (listOf(card.title) + action.values.values).joinToString(" ")
     return (listOf(card.title) + card.details.map { (label, value) -> if (label == to?.name) value.removeSuffix(to.number).trimEnd(',', ' ') else value }).filter(String::isNotEmpty).joinToString(" ")
 }
 
@@ -187,6 +189,7 @@ fun doing(action: Action): String = when (action) {
     is Action.SnoozeNotification -> "It comes back in ${length(action.minutes * 60)}"
     is Action.RecentCalls -> "Looking at your calls"
     is Action.ListCalendars -> "Looking at your calendars"
+    is Action.UseServerTool -> "${action.tool.title}, by ${action.tool.server.called}"
     is Action.UseAppTool -> "${action.tool.title}, in ${action.tool.app.label}"
     is Action.SearchTools -> "Looking at what the phone can do"
     is Action.FindApp -> "Looking through your apps"

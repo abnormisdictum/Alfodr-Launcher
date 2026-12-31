@@ -205,6 +205,9 @@ sealed interface Action {
     /** Has another app on this phone do one of its tools with these [values]. */
     data class UseAppTool(val tool: AppTool, val values: Map<String, String>) : Action
 
+    /** Has a tool server do one of its tools with these [values]. */
+    data class UseServerTool(val tool: ServerTool, val values: Map<String, String>) : Action
+
     /** Tells an AI which tools there are for one part of the phone. */
     data class SearchTools(val domain: Domain) : Action
     data class FindApp(val words: String, val kind: AppKind? = null) : Action

@@ -4,6 +4,7 @@ import java.net.URI
 import java.net.URL
 import launcher.contracts.Problem
 import launcher.contracts.Server
+import launcher.contracts.ToolServer
 
 /** The address of [path] on [server]. Anything that would lead to another host is refused. */
 internal fun addressOf(server: Server, path: String): URL {
@@ -20,16 +21,29 @@ private fun checkedBase(server: Server): URI {
     if (base?.host == null || base.userInfo != null || base.query != null || base.fragment != null) throw Problem("That doesn't look like a server address. Try one like https://ai.home.example")
     when (base.scheme) {
         "https" -> Unit
-        "http" -> checkPlain(server, base.host)
+        "http" -> checkPlain(server.plainAllowed, base.host)
         else -> throw Problem("The address must start with https:// or http://")
     }
     return base
 }
 
+/** The address of a [server] with tools, exactly as the person gave it. */
+internal fun toolAddress(server: ToolServer): URL {
+    val address = runCatching { URI(server.address.trim()) }.getOrNull()
+    if (address?.host == null || address.userInfo != null || address.fragment != null) throw Problem("That doesn't look like the address of a tool server. Try one like https://home.example:8123/api/mcp")
+    when (address.scheme) {
+        "https" -> Unit
+        "http" -> checkPlain(server.plainAllowed, address.host)
+        else -> throw Problem("The address must start with https:// or http://")
+    }
+    if (server.key.any { it !in '!'..'~' }) throw Problem("That access key can't be right: it has a space or another sign that keys don't have.")
+    return address.toURL()
+}
+
 /** Without encryption, only a server on the person's own network will do, and only after their yes. */
-private fun checkPlain(server: Server, host: String) {
+private fun checkPlain(allowed: Boolean, host: String) {
     if (!isAtHome(host)) throw Problem("Use https:// for a server outside your home network.")
-    if (!server.plainAllowed) throw Problem("This address isn't encrypted. Allow that first, or use https://")
+    if (!allowed) throw Problem("This address isn't encrypted. Allow that first, or use https://")
 }
 
 /** Whether [host] can only be on the person's own network: a private address, or a name that exists only there. */

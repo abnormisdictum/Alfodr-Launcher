@@ -42,6 +42,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         check(wish, words)
         val action = completer.complete(wish, aloud)
         if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !tapOnly())) return@safely Outcome("OK, I won't.", agreed = false)
+        if (action is Action.UseServerTool) return@safely sentOut(action)
         Outcome(act(action, aloud), modules.security.use { it.wordsOf(action) }, pictures = picturesIn(action))
     }
 
@@ -56,6 +57,13 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             note = { modules.note("${tool.app.label} asked about ${tool.tool.name}, $it") },
         ).run()
         return Outcome(inWords(tool, answer), modules.security.use { it.wordsOf(wish) }, pictures = answer.files.filter { it.type.startsWith(PICTURE) }, settled = true, refused = answer.refused)
+    }
+
+    /** Has a tool server do [action]. What comes back are the words of strangers. */
+    private suspend fun sentOut(action: Action.UseServerTool): Outcome {
+        modules.note("${action.tool.server.called} is asked for ${action.tool.name}")
+        val answer = modules.toolServers.use { it.use(action.tool, action.values) }
+        return Outcome(answer.text, modules.security.use { it.wordsOf(action) }, pictures = answer.files)
     }
 
     private fun tapOnly() = modules.settings.use { it.read() }.tapOnly
@@ -95,6 +103,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.SendText -> { phone.need(Access.SEND_TEXTS); modules.texts.use { it.send(action.to, action.text, action.sim) } }
             is Action.WriteInApp -> { if (action.app == Messenger.SIGNAL) modules.files.use { it.copy(action.text) }; openLink(action, aloud) }
             is Action.OpenMail -> modules.links.use { it.open(requireNotNull(action.app)) }
+            is Action.UseServerTool -> throw Problem("The launcher doesn't know which server to ask.")
             is Action.Prefer -> throw Problem("The launcher doesn't know what to remember.")
             is Action.Keep -> upkeep.keep(action.habit)
             is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.AddContact, is Action.ChangeContact, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb,

@@ -51,6 +51,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         is Action.ChangeContact -> changedContact(action.form, aloud)
         is Action.Prefer -> preferred(action, aloud)
         is Action.Remember -> remembered(action)
+        is Action.UseServerTool -> action.copy(tool = modules.toolServers.use { it.current(action.tool) })
         is Action.SearchKnowledge -> action.copy(found = documents.find(action))
         is Action.WriteInApp -> person(action.to, aloud).let { to -> messenger(action.app, to, aloud).let { app -> translated(action.text, action.language).let { (text, original) -> action.copy(to = to, app = app, text = text, original = original) } } }
         is Action.Reply -> messageFrom(action.to).let { to -> translated(action.text, action.language).let { (text, original) -> action.copy(to = to, text = text, original = original) } }

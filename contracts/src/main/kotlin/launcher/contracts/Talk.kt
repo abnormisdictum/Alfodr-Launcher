@@ -8,8 +8,8 @@ data class Message(val role: Role, val text: String, val calls: List<ToolCall> =
 /** What the model wants done. */
 data class ToolCall(val id: String, val tool: String, val values: Map<String, String>)
 
-/** Something the model may ask for. [inputs] maps each name to what it means; those in [optional] may be left out. */
-data class Tool(val name: String, val about: String, val inputs: Map<String, String> = emptyMap(), val optional: Set<String> = emptySet())
+/** Something the model may ask for. [inputs] maps each name to what it means; those in [optional] may be left out. A tool that has a JSON [schema] is described by that instead. */
+data class Tool(val name: String, val about: String, val inputs: Map<String, String> = emptyMap(), val optional: Set<String> = emptySet(), val schema: String = "")
 
 /** Sound as numbers from -1 to 1, one channel, at [rate] samples a second. */
 class Sound(val samples: FloatArray, val rate: Int)

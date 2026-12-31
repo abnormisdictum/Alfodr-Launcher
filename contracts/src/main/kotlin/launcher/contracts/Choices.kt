@@ -11,6 +11,8 @@ enum class DrawerStyle { LIST, NAMES, LETTERS, GRID, LARGE_GRID }
 /** Everything the person chose in settings. [anyNetwork] allows downloads over mobile data. The server's key is kept apart and encrypted. */
 data class Choices(
     val server: Server? = null,
+    /** The servers with tools that the person added. */
+    val toolServers: List<ToolServer> = emptyList(),
     /** Whom the person can talk to: always one at least. And who of them answers, and who does when the server is away. */
     val agents: List<Agent> = listOf(Agent("1")),
     val agentId: String = "1",

@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import launcher.contracts.Problem
 import launcher.contracts.Refused
 import launcher.contracts.Server
+import launcher.contracts.ToolServer
 import launcher.contracts.WebRequest
 import launcher.contracts.WebPage
 import org.junit.After
@@ -83,6 +84,28 @@ class ConnectionTest {
     @Test fun `knows home addresses`() {
         listOf("192.168.1.5", "10.0.0.2", "172.20.1.1", "100.100.1.1", "localhost", "nas", "ai.local", "ai.lan").forEach { assertTrue(it, isAtHome(it)) }
         listOf("8.8.8.8", "172.32.0.1", "100.1.1.1", "example.com", "local.evil.example", "192.168.1.5.evil.example").forEach { assertFalse(it, isAtHome(it)) }
+    }
+
+    private fun post(to: ToolServer) = runBlocking { ConnectionManager { server }.post(to, "{}".toByteArray(), mapOf("Mcp-Method" to "tools/list")) { it.code to it.body.readBytes().decodeToString() } }
+
+    @Test fun `a tool server gets its own key, never that of the person's server`() {
+        val tools = ToolServer("1", "Home", server.address + "/api/mcp", "theirs", plainAllowed = true)
+        assertEquals(200 to "ok", post(tools))
+        assertEquals(200 to "ok", post(tools.copy(key = "")))
+        assertEquals(listOf("POST /api/mcp Bearer theirs {}", "POST /api/mcp null {}"), asked)
+    }
+
+    @Test fun `a tool server's no is an answer, and its redirect is not followed`() {
+        assertEquals(401, post(ToolServer("1", "Home", server.address + "/no", plainAllowed = true)).first)
+        assertEquals(302, post(ToolServer("1", "Home", server.address + "/away", "theirs", plainAllowed = true)).first)
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun `odd addresses and keys of tool servers are refused`() {
+        listOf("", "ftp://a.b", "https://user@evil.example", "https://a.b/#x", "http://example.com/mcp").forEach { address -> assertThrows(address, Problem::class.java) { toolAddress(ToolServer("1", address = address, plainAllowed = true)) } }
+        assertThrows(Problem::class.java) { toolAddress(ToolServer("1", address = "http://192.168.1.5/mcp")) }
+        assertThrows(Problem::class.java) { toolAddress(ToolServer("1", address = "https://a.b", key = "x\r\nHost: evil")) }
+        assertEquals("https://home.example:8123/api/mcp?x=1", toolAddress(ToolServer("1", address = " https://home.example:8123/api/mcp?x=1 ")).toString())
     }
 
     @Test fun `remembers which hosts it reached`() = runBlocking {

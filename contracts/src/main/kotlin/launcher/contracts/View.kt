@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, MEMORY, NOTE, MEMORY_SETTINGS, KNOWLEDGE, COLLECTION, DOCUMENT, WEB_PAGE, KNOWLEDGE_SETTINGS, SEARCH_MODEL, AGENT_KNOWLEDGE, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, AGENT_SERVER, TOOL_SERVERS, TOOL_SERVER, EDIT_SERVER, SERVER_TOOLS, MEMORY, NOTE, MEMORY_SETTINGS, KNOWLEDGE, COLLECTION, DOCUMENT, WEB_PAGE, KNOWLEDGE_SETTINGS, SEARCH_MODEL, AGENT_KNOWLEDGE, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -53,6 +53,10 @@ data class View(
     /** The agent whose pages are open, and the other apps that have tools for it. */
     val agent: Agent? = null,
     val lenders: List<App> = emptyList(),
+    /** What the tool servers lend, as of the last time they were asked. The one whose pages are open, and whether one is being asked now. */
+    val serverTools: List<ServerTool> = emptyList(),
+    val toolServer: ToolServer? = null,
+    val reaching: Boolean = false,
     /** What the agents remember, the latest first; the one that is open; and the one that was learned in the latest request. */
     val notes: List<Note> = emptyList(),
     val note: Note? = null,
@@ -119,6 +123,16 @@ sealed interface Event {
     /** Keeps [agent] as it is now, also when it is new. */
     data class KeepAgent(val agent: Agent) : Event
     data class DropAgent(val agent: Agent) : Event
+
+    /** Opens the page of [server], or one to add a new one. */
+    data class OpenToolServer(val server: ToolServer? = null) : Event
+
+    /** Asks [server] for its tools, and keeps it as it is now once it has told them. */
+    data class ReachToolServer(val server: ToolServer) : Event
+
+    /** Keeps [server] as it is now, without asking it anything. */
+    data class KeepToolServer(val server: ToolServer) : Event
+    data class DropToolServer(val server: ToolServer) : Event
 
     /** Opens [note] to change it, or an empty one. */
     data class OpenNote(val note: Note? = null) : Event

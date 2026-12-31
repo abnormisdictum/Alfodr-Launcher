@@ -18,7 +18,9 @@ import launcher.contracts.PhoneUse
 import launcher.contracts.PlacedWidget
 import launcher.contracts.SayWho
 import launcher.contracts.Server
+import launcher.contracts.ServerAsks
 import launcher.contracts.Theme
+import launcher.contracts.ToolServer
 import launcher.contracts.Use
 import launcher.contracts.Wake
 import org.junit.Assert.assertEquals
@@ -38,7 +40,7 @@ class SettingsTest {
     @Test fun `starts with nothing chosen`() = assertEquals(Choices(), settings.read())
 
     @Test fun `keeps every choice`() {
-        val choices = Choices(Server("https://ai", "secret", true), listOf(Agent("1", "Home", "Be brief.\nCall me Sam.", "a", showThinking = true, off = setOf("CALLS", "x.y")), Agent("2", "", onPhone = true)), "2", "2", "b", "c", "d", speakReplies = false, tapOnly = true, Theme.BLACK, listOf("x.y", "z"), setUp = true, "p1", mapOf(Use.HEAR to PhoneUse.WHEN_AWAY, Use.SPEAK to PhoneUse.NEVER), anyNetwork = true, DrawerStyle.GRID, listOf(PlacedWidget(7, "Clock: Big clock", 120), PlacedWidget(9, "Notes", 60)), Wake.ALWAYS, "Okay Launcher", Pause.LONG, keepListening = true, chatMinutes = 90, saveCommands = true, keepsMemory = false, learns = Learns.ASK, syncsMemory = true, findsMeaning = true, serverReads = true, searchModel = "granite", calendarsOff = setOf(3, 12), calendarToFill = 7, switches = mapOf(Access.PHONE to true, Access.LOCATION to false), asks = Asks.ONCE_PER_CHAT, habits = listOf(Habit("sim for calls:+46", "SIM card for calls to Anna", "2", "Work, \"new\"")), fixedPhrases = true, phrases = mapOf(Command.CALL to emptyList(), Command.VOLUME to listOf(Phrase(Command.VOLUME, "movie “time”, 9", mapOf(Blank.NUMBER to "20")))), commandsOff = setOf(Command.PLAY, Command.END), sayWho = SayWho.NEVER, hearCalls = false, hearLocked = true, verbose = true, lookEvery = 15, nextLook = 9, background = "1.jpg")
+        val choices = Choices(Server("https://ai", "secret", true), listOf(ToolServer("t", "Home", "https://home/api/mcp", "hidden", plainAllowed = true, on = true, asks = ServerAsks.NEVER), ToolServer("u")), listOf(Agent("1", "Home", "Be brief.\nCall me Sam.", "a", showThinking = true, off = setOf("CALLS", "x.y"), outside = setOf("t/turn_on")), Agent("2", "", onPhone = true)), "2", "2", "b", "c", "d", speakReplies = false, tapOnly = true, Theme.BLACK, listOf("x.y", "z"), setUp = true, "p1", mapOf(Use.HEAR to PhoneUse.WHEN_AWAY, Use.SPEAK to PhoneUse.NEVER), anyNetwork = true, DrawerStyle.GRID, listOf(PlacedWidget(7, "Clock: Big clock", 120), PlacedWidget(9, "Notes", 60)), Wake.ALWAYS, "Okay Launcher", Pause.LONG, keepListening = true, chatMinutes = 90, saveCommands = true, keepsMemory = false, learns = Learns.ASK, syncsMemory = true, findsMeaning = true, serverReads = true, searchModel = "granite", calendarsOff = setOf(3, 12), calendarToFill = 7, switches = mapOf(Access.PHONE to true, Access.LOCATION to false), asks = Asks.ONCE_PER_CHAT, habits = listOf(Habit("sim for calls:+46", "SIM card for calls to Anna", "2", "Work, \"new\"")), fixedPhrases = true, phrases = mapOf(Command.CALL to emptyList(), Command.VOLUME to listOf(Phrase(Command.VOLUME, "movie “time”, 9", mapOf(Blank.NUMBER to "20")))), commandsOff = setOf(Command.PLAY, Command.END), sayWho = SayWho.NEVER, hearCalls = false, hearLocked = true, verbose = true, lookEvery = 15, nextLook = 9, background = "1.jpg")
         settings.write(choices)
         assertEquals(choices, settings.read())
     }
@@ -68,8 +70,8 @@ class SettingsTest {
     }
 
     @Test fun `never writes the key as it is`() {
-        settings.write(Choices(Server("https://ai", "secret")))
-        assertFalse(store.all.values.any { "secret" in it.toString() })
+        settings.write(Choices(Server("https://ai", "secret"), listOf(ToolServer("t", key = "hidden"))))
+        assertFalse(store.all.values.any { "secret" in it.toString() || "hidden" in it.toString() })
     }
 
     @Test fun `a key that can't be read is asked for again`() {

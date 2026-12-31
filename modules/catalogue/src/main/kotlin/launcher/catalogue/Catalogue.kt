@@ -12,12 +12,13 @@ import launcher.contracts.Link
 import launcher.contracts.MEMORY
 import launcher.contracts.Meant
 import launcher.contracts.Problem
+import launcher.contracts.ServerTool
 import launcher.contracts.Shortcut
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 
 /** Everything the launcher can be asked to do, and which of it fits what someone said. It only knows the actions; others do them. A tool that another app has [lent] takes the place of the launcher's own with the same name, also when it was switched off there. */
-class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = LocalDate::now, private val lent: () -> List<AppTool> = { emptyList() }, private val shortcuts: () -> List<Shortcut>) {
+class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = LocalDate::now, private val lent: () -> List<AppTool> = { emptyList() }, private val outside: () -> List<ServerTool> = { emptyList() }, private val shortcuts: () -> List<Shortcut>) {
     private val commands = Commands(apps, today)
     private val offers = Tools(apps, shortcuts, today)
 
@@ -31,6 +32,12 @@ class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = Loca
     /** What there is for one part of the phone, without the sources that are [off]. */
     fun tools(domain: Domain, allowed: Set<Access>, off: Set<String> = emptySet()): List<Tool> = (offers.of(domain, allowed).mapNotNull(::best) + lent().filter { it.domain == domain && it.on }.map(AppTool::tool)).distinctBy(Tool::name).filter { sourceOf(it.name) !in off }
 
+    /** The tools of tool servers that an agent has [allowed], each by its id. */
+    fun outsideTools(allowed: Set<String>): List<Tool> = outside().filter { it.id in allowed }.map(ServerTool::tool)
+
+    /** The tool of a tool server that an AI knows by this [name], if it is one. */
+    fun outsideTool(name: String): ServerTool? = outside().find { it.tool.name == name }
+
     /** Where the tool called [name] comes from: the id of the app that lends it, or the name of the launcher's own domain. Null for what belongs to neither a part of the phone, nor the memory, nor Knowledge. */
     fun sourceOf(name: String): String? = lentAs(name)?.app?.id ?: offers.domainOf(name)?.name ?: OWN_SOURCES[name]
 
@@ -41,7 +48,7 @@ class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = Loca
     fun command(meant: Meant): Action? = commands.read(meant)
 
     /** The action a model asks for. */
-    fun action(call: ToolCall): Action = lentAs(call.tool)?.let { useOf(it, call.values) } ?: offers.action(call)
+    fun action(call: ToolCall): Action = lentAs(call.tool)?.let { useOf(it, call.values) } ?: outsideTool(call.tool)?.let { Action.UseServerTool(it, call.values) } ?: offers.action(call)
 
     /** What stands for the launcher's [own] tool: that of another app, or none when it is switched off there. */
     private fun best(own: Tool): Tool? { val lent = lentAs(own.name) ?: return own; return lent.tool.takeIf { lent.on } }

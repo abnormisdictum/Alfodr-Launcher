@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import launcher.contracts.Access
 import launcher.contracts.Asks
+import launcher.contracts.Choices
 import launcher.contracts.Event
 import launcher.contracts.Page
 import launcher.contracts.Server
@@ -37,7 +38,7 @@ import launcher.contracts.agent
 /** The first start: each step can be skipped, and is in the settings later. */
 @Composable
 internal fun SetupPage(view: View, on: (Event) -> Unit) = PageOf("Make this your home screen", { on(Event.Go(Page.HOME)) }) {
-    SettingRow("Connect to LocalAI", view.choices.server?.address ?: "The only server this app talks to", { on(Event.Go(Page.SERVER)) }) { Done(view.check.models.isNotEmpty()) }
+    SettingRow("Connect to LocalAI", view.choices.server?.address ?: "Your own server, for the AI and the voice", { on(Event.Go(Page.SERVER)) }) { Done(view.check.models.isNotEmpty()) }
     SETUP.forEach { access -> SettingRow(access.label, access.why, { on(Event.Allow(access)) }) { Done(access in view.granted, "Allow") } }
     SettingRow("Your agent", "Optional: tell it how to behave, and what it may use", { on(Event.Go(Page.AGENTS)) }) { Done(view.choices.agent.behaviour.isNotEmpty()) }
     SettingRow("App drawer", nameOf(view.choices.drawer).first, { on(Event.Go(Page.DRAWER_STYLE)) }) { Done(false, "Choose") }
@@ -62,12 +63,13 @@ internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", 
     SettingRow("Calls", nameOf(view.choices.sayWho).let { "Say who calls: ${it.first.lowercase()}" }, { on(Event.Go(Page.CALLS)) })
     Title("What it may use")
     SettingRow("Phone access", "One switch for each thing it may use", { on(Event.Go(Page.ACCESS)) })
+    SettingRow("Tool servers", inShort(view.choices.toolServers), { on(Event.Go(Page.TOOL_SERVERS)) })
     SettingRow("Calendars", "Which ones it reads, and where new events go", { on(Event.Go(Page.CALENDARS)) })
     SettingRow("Remembered choices", "SIM cards, numbers and apps you chose for always", { on(Event.Go(Page.HABITS)) })
     Title("Your server")
     SettingRow("Address", view.choices.server?.address ?: "Not connected yet", { on(Event.Go(Page.SERVER)) })
     SettingRow("Chats on your server", "One chat for ${inWords(view.choices.chatMinutes)}", { on(Event.Go(Page.CHATS)) })
-    SettingRow("Connections", "One server, nothing else", { on(Event.Go(Page.CONNECTIONS)) })
+    SettingRow("Connections", allowed(view.choices), { on(Event.Go(Page.CONNECTIONS)) })
     Title("Look")
     SettingRow("Theme", nameOf(view.choices.theme).first, { on(Event.Go(Page.THEME)) })
     SettingRow("Background", if (view.choices.background.isEmpty()) "A picture behind the home screen" else "Your picture", { on(Event.Go(Page.BACKGROUND)) })
@@ -85,7 +87,7 @@ internal fun ServerPage(view: View, on: (Event) -> Unit) = PageOf("Connect to Lo
     var address by remember(saved) { mutableStateOf(saved?.address ?: "https://") }
     val key = remember(saved) { TextFieldState(saved?.apiKey.orEmpty()) }
     var plain by remember(saved) { mutableStateOf(saved?.plainAllowed ?: false) }
-    Words("This is the only server the launcher ever talks to.")
+    Words("This is the only server the launcher talks to, unless you add tool servers in Settings.")
     OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Server address") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
     OutlinedSecureTextField(key, Modifier.fillMaxWidth(), label = { Text("API key, if your server has one") })
     if (address.trim().startsWith("http://")) PlainWarning(plain) { plain = it }
@@ -95,7 +97,7 @@ internal fun ServerPage(view: View, on: (Event) -> Unit) = PageOf("Connect to Lo
 }
 
 @Composable
-private fun PlainWarning(allowed: Boolean, onChange: (Boolean) -> Unit) {
+internal fun PlainWarning(allowed: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.toggleable(allowed, role = Role.Checkbox, onValueChange = onChange), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Checkbox(allowed, null)
         Text("This address isn't encrypted: others on the same network could read your key and your words. Use it only for a server at home.", Modifier.weight(1f), style = Type.small, color = LocalPalette.current.ink)
@@ -120,11 +122,14 @@ internal fun ThemePage(view: View, on: (Event) -> Unit) = PageOf("Theme", { on(E
 }
 
 @Composable
-internal fun ConnectionsPage(view: View, on: (Event) -> Unit) = PageOf("One server, nothing else", { on(Event.Go(Page.SETTINGS)) }) {
+internal fun ConnectionsPage(view: View, on: (Event) -> Unit) = PageOf(allowed(view.choices), { on(Event.Go(Page.SETTINGS)) }) {
     if (view.visits.isEmpty()) Words("No connections since the launcher started.")
     view.visits.forEach { SettingRow(it.host, "Last connected " + DateUtils.getRelativeTimeSpanString(it.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS), {}) }
     Words("This list is kept by the only part of the launcher that can open a connection. Apps you open from here use their own connections.")
 }
+
+/** The servers that the launcher may talk to by itself. */
+private fun allowed(choices: Choices) = when (val more = choices.toolServers.count { it.on }) { 0 -> "One server, nothing else"; 1 -> "Your server and 1 tool server"; else -> "Your server and $more tool servers" }
 
 @Composable
 internal fun HomeAppPage(view: View, on: (Event) -> Unit) = PageOf("Home app and assistant", { on(Event.Go(Page.SETTINGS)) }) {

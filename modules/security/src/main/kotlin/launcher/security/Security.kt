@@ -1,6 +1,7 @@
 package launcher.security
 
 import launcher.contracts.Action
+import launcher.contracts.ServerAsks
 import launcher.contracts.Verdict
 import launcher.contracts.Whose
 
@@ -13,6 +14,7 @@ class Security {
     fun check(action: Action, locked: Boolean, words: Whose): Verdict = when {
         locked -> Verdict.No("Unlock your phone first.")
         action is Action.PressButton && RISKY.containsMatchIn(action.button) -> Verdict.No("The launcher never presses a button that could pay, delete, allow or sign in. Open the notification instead.")
+        action is Action.UseServerTool -> if (leavesThePhone(action, words)) Verdict.Ask else Verdict.Go
         reachesSomeone(action) || keepsSomething(action) -> Verdict.Ask
         // A stranger's words must not become something that the AI takes for the person's own later.
         action is Action.Remember && (action.ask || words >= Whose.STRANGE) -> Verdict.Ask
@@ -20,6 +22,13 @@ class Security {
         words >= Whose.STRANGE && leavesTheLauncher(action) -> Verdict.Ask
         words == Whose.PRIVATE && action is Action.TellModel -> Verdict.Ask
         else -> Verdict.Go
+    }
+
+    /** How often a tool server's tools need a yes is the person's choice for that server. Private words may be on their way out in what it gets, so it also gets those after a yes. */
+    private fun leavesThePhone(action: Action.UseServerTool, words: Whose) = when (action.tool.server.asks) {
+        ServerAsks.ALWAYS -> true
+        ServerAsks.CHANGES -> !action.tool.looks || words == Whose.PRIVATE && action.values.isNotEmpty()
+        ServerAsks.NEVER -> false
     }
 
     private fun reachesSomeone(action: Action) = when (action) {
@@ -51,7 +60,7 @@ class Security {
     fun wordsOf(action: Action): Whose = when (action) {
         is Action.ReadTexts, is Action.ReadNotifications, is Action.RecentCalls, is Action.ReadMail, is Action.FindContact, is Action.ReadCalendar, is Action.FindAppointment, is Action.FindFreeTime, is Action.SearchMail, is Action.ReadWholeMail, is Action.SeeTimers, is Action.ListCalendars, is Action.FindAppActions, is Action.NowPlaying -> Whose.PRIVATE
         is Action.UseAppTool -> if (action.tool.looks) Whose.PRIVATE else Whose.OWN
-        is Action.GiveFile -> Whose.STRANGE
+        is Action.GiveFile, is Action.UseServerTool -> Whose.STRANGE
         is Action.SearchKnowledge -> if (action.found.any { it.document.isNotEmpty() }) Whose.PRIVATE else Whose.OWN
         else -> Whose.OWN
     }

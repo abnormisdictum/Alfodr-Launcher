@@ -19,6 +19,8 @@ import launcher.contracts.Problem
 import launcher.contracts.SettingsPage
 import launcher.contracts.Shortcut
 import launcher.contracts.Theme
+import launcher.contracts.ServerTool
+import launcher.contracts.ToolServer
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 import org.junit.Assert.assertEquals
@@ -32,9 +34,10 @@ class CatalogueTest {
     private val spotify = App("com.spotify.music", "Spotify")
     private val notes = App("org.notes", "Simple Notes")
     private val apps = listOf(maps, spotify, notes, App("org.clock", "Clock"))
-    private val catalogue = Catalogue({ apps }, { LocalDate.of(2026, 12, 24) }, { lent }, { listOf(Shortcut(notes, "new", "New note"), Shortcut(spotify, "find", "Search")) })
+    private val catalogue = Catalogue({ apps }, { LocalDate.of(2026, 12, 24) }, { lent }, { outside }, { listOf(Shortcut(notes, "new", "New note"), Shortcut(spotify, "find", "Search")) })
 
     private var lent = emptyList<AppTool>()
+    private var outside = emptyList<ServerTool>()
 
     private val all = Access.entries.toSet()
 
@@ -52,6 +55,15 @@ class CatalogueTest {
         assertThrows(Problem::class.java) { catalogue.action(ToolCall("1", "find_contact", mapOf("who" to "Sam", "city" to "Oslo"))) }
         lent = emptyList()
         assertEquals(Action.FindContact("Sam"), catalogue.action(ToolCall("1", "find_contact", mapOf("person" to "Sam"))))
+    }
+
+    @Test fun `a tool server's tools stand beside the others, and only those that the agent may use`() {
+        val server = ToolServer("s", "My Home")
+        outside = listOf("turn_on", "remember").map { ServerTool(server, it, it, Tool("my_home__$it", "Theirs."), looks = false) }
+        assertEquals(listOf("my_home__turn_on"), catalogue.outsideTools(setOf("s/turn_on", "other/remember")).map(Tool::name))
+        assertEquals(Action.UseServerTool(outside[0], mapOf("name" to "Lamp")), catalogue.action(ToolCall("1", "my_home__turn_on", mapOf("name" to "Lamp"))))
+        assertTrue("it can't take the place of the launcher's own", catalogue.action(ToolCall("1", "remember", mapOf("note" to "x"))) is Action.Remember)
+        assertTrue(catalogue.tools(small = false, all).none { "my_home" in it.name })
     }
 
     @Test fun `takes which timer to stop`() {

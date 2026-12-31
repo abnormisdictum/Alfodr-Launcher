@@ -16,7 +16,10 @@ import launcher.contracts.Card
 import launcher.contracts.Choice
 import launcher.contracts.Days
 import launcher.contracts.Person
+import launcher.contracts.ServerTool
 import launcher.contracts.Sim
+import launcher.contracts.Tool
+import launcher.contracts.ToolServer
 import launcher.contracts.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +50,15 @@ class CommunicationTest {
         assertEquals("Call Dad? Mobile", spoken(Action.Call(Person("Dad", "0147", "Mobile"))))
         assertEquals("Call 0147?", spoken(Action.Call(Person("0147", "0147", ""))))
         assertEquals("Send this to Dad? Text message, Mobile My number is 0147", spoken(Action.SendText(Person("Dad", "0147", "Mobile"), "My number is 0147")))
+    }
+
+    @Test fun `says which server gets what, before anything is sent there`() {
+        val tool = ServerTool(ToolServer("1", "Home", "https://home.example:8123/api/mcp"), "HassTurnOn", "Turn on", Tool("home__HassTurnOn", ""), looks = false)
+        question(Action.UseServerTool(tool, mapOf("name" to "Lamp", "area" to ""))).run {
+            assertEquals("Let Home do “Turn on”?", title)
+            assertEquals(listOf("name" to "Lamp", "area" to "(nothing)", "Sent to" to "home.example, outside this phone", "Tool" to "HassTurnOn"), details)
+        }
+        assertEquals("Let Home do “Turn on”? Lamp", spoken(Action.UseServerTool(tool, mapOf("name" to "Lamp"))))
     }
 
     @Test fun `knows which one is meant`() {

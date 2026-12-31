@@ -115,6 +115,7 @@ internal fun AgentToolsPage(view: View, on: (Event) -> Unit) {
             view.lenders.forEach { app -> ToolRow(agent, app.id, app.label, "All that it allows", on) }
             Words("What each app allows is set inside that app.")
         }
+        ServerRows(agent, view, on)
         Title("The launcher's own")
         Domain.entries.forEach { domain -> nameOf(domain).let { (name, about) -> ToolRow(agent, domain.name, name, about, on) } }
     }
@@ -152,6 +153,11 @@ private fun about(agent: Agent, view: View) = "${if (agent.onPhone) HERE else "$
 
 /** What it may use, in a few words. Apps that are no longer on the phone don't count. */
 private fun toolsOf(agent: Agent, view: View): String {
+    val outside = view.serverTools.count { it.server.on && it.id in agent.outside }
+    return phoneToolsOf(agent, view) + if (outside == 0) "" else ", and $outside from tool servers"
+}
+
+private fun phoneToolsOf(agent: Agent, view: View): String {
     val names = view.lenders.associate { it.id to it.label } + Domain.entries.associate { it.name to nameOf(it).first }
     val off = names.filterKeys { it in agent.off }.values
     return when {

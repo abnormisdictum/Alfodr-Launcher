@@ -33,7 +33,11 @@ import launcher.contracts.PhoneUse
 import launcher.contracts.Problem
 import launcher.contracts.Reader
 import launcher.contracts.Refused
+import launcher.contracts.ServerReply
+import launcher.contracts.ServerTool
+import launcher.contracts.ServerWire
 import launcher.contracts.Shortcut
+import launcher.contracts.ToolServer
 import launcher.contracts.Use
 import launcher.contracts.View
 import launcher.contracts.WebRequest
@@ -72,6 +76,7 @@ import launcher.sound.SoundBox
 import launcher.surroundings.Surroundings
 import launcher.texts.Texts
 import launcher.timers.Timers
+import launcher.toolservers.ToolServers
 import launcher.translator.Translator
 import launcher.updates.Installer
 import launcher.updates.Releases
@@ -90,7 +95,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
 
     private val slots = mutableListOf<Slot<*>>()
 
-    val logbook: Slot<Logbook> = slot("Debug log") { Logbook(context, { view.value.choices.verbose }) { view.value.choices.server?.let { listOf(it.apiKey, hostOf(it.address)) }.orEmpty() } }
+    val logbook: Slot<Logbook> = slot("Debug log") { Logbook(context, { view.value.choices.verbose }) { view.value.choices.run { server?.let { listOf(it.apiKey, hostOf(it.address)) }.orEmpty() + toolServers.flatMap { listOf(it.key, it.host) } } } }
     val settings = slot("Settings") { SettingsHandler(context) }
     val connection = slot("Connection manager") { ConnectionManager { view.value.choices.server } }
     val library = slot("LocalAI") { Library(wire) }
@@ -108,7 +113,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val assistant = slot("Digital assistant") { Assistant(context) }
     val surroundings = slot("Surroundings") { Surroundings(context) }
     val scanner = slot("App scanner") { AppScanner(context) }
-    val catalogue = slot("Actions") { Catalogue({ view.value.apps }, lent = { lent.orEmpty() }) { shortcuts } }
+    val catalogue = slot("Actions") { Catalogue({ view.value.apps }, lent = { lent.orEmpty() }, outside = { outside() }) { shortcuts } }
     val phrases = slot("Fixed phrases") { Phrases() }
     val security = slot("Security") { Security() }
     val translator = slot("Translator") { Translator() }
@@ -123,6 +128,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val location = slot("Location") { Location(context) }
     val media = slot("Music control") { Media(context, ComponentName(context, Listener::class.java)) }
     val appTools = slot("Tools of other apps") { AppTools(context, ::note) }
+    val toolServers = slot("Tool servers") { ToolServers(File(context.filesDir, "toolservers"), serverWire, BuildConfig.VERSION_NAME) }
     val news = slot("News of other apps") { AppNews(context, appTools.use { it }) { note(it) } }
     val maildroid = slot("MailDaemon") { Maildroid { tool, arguments, looks -> appTools.use { it.use(Maildroid.DOOR, tool, arguments, looks) } } }
     val phoneStatus = slot("Phone status") { Status(context) }
@@ -166,6 +172,14 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     fun phoneCan(use: Use) = view.value.choices.phoneFor(use) != PhoneUse.NEVER && modelFile(use) != null
 
     private fun models() = view.value.choices.let { Models(it.agent.model, it.hearModel, it.speakModel, it.voice) }
+
+    /** The tools of the tool servers that are on. The AI can do without them. */
+    private fun outside(): List<ServerTool> = try { view.value.choices.toolServers.filter(ToolServer::on).flatMap { server -> toolServers.use { it.known(server) } } } catch (_: Problem) { emptyList() }
+
+    /** What goes to tool servers takes the same way out as everything else. */
+    private val serverWire = object : ServerWire {
+        override suspend fun <T> post(server: ToolServer, message: ByteArray, headers: Map<String, String>, read: (ServerReply) -> T): T = connection.use { it.post(server, message, headers, read) }
+    }
 
     /** What backend communication sends goes through the connection manager, and no other way. */
     private val wire = object : Wire {
