@@ -9,8 +9,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Encrypts and decrypts with a key that never leaves the phone's key storage. */
-internal class Vault {
+/** Encrypts and decrypts with a key that never leaves the phone's key storage. The app hands this to other modules that keep something secret. */
+class Vault {
     fun lock(secret: String): String {
         val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, key()) }
         return Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(secret.toByteArray()))

@@ -20,7 +20,7 @@ import launcher.contracts.agent
 import launcher.contracts.firstFor
 import launcher.contracts.phoneFor
 
-/** Keeps what the launcher knows up to date: choices, apps, the server's models, the memory, and the copies of chats on the server. */
+/** Keeps what the launcher knows up to date: choices, apps, the server's models, and the copies of chats on the server. */
 class Upkeep(private val modules: Modules) {
     private var scannedAt = 0L
     private var refreshedAt = 0L
@@ -87,7 +87,7 @@ class Upkeep(private val modules: Modules) {
     /** Takes [server] as the one server from now on and looks what it has. What belonged to another server is forgotten. */
     suspend fun connect(server: Server) {
         if (server.address != modules.settings.use { it.read() }.server?.address) modules.chats.use { it.forgetServer() }
-        choose { if (it.server?.address == server.address) it.copy(server = server) else it.copy(server = server, projectId = "", agents = it.agents.map { agent -> agent.copy(model = "") }, hearModel = "", speakModel = "", voice = "") }
+        choose { if (it.server?.address == server.address) it.copy(server = server) else it.copy(server = server, projectId = "", agents = it.agents.map { agent -> agent.copy(model = "") }, hearModel = "", speakModel = "", voice = "", syncsMemory = false) }
         checkServer()
     }
 
@@ -145,27 +145,16 @@ class Upkeep(private val modules: Modules) {
         return if (chosen in fitting) chosen else fitting.firstOrNull().orEmpty()
     }
 
-    /** Reads the memory again and copies finished chats, now and then. Without the server, both wait for the next time. */
+    /** Copies finished chats, now and then. Without the server, that waits for the next time. */
     suspend fun refresh() {
         val now = System.currentTimeMillis()
         if (modules.settings.use { it.read() }.server == null || now - refreshedAt < REFRESH_MS) return
         refreshedAt = now
         try {
-            val memory = modules.library.use { it.memory(project()) }
-            modules.memory.use { it.keep(memory) }
             copyChats(now)
         } catch (away: Problem) {
             if (!away.unreachable) throw away
         }
-    }
-
-    suspend fun remember(note: String) {
-        val project = project()
-        // Chats on the server write to the memory too, so it is read again just before.
-        val memory = modules.library.use { it.memory(project) }
-        val whole = modules.memory.use { it.with(memory, note) }
-        modules.library.use { it.saveMemory(project, whole) }
-        modules.memory.use { it.keep(whole) }
     }
 
     /** The Launcher project's id. It is kept, so that renaming the project on the server doesn't make a second one. */

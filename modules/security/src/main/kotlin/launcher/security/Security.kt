@@ -14,6 +14,8 @@ class Security {
         locked -> Verdict.No("Unlock your phone first.")
         action is Action.PressButton && RISKY.containsMatchIn(action.button) -> Verdict.No("The launcher never presses a button that could pay, delete, allow or sign in. Open the notification instead.")
         reachesSomeone(action) || keepsSomething(action) -> Verdict.Ask
+        // A stranger's words must not become something that the AI takes for the person's own later.
+        action is Action.Remember && (action.ask || words >= Whose.STRANGE) -> Verdict.Ask
         words != Whose.OWN && losesSomething(action) -> Verdict.Ask
         words >= Whose.STRANGE && leavesTheLauncher(action) -> Verdict.Ask
         words == Whose.PRIVATE && action is Action.TellModel -> Verdict.Ask
@@ -25,9 +27,9 @@ class Security {
         else -> false
     }
 
-    /** What stays: in the server's memory, in a calendar that others may see, among the contacts, or in what the launcher does from now on. */
+    /** What stays: in a calendar that others may see, among the contacts, or in what the launcher does from now on. */
     private fun keepsSomething(action: Action) = when (action) {
-        is Action.Remember, is Action.AddAppointment, is Action.AddContact, is Action.ChangeContact, is Action.Prefer, is Action.Keep, is Action.ChangeAppointment, is Action.DeleteAppointment, is Action.AnswerInvitation, is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.PressButton, is Action.MoveMail, is Action.DeleteMail -> true
+        is Action.AddAppointment, is Action.AddContact, is Action.ChangeContact, is Action.Prefer, is Action.Keep, is Action.ChangeAppointment, is Action.DeleteAppointment, is Action.AnswerInvitation, is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.PressButton, is Action.MoveMail, is Action.DeleteMail -> true
         is Action.UseAppTool -> !action.tool.looks
         else -> false
     }

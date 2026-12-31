@@ -33,7 +33,8 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 |---|---|
 | **About 80 phone tools** | Calls, messages, email, contacts, calendar, clock, notifications, apps, media, places, files and the phone's settings. |
 | **Works without AI too** | Turn on "Fixed phrases" in Settings, and simple commands such as "set a timer for 9 minutes" are done at once, without the AI. Change the phrases there, or add your own. |
-| **Asks first** | Calls, messages, calendar changes and anything it should remember wait for your yes, by voice or tap. So does whatever an AI wants to end, clear or replace, and private things from the phone before an AI on your server gets them. |
+| **Asks first** | Calls, messages, calendar changes and choices it should keep wait for your yes, by voice or tap. So does whatever an AI wants to end, clear or replace, and private things from the phone before an AI on your server gets them. |
+| **Remembers** | What you tell your agents is kept encrypted on this phone. See, change and forget it in Settings, Memory. You choose whether an agent may add to it by itself, and whether your server has the same memory. |
 | **Asks which one, once** | Several SIM cards, numbers or apps? Answer "Always", and it remembers. |
 | **Its companion apps** | With [Gjallarhorn Phone](https://github.com/abnormisdictum/Gjallarhorn-Phone) and [Hermoder Messenger](https://github.com/abnormisdictum/Hermoder-Messenger) it can also work with your contacts, call history and texts, as far as you switch that on in each app. These apps decide what needs your yes. The launcher shows or speaks their question and hands back your answer. |
 | **Email** | Search, read, sort and send through [MailDaemon](https://github.com/abnormisdictum/maildaemon-android). With other mail apps it fills in the email, and you press Send. |
@@ -127,6 +128,7 @@ The build also refuses functions that Android doesn't have, or that are newer th
 
 - `connection` refuses every address but your server's, and follows no redirects away from it. The only others are for models and updates you asked for.
 - The server's key is encrypted with a key that stays in Android's key storage. Nothing goes into backups.
+- What your agents remember is encrypted the same way. It is only sent with a request to the AI you talk to, and to your server's memory if you turn sync on.
 - Login codes in texts, notifications and emails are hidden before an AI sees them, as far as they can be recognised.
 - After the AI has read other people's words, such as a text or a web page, more actions need your yes.
 - On a locked phone, it carries out no actions of its own. Gjallarhorn Phone, Hermoder Messenger and MailDaemon decide that for theirs.
@@ -146,7 +148,7 @@ Every place where the code departs from a principle, and why.
 | **Secure** | Other apps use the internet for you: the browser, maps, or MailDaemon. | You asked for something only they can do. The launcher hands over the request and opens no connection itself. |
 | **Secure** | `checkRules` reads Kotlin, not the engines' native code. | It is a text search. The native libraries in the APK were checked by hand instead: none imports a function for opening network connections. |
 | **Works without the server** | The APK has engines, but only two small models: one hears speech, the other the wake word. | The rest would add over a gigabyte, and you may want others. |
-| **Works without the server** | Knowledge and remembering new things wait for the server. | They live there. |
+| **Works without the server** | Knowledge waits for the server. | It lives there. |
 | **Isolated** | `app` also holds the course of a conversation: the instructions for the AI, its tool calls, and the way from a wish to your yes. | Each step needs several modules, and no module may know another. |
 | **Isolated** | `app` calls a few functions of `backend`, `communication` and `sound` directly, outside their safety net. | They only turn one thing into another, such as an action into words. They keep nothing, so there is nothing to restart. |
 | **Isolated** | `contracts` has a little code: how messages and tools look as JSON. | The server and the phone's AI both need the same format. |
@@ -225,7 +227,7 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 |---|---|
 | `settings` | Your choices, with the server's key encrypted |
 | `chats` | Conversations, and which still need a copy on the server |
-| `memory` | The phone's copy of what it should remember about you |
+| `memory` | What your agents remember about you, encrypted, and how it is kept the same as the server's |
 | `logbook` | The debug log |
 | `updates` | Reads which version is the newest, and hands its APK to Android |
 

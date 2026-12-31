@@ -38,6 +38,10 @@ data class Choices(
     val chatMinutes: Int = 24 * 60,
     /** Whether the server also keeps what the launcher did by itself, without the AI. */
     val saveCommands: Boolean = false,
+    /** Whether the agents remember anything, what happens when they learn something, and whether the server's memory is kept the same. */
+    val keepsMemory: Boolean = true,
+    val learns: Learns = Learns.TELL,
+    val syncsMemory: Boolean = false,
     /** The calendars that the launcher leaves out, by number. */
     val calendarsOff: Set<Long> = emptySet(),
     /** The calendar that new appointments go to; null until the person chose one. */

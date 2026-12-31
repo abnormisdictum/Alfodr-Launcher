@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, MEMORY, NOTE, MEMORY_SETTINGS, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -53,6 +53,10 @@ data class View(
     /** The agent whose pages are open, and the other apps that have tools for it. */
     val agent: Agent? = null,
     val lenders: List<App> = emptyList(),
+    /** What the agents remember, the latest first; the one that is open; and the one that was learned in the latest request. */
+    val notes: List<Note> = emptyList(),
+    val note: Note? = null,
+    val learned: Note? = null,
     /** The debug log, while its page is open. */
     val log: String = "",
 )
@@ -102,6 +106,14 @@ sealed interface Event {
     /** Keeps [agent] as it is now, also when it is new. */
     data class KeepAgent(val agent: Agent) : Event
     data class DropAgent(val agent: Agent) : Event
+
+    /** Opens [note] to change it, or an empty one. */
+    data class OpenNote(val note: Note? = null) : Event
+    data class KeepNote(val note: Note) : Event
+    data class DropNote(val note: Note) : Event
+    data class SyncMemory(val on: Boolean) : Event
+    data object ExportMemory : Event
+    data object ClearMemory : Event
     data class Allow(val access: Access, val on: Boolean = true) : Event
     data class OpenSettings(val page: SettingsPage) : Event
     data object BecomeHome : Event

@@ -13,6 +13,7 @@ import launcher.contracts.Habit
 import launcher.contracts.Mail
 import launcher.contracts.MailAccount
 import launcher.contracts.MailFolder
+import launcher.contracts.Learns
 import launcher.contracts.Messenger
 import launcher.contracts.NewMail
 import launcher.contracts.Option
@@ -49,6 +50,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         is Action.AddContact -> newContact(action.form, aloud)
         is Action.ChangeContact -> changedContact(action.form, aloud)
         is Action.Prefer -> preferred(action, aloud)
+        is Action.Remember -> remembered(action)
         is Action.WriteInApp -> person(action.to, aloud).let { to -> messenger(action.app, to, aloud).let { app -> translated(action.text, action.language).let { (text, original) -> action.copy(to = to, app = app, text = text, original = original) } } }
         is Action.Reply -> messageFrom(action.to).let { to -> translated(action.text, action.language).let { (text, original) -> action.copy(to = to, text = text, original = original) } }
         is Action.AddAppointment -> action.copy(calendar = calendarToFill(action.said, aloud), overlaps = reading.overlaps(action.what))
@@ -196,6 +198,13 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         if (form.number.isEmpty() && form.email.isEmpty()) throw Problem("Say which number or email address to add to ${form.name}.")
         if (modules.contacts.use { it.alike(form) }.any { it.name == form.name && it.has.isNotEmpty() } && (form.number.isEmpty() || form.email.isEmpty())) throw Problem("${form.name} has that already.")
         return Action.ChangeContact(form)
+    }
+
+    /** The person chose whether an agent may keep something by itself. */
+    private fun remembered(action: Action.Remember): Action {
+        val learns = modules.settings.use { it.read() }.learns
+        if (learns == Learns.WHEN_ASKED && !action.asked) throw Problem("The user wants you to remember only what they ask you to. Don't try again.")
+        return action.copy(ask = learns == Learns.ASK)
     }
 
     /** Finds out what exactly is to be remembered for a person. */

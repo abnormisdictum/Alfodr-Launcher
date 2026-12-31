@@ -10,6 +10,7 @@ import launcher.contracts.Choices
 import launcher.contracts.Command
 import launcher.contracts.DrawerStyle
 import launcher.contracts.Habit
+import launcher.contracts.Learns
 import launcher.contracts.Pause
 import launcher.contracts.PhoneUse
 import launcher.contracts.Phrase
@@ -57,6 +58,9 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         keepListening = store.getBoolean("keepListening", false),
         chatMinutes = store.getInt("chatMinutes", Choices().chatMinutes),
         saveCommands = store.getBoolean("saveCommands", false),
+        keepsMemory = store.getBoolean("keepsMemory", true),
+        learns = Learns.entries.find { it.name == text("learns") } ?: Choices().learns,
+        syncsMemory = store.getBoolean("syncsMemory", false),
         calendarsOff = text("calendarsOff").split(' ').mapNotNull(String::toLongOrNull).toSet(),
         calendarToFill = text("calendarToFill").toLongOrNull(),
         switches = Access.entries.filter { store.contains("may.$it") }.associateWith { store.getBoolean("may.$it", false) },
@@ -100,6 +104,9 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putBoolean("keepListening", choices.keepListening)
         putInt("chatMinutes", choices.chatMinutes)
         putBoolean("saveCommands", choices.saveCommands)
+        putBoolean("keepsMemory", choices.keepsMemory)
+        putString("learns", choices.learns.name)
+        putBoolean("syncsMemory", choices.syncsMemory)
         putString("calendarsOff", choices.calendarsOff.joinToString(" "))
         putString("calendarToFill", choices.calendarToFill?.toString())
         choices.switches.forEach { (access, on) -> putBoolean("may.$access", on) }

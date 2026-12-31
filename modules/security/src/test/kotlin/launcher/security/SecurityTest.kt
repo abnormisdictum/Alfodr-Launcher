@@ -28,7 +28,13 @@ class SecurityTest {
     }
 
     @Test fun `always asks before reaching someone or keeping something`() {
-        listOf(Action.Call(dad), Action.SendText(dad, "Hi"), Action.WriteInApp(dad, null, "Hi"), Action.Reply(Alert("Anna"), "Hi"), Action.Remember("x"), Action.AddAppointment(Appointment("x", LocalDateTime.MIN, LocalDateTime.MIN))).forEach { assertEquals(Verdict.Ask, check(it)) }
+        listOf(Action.Call(dad), Action.SendText(dad, "Hi"), Action.WriteInApp(dad, null, "Hi"), Action.Reply(Alert("Anna"), "Hi"), Action.AddAppointment(Appointment("x", LocalDateTime.MIN, LocalDateTime.MIN))).forEach { assertEquals(Verdict.Ask, check(it)) }
+    }
+
+    @Test fun `an AI remembers what the person says without asking, unless they want that or others' words were read`() {
+        assertEquals(Verdict.Go, check(Action.Remember("x"), words = Whose.AI))
+        assertEquals(Verdict.Ask, check(Action.Remember("x", ask = true), words = Whose.AI))
+        listOf(Whose.STRANGE, Whose.PRIVATE).forEach { assertEquals(Verdict.Ask, check(Action.Remember("x", asked = true), words = it)) }
     }
 
     @Test fun `asks before another app changes something, unless it says that it only looks`() {

@@ -2,10 +2,9 @@ package launcher.app
 
 import android.Manifest
 import android.app.Activity
-import android.app.Application
-import org.robolectric.shadows.ShadowActivityManager
-import android.app.ApplicationExitInfo
 import android.app.ActivityManager
+import android.app.Application
+import android.app.ApplicationExitInfo
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
@@ -29,32 +28,31 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import java.io.File
 import java.io.InputStream
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
-import launcher.contracts.View
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import launcher.backend.Models
+import launcher.backend.ServerMind
 import launcher.contracts.Access
 import launcher.contracts.Agent
-import launcher.contracts.agent
 import launcher.contracts.Asks
 import launcher.contracts.Card
 import launcher.contracts.Chat
@@ -63,28 +61,33 @@ import launcher.contracts.Command
 import launcher.contracts.Download
 import launcher.contracts.DrawerStyle
 import launcher.contracts.Event
+import launcher.contracts.Learns
 import launcher.contracts.Line
+import launcher.contracts.MEMORY
 import launcher.contracts.Message
 import launcher.contracts.Mind
+import launcher.contracts.Note
 import launcher.contracts.Offer
+import launcher.contracts.Page
+import launcher.contracts.PhoneUse
 import launcher.contracts.Problem
 import launcher.contracts.Release
 import launcher.contracts.Role
+import launcher.contracts.Server
 import launcher.contracts.Sound
+import launcher.contracts.Source
+import launcher.contracts.Theme
 import launcher.contracts.Thought
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
-import launcher.contracts.WebRequest
-import launcher.contracts.Wire
-import launcher.contracts.PhoneUse
-import launcher.contracts.Page
-import launcher.contracts.Server
-import launcher.contracts.Theme
 import launcher.contracts.Update
 import launcher.contracts.Use
+import launcher.contracts.View
 import launcher.contracts.Wake
-import launcher.backend.Models
-import launcher.backend.ServerMind
+import launcher.contracts.WebRequest
+import launcher.contracts.Wire
+import launcher.contracts.agent
+import launcher.memory.Memory
 import launcher.presence.DownloadingService
 import launcher.presence.Presence
 import launcher.router.DataRouter
@@ -105,10 +108,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowActivityManager
 import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.shadows.ShadowNetworkInfo
 import org.robolectric.shadows.ShadowSettings
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
 
 /** The whole launcher on a simulated phone, with a LocalAI server on this computer. */
@@ -132,7 +136,18 @@ class LauncherTest {
 
     @After fun stop() = fake.close()
 
+    /** A simulated phone has no key storage, so here the memory is only written backwards. */
+    private fun keepMemoryHere() { app.modules.memory.make = { Memory(File(app.filesDir, "memory"), File(app.filesDir, "memory.md"), String::reversed, String::reversed) } }
+
+    private fun remembered() = app.modules.memory.use { it.notes() }.map(Note::text)
+
+    /** What the server was told to remember, each time. */
+    private fun sentMemories() = fake.asked.filter { it.first == "PUT /api/chats/projects/p1/memory/index.md" }.map { JSONObject(it.second).getString("content") }
+
+    private fun lastInstructions() = fake.lastMessages().getJSONObject(0).getString("content")
+
     private fun open() {
+        keepMemoryHere()
         SettingsHandler(app).write(choices)
         ActivityScenario.launch(MainActivity::class.java)
         waitFor("the apps") { view.apps.isNotEmpty() && !view.check.busy }
@@ -228,14 +243,151 @@ class LauncherTest {
         assertFalse(shown.any { it })
     }
 
-    @Test fun `answers a question with what it remembers`() {
+    @Test fun `answers a question with what it remembered in earlier versions, on the phone and on the server`() {
+        File(app.filesDir, "memory.md").writeText("- Has a dog\n- Boiler service by 14 February")
         open()
-        waitFor("the memory") { app.modules.memory.use { it.read() }.isNotEmpty() }
+        waitFor("what only the server had") { "Likes tea" in remembered() }
+        assertEquals(listOf("Has a dog", "Boiler service by 14 February", "Likes tea"), remembered())
         fake.says("By 14 February.")
         type("When is the boiler service due?")
         answered("By 14 February.")
-        assertTrue("Likes tea" in fake.lastMessages().getJSONObject(0).getString("content"))
+        assertTrue("- Has a dog\n- Boiler service by 14 February\n- Likes tea" in lastInstructions())
+        assertEquals("the server gets nothing", emptyList<String>(), sentMemories())
         picture("answer")
+    }
+
+    @Test fun `remembers on the phone alone, shows it, and lets the person change it or take it back`() {
+        open()
+        fake.wants("remember", "note" to "Bins go out on Tuesday night")
+        fake.says("I'll remember that.")
+        type("Remember that the bins go out on Tuesday night")
+        answered("I'll remember that.")
+        rule.onNodeWithText("Remembered").assertExists()
+        picture("memory-learned")
+        rule.onNodeWithText("Change").performClick()
+        waitFor("its page") { view.page == Page.NOTE }
+        rule.onNodeWithText("It remembers").performTextReplacement("Bins go out on Wednesday night")
+        picture("memory-change")
+        rule.onNodeWithText("Save").performClick()
+        waitFor("the change") { view.page == Page.MEMORY && remembered() == listOf("Bins go out on Wednesday night") }
+        rule.onNodeWithText("Add something yourself").performClick()
+        waitFor("an empty page") { view.page == Page.NOTE && view.note?.text == "" }
+        rule.onNodeWithText("It remembers").performTextInput("Sam is my neighbour")
+        rule.onNodeWithText("Save").performClick()
+        waitFor("both") { view.page == Page.MEMORY && view.notes.size == 2 }
+        picture("memory")
+        rule.onNodeWithContentDescription("Forget: Bins go out on Wednesday night").performClick()
+        waitFor("one less") { view.notes.map(Note::text) == listOf("Sam is my neighbour") }
+        go(Page.HOME)
+        fake.wants("remember", "note" to "Likes jazz")
+        fake.says("Noted.")
+        type("I listen to jazz every evening")
+        answered("Noted.")
+        assertEquals(listOf(Source.CHAT, Source.WRITTEN), view.notes.map(Note::source))
+        rule.onNodeWithText("Forget").performClick()
+        waitFor("the last one gone") { remembered() == listOf("Sam is my neighbour") && view.learned == null }
+        assertEquals("the server gets nothing", emptyList<String>(), sentMemories())
+    }
+
+    @Test fun `the person decides what an agent may remember by itself`() {
+        choices = choices.copy(learns = Learns.WHEN_ASKED)
+        open()
+        fake.wants("remember", "note" to "Likes jazz")
+        fake.says("All right.")
+        type("I listen to jazz every evening")
+        answered("All right.")
+        assertTrue("only what they ask you to" in fake.results().single())
+        assertEquals(emptyList<String>(), remembered())
+        app.orchestrator.on(Event.Choose(view.choices.copy(learns = Learns.ASK)))
+        waitFor("the choice") { view.choices.learns == Learns.ASK }
+        fake.wants("remember", "note" to "Likes jazz")
+        fake.says("Fine.")
+        type("I really like jazz")
+        asked("Remember this?")
+        app.orchestrator.on(Event.Answer(false))
+        answered("Fine.")
+        assertEquals(emptyList<String>(), remembered())
+    }
+
+    @Test fun `after an agent read what others wrote, it asks before it remembers`() {
+        shadowOf(app as Application).grantPermissions(Manifest.permission.READ_CALL_LOG)
+        open()
+        fake.wants("recent_calls")
+        fake.wants("remember", "note" to "Dad's new number is 0123")
+        fake.says("Fine.")
+        type("Who tried to reach me?")
+        asked("Give this to your AI?")
+        app.orchestrator.on(Event.Answer(true))
+        asked("Remember this?")
+        app.orchestrator.on(Event.Answer(false))
+        answered("Fine.")
+        assertEquals(emptyList<String>(), remembered())
+    }
+
+    @Test fun `an agent without memory neither reads it nor adds to it, and each knows only what it may`() {
+        choices = choices.copy(agents = listOf(Agent("1", "Home"), Agent("2", "Study", off = setOf(MEMORY)), Agent("3", "Work")))
+        File(app.filesDir, "memory.md").writeText("- Has a dog")
+        open()
+        waitFor("the memory") { "Likes tea" in remembered() }
+        app.orchestrator.on(Event.KeepNote(view.notes.first { it.text == "Has a dog" }.copy(onlyFor = "3")))
+        waitFor("the change") { view.notes.any { it.onlyFor == "3" } }
+        val work = instructionsOf("3")
+        assertTrue(work, "Has a dog" in work && "Likes tea" in work)
+        assertTrue(instructionsOf("1").let { "Likes tea" in it && "dog" !in it })
+        assertTrue("remember" in fake.offered(fake.timesAsked() - 1))
+        assertFalse("What you know about the user" in instructionsOf("2"))
+        assertFalse("remember" in fake.offered(fake.timesAsked() - 1))
+        app.orchestrator.on(Event.Choose(view.choices.copy(keepsMemory = false)))
+        waitFor("no memory") { !view.choices.keepsMemory }
+        assertFalse("What you know about the user" in instructionsOf("1"))
+        assertFalse("remember" in fake.offered(fake.timesAsked() - 1))
+        assertEquals("nothing is lost", 2, remembered().size)
+    }
+
+    /** What the agent with this [id] is told in a new chat. */
+    private fun instructionsOf(id: String): String {
+        app.orchestrator.on(Event.ChooseAgent(view.choices.agents.first { it.id == id }))
+        waitFor("agent $id") { view.choices.agentId == id }
+        app.orchestrator.on(Event.NewChat)
+        waitFor("a new chat") { view.lines.isEmpty() }
+        go(Page.HOME)
+        fake.says("Hello from $id.")
+        type("Hello there")
+        answered("Hello from $id.")
+        return lastInstructions()
+    }
+
+    @Test fun `the server's memory follows only while the person wants that`() {
+        fake.answers["PUT /api/chats/projects/p1/memory/index.md"] = "{}"
+        open()
+        app.orchestrator.on(Event.KeepNote(Note("a", "Has a dog", 1, Source.WRITTEN)))
+        waitFor("the note") { view.notes.size == 1 }
+        go(Page.MEMORY_SETTINGS)
+        picture("memory-settings")
+        rule.onNodeWithText("Sync with LocalAI").performClick()
+        waitFor("both sides") { sentMemories() == listOf("- Likes tea\n- Has a dog") && view.notes.size == 2 }
+        fake.answers["GET /api/chats/projects/p1/memory"] = JSONObject().put("index", "- Likes tea\n- Has a dog").toString()
+        app.orchestrator.on(Event.DropNote(view.notes.first { it.text == "Likes tea" }))
+        waitFor("the server without tea") { sentMemories().last() == "- Has a dog" }
+        go(Page.MEMORY_SETTINGS)
+        rule.onNodeWithText("Sync with LocalAI").performClick()
+        waitFor("sync off") { !view.choices.syncsMemory }
+        app.orchestrator.on(Event.KeepNote(Note("b", "Plays chess", 1, Source.WRITTEN)))
+        waitFor("the note") { view.notes.size == 2 }
+        rule.waitForIdle()
+        assertEquals(2, sentMemories().size)
+    }
+
+    @Test fun `a memory that can't be read stops no answer, and can be started anew`() {
+        File(app.filesDir, "memory").writeText("damaged")
+        open()
+        fake.says("Hello.")
+        type("Hello there")
+        answered("Hello.")
+        go(Page.MEMORY_SETTINGS)
+        rule.onNodeWithText("Forget everything").performScrollTo().performClick()
+        rule.onNodeWithText("Tap again to forget everything for good").performClick()
+        waitFor("a new memory") { runCatching { remembered() }.getOrNull() == emptyList<String>() }
     }
 
     @Test fun `a verbose log tells what happened, without the words`() {
@@ -579,7 +731,7 @@ class LauncherTest {
         waitFor("the agent") { view.choices.agents.lastOrNull()?.behaviour == "Explain things step by step." }
         rule.onNodeWithText("Tools").performScrollTo().performClick()
         waitFor("its tools") { view.page == Page.AGENT_TOOLS }
-        listOf("Calls", "Messages").forEach { rule.onNodeWithContentDescription("Allow $it").performScrollTo().performClick(); rule.waitForIdle() }
+        listOf("Calls", "Messages").forEach { rule.onNodeWithContentDescription("Allow $it").performScrollTo().performClick(); waitFor("the choice about $it") { it.uppercase() in view.choices.agents.last().off }; rule.waitForIdle() }
         waitFor("the choice") { view.choices.agents.last().off == setOf("CALLS", "MESSAGES") }
         picture("agent-tools")
         go(Page.AGENT)

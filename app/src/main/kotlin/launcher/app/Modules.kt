@@ -61,6 +61,7 @@ import launcher.router.DataRouter
 import launcher.scanner.AppScanner
 import launcher.security.Security
 import launcher.settings.SettingsHandler
+import launcher.settings.Vault
 import launcher.sims.Sims
 import launcher.sound.SoundBox
 import launcher.surroundings.Surroundings
@@ -128,7 +129,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val releases = slot("Releases") { Releases(BuildConfig.VERSION_NAME, "https://api.github.com/repos/$REPOSITORY/releases/latest", "https://github.com/$REPOSITORY/releases/download/") { version -> "Alfodr-Launcher-$version-${BuildConfig.EDITION}.apk" } }
     val installer = slot("Installer") { Installer(context) }
     val chats = slot("Chats") { Chats(File(context.filesDir, "chats")) }
-    val memory = slot("Memory") { Memory(File(context.filesDir, "memory.md")) }
+    val memory = slot("Memory") { Memory(File(context.filesDir, "memory"), File(context.filesDir, "memory.md"), Vault()::lock, Vault()::open) }
 
     val all: List<Slot<*>> get() = slots
 

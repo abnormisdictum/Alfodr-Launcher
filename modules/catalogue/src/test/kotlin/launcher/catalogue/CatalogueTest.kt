@@ -10,6 +10,7 @@ import launcher.contracts.Appointment
 import launcher.contracts.Days
 import launcher.contracts.Domain
 import launcher.contracts.Habit
+import launcher.contracts.MEMORY
 import launcher.contracts.MailSearch
 import launcher.contracts.Messenger
 import launcher.contracts.Person
@@ -135,7 +136,7 @@ class CatalogueTest {
         val after = catalogue.tools(small = false, all, setOf(Domain.CALLS, Domain.MESSAGES))
         assertEquals(after.size, after.distinctBy { it.name }.size)
         assertTrue("sim" in after.single { it.name == "call" }.inputs && after.any { it.name == "send_sms" })
-        assertTrue(catalogue.tools(small = true, all).size == 12)
+        assertTrue(catalogue.tools(small = true, all).size == 13)
     }
 
     @Test fun `takes SIM cards, weekdays and calendars`() {
@@ -150,10 +151,11 @@ class CatalogueTest {
     }
 
     @Test fun `nothing comes from a source that is off`() {
-        assertEquals("only what belongs to no part of the phone has no source", setOf("search_web", "search_knowledge", "translate", "remember", "search_phone_tools"), catalogue.tools(small = false, all).map { it.name }.filter { catalogue.sourceOf(it) == null }.toSet())
+        assertEquals("only what belongs to no part of the phone and not to the memory has no source", setOf("search_web", "search_knowledge", "translate", "search_phone_tools"), catalogue.tools(small = false, all).map { it.name }.filter { catalogue.sourceOf(it) == null }.toSet())
         val off = setOf(Domain.CALLS.name, Domain.CLOCK.name)
         for (small in listOf(true, false)) assertTrue(catalogue.tools(small, all, Domain.entries.toSet(), off).none { catalogue.sourceOf(it.name) in off })
         assertTrue(catalogue.tools(Domain.CLOCK, all, off).isEmpty())
+        for (small in listOf(true, false)) assertEquals(listOf(true, false), listOf(emptySet(), setOf(MEMORY)).map { without -> catalogue.tools(small, all, off = without).any { it.name == "remember" } })
     }
 
     @Test fun `every tool names only its own inputs as optional`() = (catalogue.tools(small = false, all) + Domain.entries.flatMap { catalogue.tools(it, all) }).forEach { assertTrue(it.name, it.inputs.keys.containsAll(it.optional)) }

@@ -8,6 +8,7 @@ import launcher.contracts.AppKind
 import launcher.contracts.AppTool
 import launcher.contracts.Domain
 import launcher.contracts.Link
+import launcher.contracts.MEMORY
 import launcher.contracts.Meant
 import launcher.contracts.Problem
 import launcher.contracts.Shortcut
@@ -29,8 +30,8 @@ class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = Loca
     /** What there is for one part of the phone, without the sources that are [off]. */
     fun tools(domain: Domain, allowed: Set<Access>, off: Set<String> = emptySet()): List<Tool> = (offers.of(domain, allowed).mapNotNull(::best) + lent().filter { it.domain == domain && it.on }.map(AppTool::tool)).distinctBy(Tool::name).filter { sourceOf(it.name) !in off }
 
-    /** Where the tool called [name] comes from: the id of the app that lends it, or the name of the launcher's own domain. Null for what belongs to no part of the phone. */
-    fun sourceOf(name: String): String? = lentAs(name)?.app?.id ?: offers.domainOf(name)?.name
+    /** Where the tool called [name] comes from: the id of the app that lends it, or the name of the launcher's own domain. Null for what belongs to neither a part of the phone nor the memory. */
+    fun sourceOf(name: String): String? = lentAs(name)?.app?.id ?: offers.domainOf(name)?.name ?: MEMORY.takeIf { name == REMEMBER }
 
     /** The part of the phone that [call] is about, if any. */
     fun domainOf(call: ToolCall): Domain? = lentAs(call.tool)?.domain ?: offers.domainOf(call.tool)

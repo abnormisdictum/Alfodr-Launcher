@@ -36,6 +36,7 @@ import launcher.contracts.Agent
 import launcher.contracts.Choices
 import launcher.contracts.Domain
 import launcher.contracts.Event
+import launcher.contracts.MEMORY
 import launcher.contracts.Page
 import launcher.contracts.Use
 import launcher.contracts.View
@@ -81,6 +82,7 @@ internal fun AgentPage(view: View, on: (Event) -> Unit) {
         if (agent.onPhone) { PhoneModel(view, Use.CHAT, on); Downloads(view.offline.downloads, on) }
         SwitchRow("Show its thinking", "A bulb beside its answers tells how it got there", agent.showThinking) { keep(agent.copy(showThinking = it)) }
         SettingRow("Tools", toolsOf(agent, view), { on(Event.Go(Page.AGENT_TOOLS)) })
+        SwitchRow("Uses memory", if (view.choices.keepsMemory) "Reads it, and may add to it" else "Memory is off for all agents", view.choices.keepsMemory && MEMORY !in agent.off) { keep(agent.copy(off = if (it) agent.off - MEMORY else agent.off + MEMORY)) }
         if (view.choices.agents.any { it.id == agent.id } && view.choices.agents.size > 1) DropButton(agent, on)
         Words("Changes are kept at once. Whatever you write here, calls and messages still wait for your yes.")
     }

@@ -7,6 +7,7 @@ import launcher.contracts.Action
 import launcher.contracts.Agent
 import launcher.contracts.Asks
 import launcher.contracts.Chat
+import launcher.contracts.Choices
 import launcher.contracts.Domain
 import launcher.contracts.END_CONVERSATION
 import launcher.contracts.Line
@@ -19,10 +20,11 @@ import launcher.contracts.ToolCall
 import launcher.contracts.Use
 import launcher.contracts.Whose
 import launcher.contracts.agent
+import launcher.contracts.offFor
 import launcher.contracts.standIn
 
 /** One request, from the words to the answer: what fits a fixed phrase is done at once, anything else goes to the AI with the tools of this phone. */
-class Turn(private val modules: Modules, private val phone: Phone, private val doer: Doer, private val upkeep: Upkeep, private val phrases: PhraseKeeper) {
+class Turn(private val modules: Modules, private val phone: Phone, private val doer: Doer, private val upkeep: Upkeep, private val phrases: PhraseKeeper, private val memories: MemoryKeeper) {
     private var chat: Chat? = null
 
     /** Who answers: the agent that the person chose, or the one that steps in for it. */
@@ -138,7 +140,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     /** Lets the AI answer, and does what it asks for in between, a few times at most. */
     private suspend fun think(aloud: Boolean): String {
         upkeep.needModel(Use.CHAT)
-        answering = chosen()
+        answering = modules.settings.use { it.read() }.run { ready(agent) }
         tellChanges()
         refused.clear()
         val steps = mutableListOf<Message>()
@@ -155,13 +157,16 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     }
 
     /** On the phone, another agent may step in for the chosen one, with its own instructions and tools. */
-    private fun agentOn(mind: Mind): Agent = modules.settings.use { it.read() }.run { if (mind.onPhone && !agent.onPhone) standIn ?: agent else agent }
+    private fun agentOn(mind: Mind): Agent = modules.settings.use { it.read() }.run { ready(if (mind.onPhone && !agent.onPhone) standIn ?: agent else agent) }
+
+    /** [agent] without what the person switched off for all. */
+    private fun Choices.ready(agent: Agent) = agent.copy(off = offFor(agent))
 
     /** What the AI is told came of its [call]. What goes wrong is told too, so that it can say so or try another way. */
     private suspend fun result(call: ToolCall, aloud: Boolean): Outcome = refused[call.tool to call.values]?.also { modules.detail("${call.tool} was refused already") } ?: try {
         modules.detail("The AI wants ${call.tool} with ${call.values.keys}")
         thinking?.does(stepOf(call))
-        val action = actionOf(call)
+        val action = actionOf(call).let { if (it is Action.Remember) it.copy(asked = askedToRemember()) else it }
         if (!mayUse(call, action)) return Outcome("Access denied. The user has not allowed you ${call.tool}${if (action is Action.SearchTools) " for this part of the phone" else ""}. Do not try again or look for another way. Tell the user.", refused = true).also { refused[call.tool to call.values] = it }
         val outcome = perform(action, aloud, maxOf(takenIn, Whose.AI))
         if (outcome.refused) refused[call.tool to call.values] = outcome
@@ -171,6 +176,9 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         modules.detail("${call.tool} wasn't done: ${wrong.message}")
         toldTo(call, Outcome("Not done: ${wrong.message}", whoseWords(wrong)), aloud)
     }
+
+    /** Whether the person's latest words say themselves that something should be remembered. */
+    private fun askedToRemember() = chat?.lines?.lastOrNull { it.mine }?.let { ASKED.containsMatchIn(it.text) } == true
 
     /** An AI may ask for a tool that it was never given, so what the person switched off for the agent is denied here too. */
     private fun mayUse(call: ToolCall, action: Action): Boolean = modules.catalogue.use { all ->
@@ -212,7 +220,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     private fun prompt(mind: Mind): List<Message> {
         if (!mind.onPhone) return listOf(instructions()) + history(MOST_LINES).map { if (it.command && !it.mine) it.copy(text = BY_ITSELF) else it }.map(::messageOf)
         val lines = history(FEW_LINES).map(::messageOf)
-        return listOf(Message(Role.SYSTEM, SHORT_INSTRUCTIONS + behaviour())) + lines.dropLast(1) + lines.takeLast(1).map { it.copy(text = "${it.text}\n(It is ${now()}.)") }
+        return listOf(Message(Role.SYSTEM, SHORT_INSTRUCTIONS + behaviour() + known(FEW_LETTERS))) + lines.dropLast(1) + lines.takeLast(1).map { it.copy(text = "${it.text}\n(It is ${now()}.)") }
     }
 
     private fun showWho(mind: Mind) { if (mind.onPhone) modules.communication.use { talk -> talk.show { it.copy(doing = "Thinking on this phone") } } }
@@ -223,10 +231,10 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
 
     private fun messageOf(line: Line) = Message(if (line.mine) Role.USER else Role.ASSISTANT, line.text + changes[line]?.let { "\n($it)" }.orEmpty())
 
-    private fun instructions(): Message {
-        val memory = modules.memory.use { it.read() }
-        return Message(Role.SYSTEM, INSTRUCTIONS + behaviour() + "\nIt is ${now()}." + if (memory.isBlank()) "" else "\nWhat you know about the user:\n$memory")
-    }
+    private fun instructions() = Message(Role.SYSTEM, INSTRUCTIONS + behaviour() + "\nIt is ${now()}." + known())
+
+    /** What the agent remembers, [most] letters of it at most. */
+    private fun known(most: Int = Int.MAX_VALUE) = memories.knownTo(answering, most).let { if (it.isEmpty()) "" else "\nWhat you know about the user:\n$it" }
 
     /** What the person wrote about how the agent should be. What needs a yes is decided elsewhere, so no words here can change that. */
     private fun behaviour(): String {
@@ -255,6 +263,8 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         const val MOST_STEPS = 12
         const val MOST_LINES = 20
         const val FEW_LINES = 5
+        const val FEW_LETTERS = 1_200
+        val ASKED = Regex("""(?i)\bremember|\bmemori[sz]e|\bdon['’]?t forget|\bkeep in mind|\bnote (that|down)|\bmake a note""")
         const val PICTURES = "(The pictures that your tool got.)"
         const val BY_ITSELF = "(The launcher answered this by itself.)"
         val SHORT_INSTRUCTIONS = """
