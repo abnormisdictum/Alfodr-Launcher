@@ -17,13 +17,17 @@ import kotlinx.coroutines.withContext
 import launcher.contracts.Problem
 import launcher.contracts.Refused
 import launcher.contracts.Server
+import launcher.contracts.ServerReply
+import launcher.contracts.ToolServer
 import launcher.contracts.Visit
+import launcher.contracts.WebPage
 import launcher.contracts.WebRequest
 
 /**
  * Opens every connection the app makes. All of them go to the server that [server] names now, and
- * redirects are never followed, so nothing can lead anywhere else. The one exception is [fetch], for
- * a file that the person asked for in the settings: a model, or a newer version of the launcher.
+ * redirects are never followed, so nothing can lead anywhere else. The three exceptions are what the
+ * person asked for on the settings pages: [fetch], for a model or a newer version of the launcher,
+ * [page], for a web page that their agents should know, and [post], for a server with tools that they added.
  */
 class ConnectionManager(private val server: () -> Server?) {
     private val visits = ConcurrentHashMap<String, Long>()
@@ -31,11 +35,26 @@ class ConnectionManager(private val server: () -> Server?) {
     /** Sends [request] and gives what [read] makes of the answer. It never sends twice. */
     suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T = withContext(Dispatchers.IO) {
         val to = server() ?: throw Problem("Connect to your LocalAI server first, in Settings.", unreachable = true)
-        val connection = open(addressOf(to, request.path), to, request.patienceMs).apply { requestMethod = request.method }
+        val connection = open(addressOf(to, request.path), to.apiKey, request.patienceMs).apply { requestMethod = request.method }
         whileWanted(connection) {
-            write(connection, request)
+            request.body?.let { write(connection, it, request.type) }
             check(connection)
             connection.inputStream.use(read)
+        }
+    }
+
+    /** Sends [message] to a [server] with tools, with these [headers] and its own key. [read] gets the answer, also when that is a no. It never sends twice. */
+    suspend fun <T> post(server: ToolServer, message: ByteArray, headers: Map<String, String>, read: (ServerReply) -> T): T = withContext(Dispatchers.IO) {
+        val connection = open(toolAddress(server), null, TOOL_MS).apply { requestMethod = "POST" }
+        headers.forEach(connection::setRequestProperty)
+        if (server.key.isNotEmpty()) connection.setRequestProperty("Authorization", "Bearer ${server.key}")
+        var sent = false
+        whileWanted(connection, { if (sent) Problem("${server.called} gave no answer, so nobody can tell whether anything was done.", cause = it) else unreached(it, server.called) }) {
+            write(connection, message, "application/json")
+            sent = true
+            val code = connection.responseCode
+            val body = (if (code < 400) connection.inputStream else connection.errorStream) ?: ByteArray(0).inputStream()
+            body.use { read(ServerReply(code, connection.contentType.orEmpty(), connection.getHeaderField("Mcp-Session-Id").orEmpty(), it)) }
         }
     }
 
@@ -51,7 +70,7 @@ class ConnectionManager(private val server: () -> Server?) {
         var address = if (own != null) addressOf(own, link.removePrefix(root(own))) else fileAddress(link)
         var known = print
         repeat(MOST_HOPS) {
-            val connection = open(address, own, FETCH_MS)
+            val connection = open(address, own?.apiKey, FETCH_MS)
             // Without a fingerprint nobody could tell whether two halves belong together.
             if (known.isEmpty()) to.delete() else if (to.length() > 0) connection.setRequestProperty("Range", "bytes=${to.length()}-")
             val next = whileWanted(connection, ::stopped) {
@@ -63,7 +82,22 @@ class ConnectionManager(private val server: () -> Server?) {
         throw Problem("That link leads in circles.")
     }
 
-    private fun open(address: URL, server: Server?, patienceMs: Int): HttpURLConnection {
+    /** The web page at [link], without what it is made up with: nothing else on it is fetched. No site gets the server's key. */
+    suspend fun page(link: String): WebPage = withContext(Dispatchers.IO) {
+        var address = pageAddress(link)
+        repeat(MOST_HOPS) {
+            val connection = open(address, null, PAGE_MS).apply { setRequestProperty("Accept", "text/html, application/pdf, text/*;q=0.9, */*;q=0.1") }
+            var page: WebPage? = null
+            val next = whileWanted(connection, { unreached(it, "That site") }) {
+                if (connection.responseCode in 300..399) nextPage(address, connection.getHeaderField("Location")) else null.also { page = received(connection, address) }
+            }
+            address = next ?: return@withContext page!!
+        }
+        throw Problem("That address leads in circles.")
+    }
+
+    /** Opens [address]. The person's server gets its [key], which may be empty. Anyone else has none. */
+    private fun open(address: URL, key: String?, patienceMs: Int): HttpURLConnection {
         visits[address.host] = System.currentTimeMillis()
         return (address.openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
@@ -71,15 +105,14 @@ class ConnectionManager(private val server: () -> Server?) {
             connectTimeout = CONNECT_MS
             readTimeout = patienceMs
             // Android's own would tell strangers which phone this is.
-            if (server == null) setRequestProperty("User-Agent", "Alfodr-Launcher")
-            if (!server?.apiKey.isNullOrBlank()) setRequestProperty("Authorization", "Bearer ${server.apiKey}")
+            if (key == null) setRequestProperty("User-Agent", "Alfodr-Launcher")
+            if (!key.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $key")
         }
     }
 
-    private fun write(connection: HttpURLConnection, request: WebRequest) {
-        val body = request.body ?: return
+    private fun write(connection: HttpURLConnection, body: ByteArray, type: String) {
         connection.doOutput = true
-        connection.setRequestProperty("Content-Type", request.type)
+        connection.setRequestProperty("Content-Type", type)
         connection.outputStream.use { it.write(body) }
     }
 
@@ -111,7 +144,12 @@ class ConnectionManager(private val server: () -> Server?) {
 
     private fun stopped(failure: IOException) = Problem("The download stopped. Start it again, and it goes on from there when it can.", unreachable = true, cause = failure)
 
+    /** [who] begins a sentence. */
+    private fun unreached(failure: IOException, who: String) = if (failure is SSLException) Problem("$who can't be reached securely.", cause = failure) else Problem("$who isn't answering.", unreachable = true, cause = failure)
+
     private companion object {
+        const val PAGE_MS = 20_000
+        const val TOOL_MS = 90_000
         const val FETCH_MS = 60_000
         const val MOST_HOPS = 5
         const val CONNECT_MS = 8_000

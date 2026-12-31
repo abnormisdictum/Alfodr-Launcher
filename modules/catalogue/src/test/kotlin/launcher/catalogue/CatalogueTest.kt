@@ -10,6 +10,7 @@ import launcher.contracts.Appointment
 import launcher.contracts.Days
 import launcher.contracts.Domain
 import launcher.contracts.Habit
+import launcher.contracts.KNOWLEDGE
 import launcher.contracts.MEMORY
 import launcher.contracts.MailSearch
 import launcher.contracts.Messenger
@@ -18,6 +19,8 @@ import launcher.contracts.Problem
 import launcher.contracts.SettingsPage
 import launcher.contracts.Shortcut
 import launcher.contracts.Theme
+import launcher.contracts.ServerTool
+import launcher.contracts.ToolServer
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 import org.junit.Assert.assertEquals
@@ -31,9 +34,10 @@ class CatalogueTest {
     private val spotify = App("com.spotify.music", "Spotify")
     private val notes = App("org.notes", "Simple Notes")
     private val apps = listOf(maps, spotify, notes, App("org.clock", "Clock"))
-    private val catalogue = Catalogue({ apps }, { LocalDate.of(2026, 12, 24) }, { lent }, { listOf(Shortcut(notes, "new", "New note"), Shortcut(spotify, "find", "Search")) })
+    private val catalogue = Catalogue({ apps }, { LocalDate.of(2026, 12, 24) }, { lent }, { outside }, { listOf(Shortcut(notes, "new", "New note"), Shortcut(spotify, "find", "Search")) })
 
     private var lent = emptyList<AppTool>()
+    private var outside = emptyList<ServerTool>()
 
     private val all = Access.entries.toSet()
 
@@ -51,6 +55,15 @@ class CatalogueTest {
         assertThrows(Problem::class.java) { catalogue.action(ToolCall("1", "find_contact", mapOf("who" to "Sam", "city" to "Oslo"))) }
         lent = emptyList()
         assertEquals(Action.FindContact("Sam"), catalogue.action(ToolCall("1", "find_contact", mapOf("person" to "Sam"))))
+    }
+
+    @Test fun `a tool server's tools stand beside the others, and only those that the agent may use`() {
+        val server = ToolServer("s", "My Home")
+        outside = listOf("turn_on", "remember").map { ServerTool(server, it, it, Tool("my_home__$it", "Theirs."), looks = false) }
+        assertEquals(listOf("my_home__turn_on"), catalogue.outsideTools(setOf("s/turn_on", "other/remember")).map(Tool::name))
+        assertEquals(Action.UseServerTool(outside[0], mapOf("name" to "Lamp")), catalogue.action(ToolCall("1", "my_home__turn_on", mapOf("name" to "Lamp"))))
+        assertTrue("it can't take the place of the launcher's own", catalogue.action(ToolCall("1", "remember", mapOf("note" to "x"))) is Action.Remember)
+        assertTrue(catalogue.tools(small = false, all).none { "my_home" in it.name })
     }
 
     @Test fun `takes which timer to stop`() {
@@ -136,7 +149,7 @@ class CatalogueTest {
         val after = catalogue.tools(small = false, all, setOf(Domain.CALLS, Domain.MESSAGES))
         assertEquals(after.size, after.distinctBy { it.name }.size)
         assertTrue("sim" in after.single { it.name == "call" }.inputs && after.any { it.name == "send_sms" })
-        assertTrue(catalogue.tools(small = true, all).size == 13)
+        assertTrue(catalogue.tools(small = true, all).size == 14)
     }
 
     @Test fun `takes SIM cards, weekdays and calendars`() {
@@ -151,11 +164,12 @@ class CatalogueTest {
     }
 
     @Test fun `nothing comes from a source that is off`() {
-        assertEquals("only what belongs to no part of the phone and not to the memory has no source", setOf("search_web", "search_knowledge", "translate", "search_phone_tools"), catalogue.tools(small = false, all).map { it.name }.filter { catalogue.sourceOf(it) == null }.toSet())
+        assertEquals("only what belongs to no part of the phone, the memory or Knowledge has no source", setOf("search_web", "translate", "search_phone_tools"), catalogue.tools(small = false, all).map { it.name }.filter { catalogue.sourceOf(it) == null }.toSet())
         val off = setOf(Domain.CALLS.name, Domain.CLOCK.name)
         for (small in listOf(true, false)) assertTrue(catalogue.tools(small, all, Domain.entries.toSet(), off).none { catalogue.sourceOf(it.name) in off })
         assertTrue(catalogue.tools(Domain.CLOCK, all, off).isEmpty())
         for (small in listOf(true, false)) assertEquals(listOf(true, false), listOf(emptySet(), setOf(MEMORY)).map { without -> catalogue.tools(small, all, off = without).any { it.name == "remember" } })
+        for (small in listOf(true, false)) assertTrue(catalogue.tools(small, all, off = setOf(KNOWLEDGE)).none { it.name == "search_knowledge" })
     }
 
     @Test fun `every tool names only its own inputs as optional`() = (catalogue.tools(small = false, all) + Domain.entries.flatMap { catalogue.tools(it, all) }).forEach { assertTrue(it.name, it.inputs.keys.containsAll(it.optional)) }

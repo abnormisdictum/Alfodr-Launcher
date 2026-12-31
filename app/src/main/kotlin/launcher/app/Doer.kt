@@ -12,6 +12,7 @@ import launcher.contracts.AppTool
 import launcher.contracts.Attachment
 import launcher.contracts.Domain
 import launcher.contracts.Messenger
+import launcher.contracts.Passage
 import launcher.contracts.PickedFile
 import launcher.contracts.Problem
 import launcher.contracts.RingMode
@@ -26,10 +27,10 @@ import launcher.contracts.Whose
 class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolean = true, val pictures: List<Attachment> = emptyList(), val settled: Boolean = false, val refused: Boolean = false)
 
 /** Takes an action from a wish to its end: has it completed and checked, asks for the yes, and hands it to the module that does it. */
-class Doer(private val modules: Modules, private val phone: Phone, private val consent: Consent, private val upkeep: Upkeep, private val memories: MemoryKeeper) {
+class Doer(private val modules: Modules, private val phone: Phone, private val consent: Consent, private val upkeep: Upkeep, private val memories: MemoryKeeper, private val documents: KnowledgeKeeper) {
     private val shelf = Shelf()
     private val reading = Reading(modules, phone, shelf, upkeep)
-    private val completer = Completer(modules, phone, Decider(modules, consent, upkeep), reading, upkeep, shelf)
+    private val completer = Completer(modules, phone, Decider(modules, consent, upkeep), reading, upkeep, shelf, documents)
 
     /** Tells the apps that ask the person themselves which chat it is, and nothing else about it. */
     private var mark = newMark()
@@ -41,6 +42,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         check(wish, words)
         val action = completer.complete(wish, aloud)
         if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !tapOnly())) return@safely Outcome("OK, I won't.", agreed = false)
+        if (action is Action.UseServerTool) return@safely sentOut(action)
         Outcome(act(action, aloud), modules.security.use { it.wordsOf(action) }, pictures = picturesIn(action))
     }
 
@@ -55,6 +57,13 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             note = { modules.note("${tool.app.label} asked about ${tool.tool.name}, $it") },
         ).run()
         return Outcome(inWords(tool, answer), modules.security.use { it.wordsOf(wish) }, pictures = answer.files.filter { it.type.startsWith(PICTURE) }, settled = true, refused = answer.refused)
+    }
+
+    /** Has a tool server do [action]. What comes back are the words of strangers. */
+    private suspend fun sentOut(action: Action.UseServerTool): Outcome {
+        modules.note("${action.tool.server.called} is asked for ${action.tool.name}")
+        val answer = modules.toolServers.use { it.use(action.tool, action.values) }
+        return Outcome(answer.text, modules.security.use { it.wordsOf(action) }, pictures = answer.files)
     }
 
     private fun tapOnly() = modules.settings.use { it.read() }.tapOnly
@@ -94,6 +103,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.SendText -> { phone.need(Access.SEND_TEXTS); modules.texts.use { it.send(action.to, action.text, action.sim) } }
             is Action.WriteInApp -> { if (action.app == Messenger.SIGNAL) modules.files.use { it.copy(action.text) }; openLink(action, aloud) }
             is Action.OpenMail -> modules.links.use { it.open(requireNotNull(action.app)) }
+            is Action.UseServerTool -> throw Problem("The launcher doesn't know which server to ask.")
             is Action.Prefer -> throw Problem("The launcher doesn't know what to remember.")
             is Action.Keep -> upkeep.keep(action.habit)
             is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.AddContact, is Action.ChangeContact, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb,
@@ -151,7 +161,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.ListCalendars -> return reading.calendarNames()
             is Action.AddAppointment -> modules.calendar.use { it.add(action.what, requireNotNull(action.calendar)) }
             is Action.RecentCalls -> return reading.calls(action.kind)
-            is Action.SearchKnowledge -> return knowledge(action.words)
+            is Action.SearchKnowledge -> return found(action.found)
             is Action.TellModel -> return action.text
             is Action.FindAppActions -> return modules.catalogue.use { it.find(action.words) }
             is Action.FindApp -> return if (action.kind == null) modules.catalogue.use { it.findApp(action.words) } else appsFor(action.kind!!).filter { it.contains(action.words, ignoreCase = true) }.joinToString("\n").ifEmpty { "There is no such app on this phone." }
@@ -221,9 +231,10 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         else -> null
     }
 
-    private suspend fun knowledge(words: String): String {
-        val passages = modules.library.use { it.search(words) }
-        return if (passages.isEmpty()) "Nothing in Knowledge fits." else passages.joinToString("\n\n") { "From ${it.source}: ${it.text}" }
+    /** What the AI is told of the [passages]. Those from this phone show on the screen too. */
+    private fun found(passages: List<Passage>): String {
+        documents.showFound(passages)
+        return if (passages.isEmpty()) "Nothing in Knowledge fits these words." else passages.joinToString("\n\n") { "From ${it.source}: ${it.text}" }
     }
 
     private companion object {

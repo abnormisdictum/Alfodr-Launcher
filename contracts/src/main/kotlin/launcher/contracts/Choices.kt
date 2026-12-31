@@ -11,6 +11,8 @@ enum class DrawerStyle { LIST, NAMES, LETTERS, GRID, LARGE_GRID }
 /** Everything the person chose in settings. [anyNetwork] allows downloads over mobile data. The server's key is kept apart and encrypted. */
 data class Choices(
     val server: Server? = null,
+    /** The servers with tools that the person added. */
+    val toolServers: List<ToolServer> = emptyList(),
     /** Whom the person can talk to: always one at least. And who of them answers, and who does when the server is away. */
     val agents: List<Agent> = listOf(Agent("1")),
     val agentId: String = "1",
@@ -42,6 +44,10 @@ data class Choices(
     val keepsMemory: Boolean = true,
     val learns: Learns = Learns.TELL,
     val syncsMemory: Boolean = false,
+    /** Whether documents are also found by their meaning, and whether a model on the server reads them for that instead of one on this phone. */
+    val findsMeaning: Boolean = false,
+    val serverReads: Boolean = false,
+    val searchModel: String = "",
     /** The calendars that the launcher leaves out, by number. */
     val calendarsOff: Set<Long> = emptySet(),
     /** The calendar that new appointments go to; null until the person chose one. */

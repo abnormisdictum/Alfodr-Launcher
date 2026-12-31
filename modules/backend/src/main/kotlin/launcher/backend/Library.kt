@@ -84,9 +84,11 @@ class Library(private val wire: Wire) {
     /** The first thing that was asked, short enough for the server's limit of 80 letters. */
     private fun title(lines: List<Line>) = lines.firstOrNull { it.mine }?.text?.replace(Regex("\\s+"), " ")?.take(60)?.trim().orEmpty().ifEmpty { NAME }
 
-    /** The passages in all Knowledge collections that best match [words]. */
-    suspend fun search(words: String): List<Passage> =
-        wire.json("GET", COLLECTIONS).optJSONArray("collections").texts().take(MOST_COLLECTIONS).flatMap { search(it, words) }
+    /** The names of the server's Knowledge collections. */
+    suspend fun collections(): List<String> = wire.json("GET", COLLECTIONS).optJSONArray("collections").texts()
+
+    /** The passages that best match [words] in the server's Knowledge collections but those called as in [without]. */
+    suspend fun search(words: String, without: Set<String> = emptySet()): List<Passage> = (collections() - without).take(MOST_COLLECTIONS).flatMap { search(it, words) }
 
     private suspend fun search(collection: String, words: String) =
         wire.json("POST", "$COLLECTIONS/${encoded(collection)}/search", JSONObject().put("query", words).put("max_results", 3)).optJSONArray("results").objects()
@@ -118,6 +120,6 @@ class Library(private val wire: Wire) {
         const val COLLECTIONS = "/api/collections"
         const val MOST_COLLECTIONS = 8
         const val PASSAGE_LETTERS = 1_500
-        val USES = mapOf("FLAG_CHAT" to Use.CHAT, "FLAG_TRANSCRIPT" to Use.HEAR, "FLAG_TTS" to Use.SPEAK)
+        val USES = mapOf("FLAG_CHAT" to Use.CHAT, "FLAG_TRANSCRIPT" to Use.HEAR, "FLAG_TTS" to Use.SPEAK, "FLAG_EMBEDDINGS" to Use.SEARCH)
     }
 }

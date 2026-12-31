@@ -16,7 +16,7 @@ if(ANDROID)
 endif()
 add_subdirectory(${LLAMA_DIR} llama EXCLUDE_FROM_ALL)
 
-add_library(thinker SHARED thinker.cpp jni.cpp)
+add_library(thinker SHARED thinker.cpp reader.cpp jni.cpp)
 target_link_libraries(thinker PRIVATE llama llama-common)
 target_link_options(thinker PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
 if(ANDROID)

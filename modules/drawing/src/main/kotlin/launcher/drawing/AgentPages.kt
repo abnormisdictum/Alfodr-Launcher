@@ -82,6 +82,7 @@ internal fun AgentPage(view: View, on: (Event) -> Unit) {
         if (agent.onPhone) { PhoneModel(view, Use.CHAT, on); Downloads(view.offline.downloads, on) }
         SwitchRow("Show its thinking", "A bulb beside its answers tells how it got there", agent.showThinking) { keep(agent.copy(showThinking = it)) }
         SettingRow("Tools", toolsOf(agent, view), { on(Event.Go(Page.AGENT_TOOLS)) })
+        SettingRow("Knowledge", knowledgeOf(agent, view), { on(Event.Go(Page.AGENT_KNOWLEDGE)) })
         SwitchRow("Uses memory", if (view.choices.keepsMemory) "Reads it, and may add to it" else "Memory is off for all agents", view.choices.keepsMemory && MEMORY !in agent.off) { keep(agent.copy(off = if (it) agent.off - MEMORY else agent.off + MEMORY)) }
         if (view.choices.agents.any { it.id == agent.id } && view.choices.agents.size > 1) DropButton(agent, on)
         Words("Changes are kept at once. Whatever you write here, calls and messages still wait for your yes.")
@@ -114,13 +115,14 @@ internal fun AgentToolsPage(view: View, on: (Event) -> Unit) {
             view.lenders.forEach { app -> ToolRow(agent, app.id, app.label, "All that it allows", on) }
             Words("What each app allows is set inside that app.")
         }
+        ServerRows(agent, view, on)
         Title("The launcher's own")
         Domain.entries.forEach { domain -> nameOf(domain).let { (name, about) -> ToolRow(agent, domain.name, name, about, on) } }
     }
 }
 
 @Composable
-private fun ToolRow(agent: Agent, source: String, name: String, about: String, on: (Event) -> Unit) {
+internal fun ToolRow(agent: Agent, source: String, name: String, about: String, on: (Event) -> Unit) {
     val allowed = source !in agent.off
     fun allow(it: Boolean) = on(Event.KeepAgent(agent.copy(off = if (it) agent.off - source else agent.off + source)))
     SettingRow(name, about, { allow(!allowed) }) { Checkbox(allowed, ::allow, Modifier.semantics { contentDescription = "Allow $name" }) }
@@ -151,6 +153,11 @@ private fun about(agent: Agent, view: View) = "${if (agent.onPhone) HERE else "$
 
 /** What it may use, in a few words. Apps that are no longer on the phone don't count. */
 private fun toolsOf(agent: Agent, view: View): String {
+    val outside = view.serverTools.count { it.server.on && it.id in agent.outside }
+    return phoneToolsOf(agent, view) + if (outside == 0) "" else ", and $outside from tool servers"
+}
+
+private fun phoneToolsOf(agent: Agent, view: View): String {
     val names = view.lenders.associate { it.id to it.label } + Domain.entries.associate { it.name to nameOf(it).first }
     val off = names.filterKeys { it in agent.off }.values
     return when {

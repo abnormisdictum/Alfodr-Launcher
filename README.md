@@ -5,7 +5,7 @@
 # Alfodr Launcher
 
 **An Android home screen that you talk or type to.**<br>
-It runs on your own [LocalAI](https://localai.io) server, and talks to that one server only.
+It runs on your own [LocalAI](https://localai.io) server, and talks to that one server only, unless you add others yourself.
 
 [![Build](https://github.com/abnormisdictum/Alfodr-Launcher/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/abnormisdictum/Alfodr-Launcher/actions/workflows/android.yml)
 [![Release](https://img.shields.io/github/v/release/abnormisdictum/Alfodr-Launcher)](https://github.com/abnormisdictum/Alfodr-Launcher/releases/latest)
@@ -35,6 +35,8 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Works without AI too** | Turn on "Fixed phrases" in Settings, and simple commands such as "set a timer for 9 minutes" are done at once, without the AI. Change the phrases there, or add your own. |
 | **Asks first** | Calls, messages, calendar changes and choices it should keep wait for your yes, by voice or tap. So does whatever an AI wants to end, clear or replace, and private things from the phone before an AI on your server gets them. |
 | **Remembers** | What you tell your agents is kept encrypted on this phone. See, change and forget it in Settings, Memory. You choose whether an agent may add to it by itself, and whether your server has the same memory. |
+| **Knows your documents** | Put notes, PDFs, text files and web pages into collections in Settings, Knowledge. Your agents search them by words, also without the server, and by meaning if you switch on the add-on and choose a search model, so “guarantee” finds “warranty”. The document that something was found in is one tap away, with the page for a PDF. A web page is fetched when you add it, and again only when you ask. You choose which collections each agent may search, and it can still search those of your LocalAI server. |
+| **Uses other tool servers** | Add Home Assistant or another remote MCP server in Settings, Tool servers, and your agents can use its tools. None is set up until you do. You choose which agent may use which tool, and for each server whether it needs your yes every time, only before changes, or never. |
 | **Asks which one, once** | Several SIM cards, numbers or apps? Answer "Always", and it remembers. |
 | **Its companion apps** | With [Gjallarhorn Phone](https://github.com/abnormisdictum/Gjallarhorn-Phone) and [Hermoder Messenger](https://github.com/abnormisdictum/Hermoder-Messenger) it can also work with your contacts, call history and texts, as far as you switch that on in each app. These apps decide what needs your yes. The launcher shows or speaks their question and hands back your answer. |
 | **Email** | Search, read, sort and send through [MailDaemon](https://github.com/abnormisdictum/maildaemon-android). With other mail apps it fills in the email, and you press Send. |
@@ -50,7 +52,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Chats on your server** | Saved in a project named "Launcher". |
 | **Updates** | Can look for a new version as often as you choose, from every 15 minutes to every 5 days, and install it with a tap, or leave you alone for a day. Off until you turn it on. |
 
-Not there yet: pressing Send in other apps, and two-person translation.
+Not there yet: pressing Send in other apps, two-person translation, and reading scanned PDFs, which are only pictures.
 
 ### Why a spoken answer takes a moment
 
@@ -80,7 +82,7 @@ You need Android 10 or later on a 64-bit ARM phone, and a LocalAI server or a mo
 <summary><b>Models for the phone</b></summary>
 <br>
 
-Choose the one for thinking in Settings, Agents, at an agent whose model is on this phone, and the others in Models and voice. Nothing is downloaded until you ask for it there.
+Choose the one for thinking in Settings, Agents, at an agent whose model is on this phone, the one for searching in Settings, Knowledge, Knowledge settings, and the others in Models and voice. Nothing is downloaded until you ask for it there.
 
 | For | Tried with the launcher | Download | License |
 |---|---|---|---|
@@ -88,6 +90,9 @@ Choose the one for thinking in Settings, Agents, at an agent whose model is on t
 | Listening | [Moonshine tiny](https://github.com/moonshine-ai/moonshine), English | 108 MB | MIT |
 | Listening | [Whisper base](https://github.com/openai/whisper), many languages | 208 MB | MIT |
 | Voice | [Supertonic 2](https://huggingface.co/Supertone/supertonic-2) | 85 MB | OpenRAIL |
+| Searching documents by meaning | [Granite Embedding 97M](https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2), many languages, suggested | 115 MB | Apache-2.0 |
+| Searching documents by meaning | [EmbeddingGemma 300M](https://huggingface.co/google/embeddinggemma-300m), many languages, slower | 334 MB | [Gemma terms](https://ai.google.dev/gemma/terms) |
+| Searching documents by meaning | [Qwen3 Embedding 0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF), many languages, much slower | 639 MB | Apache-2.0 |
 
 Other GGUF models, Moonshine and Whisper models and Supertonic voices work too: from a link, from the folder "Models" in your files on the server, or from a file on the phone.
 
@@ -110,13 +115,22 @@ The AI model is [an uncensored build of Gemma 4 12B](https://huggingface.co/Hauh
 
 For the voice, there is **British Claire**, made by a computer: [how to add it to LocalAI](docs/voice-setup.md), with the recordings to download.
 
+### Home Assistant
+
+1. In Home Assistant, add the integration **Model Context Protocol Server**, and expose the devices that your agents may see to Assist.
+2. Make a long-lived access token there: your profile, **Security**.
+3. In the launcher, open **Settings**, **Tool servers**, **Add a server**. The address is that of your Home Assistant with `/api/mcp/assist` behind it, and the key is the token.
+4. Switch the server on, and choose under **Who may use it** which tools each agent gets.
+
+The address `/api/mcp` works too, but has many more tools, also for changing Home Assistant itself. Other MCP servers work if they answer over HTTP (“Streamable HTTP”) and need no key or a fixed one. Signing in on a web page (OAuth) isn't supported.
+
 ## Principles
 
 | | Principle | In the code |
 |---|---|---|
 | 1 | **Simple** | The plainest design that works. Small files, few libraries, and no framework for wiring things together. |
 | 2 | **Modular** | Each function does one thing, so a fault stays where it began. |
-| 3 | **Secure** | One server, the one you chose. Everything the app needs is in the APK. Fixed rules, not the AI, decide what needs your yes. |
+| 3 | **Secure** | One server, the one you chose, and no other unless you add it. Everything the app needs is in the APK. Fixed rules, not the AI, decide what needs your yes. |
 | 4 | **Works without the server** | The engines for AI, listening and voice are built in. You choose the models. |
 | 5 | **Isolated** | One module for each feature. Modules never use each other, and the app only connects them. |
 
@@ -126,11 +140,14 @@ The build also refuses functions that Android doesn't have, or that are newer th
 
 **How your data is kept safe**
 
-- `connection` refuses every address but your server's, and follows no redirects away from it. The only others are for models and updates you asked for.
-- The server's key is encrypted with a key that stays in Android's key storage. Nothing goes into backups.
+- `connection` refuses every address but your server's, and follows no redirects away from it. The only others are for models, updates and web pages you asked for, and for tool servers you added.
+- The keys of your servers are encrypted with a key that stays in Android's key storage. Nothing goes into backups.
 - What your agents remember is encrypted the same way. It is only sent with a request to the AI you talk to, and to your server's memory if you turn sync on.
+- Your documents stay in the app's own storage, which Android keeps from other apps. They aren't encrypted once more, as they have to be searched. An AI on your server only gets the passages that were found, after your yes. What you delete is overwritten in the file.
+- Web pages and PDFs are read as text. Nothing in them is run, no links are followed, and what a page hides from its readers is left out as far as it can be recognised. To an AI, they are information and not instructions.
 - Login codes in texts, notifications and emails are hidden before an AI sees them, as far as they can be recognised.
 - After the AI has read other people's words, such as a text or a web page, more actions need your yes.
+- A tool server can't ask the launcher for anything, only answer. Its tools carry its name for the AI, so none can pass for a tool of the phone. A tool that doesn't say that it only reads counts as a change. What it says, also about its own tools, is information and not instructions. After an agent has read something private, even reading there needs your yes before any words are sent, unless you set that server to never ask.
 - On a locked phone, it carries out no actions of its own. Gjallarhorn Phone, Hermoder Messenger and MailDaemon decide that for theirs.
 - When one of those apps asks for your yes, only your tap or your own words answer it. The AI sees neither the question nor the answer, only what came of it.
 - The debug log stays on the phone until you share it.
@@ -143,12 +160,15 @@ Every place where the code departs from a principle, and why.
 |---|---|---|
 | **Secure** | A model can be downloaded from Hugging Face, GitHub or a link of yours. | The phone needs models to work offline. Only you can start it. It must be encrypted, never carries your server's key, and is checked against its SHA-256 fingerprint when there is one. |
 | **Secure** | It can look on GitHub for a newer version of itself, and download it. | You want updates without a store. It is off until you turn it on in Settings, Updates. GitHub isn't told anything about you or your server. The APK must have the SHA-256 fingerprint GitHub gives for it, and Android refuses one that isn't signed with the key of the app you have. |
+| **Secure** | It can fetch a web page for your documents. | Your agents may need to know what is on it. Only you can start it, for one address at a time. The site gets neither your server's key nor the model of your phone. The launcher follows a redirect only within the same site. It must be encrypted, except on your home network. |
+| **Secure** | It can connect to tool servers that you add, such as Home Assistant. | Your agents may need tools that neither your phone nor your LocalAI server has. None is set up, and each one stays off until you switch it on. Every agent starts without any of its tools. The page for it warns that what your agents send there leaves your phone. A server only gets the key that you entered for it. It must be encrypted, except on your home network, and no redirect is followed. If you set a server to never ask, its tools run without your yes. |
+| **Secure** | Your LocalAI server can read all documents on this phone, so that they are found by meaning. | You may want its faster models. It is off until you choose it in Knowledge settings and agree there. It is your one server, as for everything else. |
 | **Secure** | Unencrypted `http` is possible. | Many home servers have no certificate. It works only for addresses on a private network, and only after you agree. |
 | **Secure** | The speech engine has a process of its own, but not an isolated one like the AI. | It must open its model files by name, which Android forbids in an isolated process. |
 | **Secure** | Other apps use the internet for you: the browser, maps, or MailDaemon. | You asked for something only they can do. The launcher hands over the request and opens no connection itself. |
 | **Secure** | `checkRules` reads Kotlin, not the engines' native code. | It is a text search. The native libraries in the APK were checked by hand instead: none imports a function for opening network connections. |
 | **Works without the server** | The APK has engines, but only two small models: one hears speech, the other the wake word. | The rest would add over a gigabyte, and you may want others. |
-| **Works without the server** | Knowledge waits for the server. | It lives there. |
+| **Works without the server** | Your LocalAI collections can't be searched while the server is away. | They live there. Collections on this phone always work. |
 | **Isolated** | `app` also holds the course of a conversation: the instructions for the AI, its tool calls, and the way from a wish to your yes. | Each step needs several modules, and no module may know another. |
 | **Isolated** | `app` calls a few functions of `backend`, `communication` and `sound` directly, outside their safety net. | They only turn one thing into another, such as an action into words. They keep nothing, so there is nothing to restart. |
 | **Isolated** | `contracts` has a little code: how messages and tools look as JSON. | The server and the phone's AI both need the same format. |
@@ -213,8 +233,9 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 | Module | Its one job |
 |---|---|
 | `connection` | The only way to the network |
+| `toolservers` | What the launcher says to tool servers (MCP over HTTP), and what it understands of their answers |
 | `backend` | What LocalAI's calls look like |
-| `engine` | The AI, listening, voice and wake word on the phone |
+| `engine` | The AI, listening, voice, wake word and search model on the phone |
 | `downloads` | One download at a time, while the others wait |
 | `models` | Checks, unpacks and keeps downloaded models |
 
@@ -225,9 +246,10 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 
 | Module | Its one job |
 |---|---|
-| `settings` | Your choices, with the server's key encrypted |
+| `settings` | Your choices, with the servers' keys encrypted |
 | `chats` | Conversations, and which still need a copy on the server |
 | `memory` | What your agents remember about you, encrypted, and how it is kept the same as the server's |
+| `knowledge` | Your documents on this phone, and finding passages in them by words and by meaning |
 | `logbook` | The debug log |
 | `updates` | Reads which version is the newest, and hands its APK to Android |
 
@@ -249,6 +271,7 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 | `surroundings` | Whether this is a moment to speak up: headset, do not disturb, a call |
 | `clock`, `timers` | The next alarm, and the launcher's own timers |
 | `media`, `location` | What plays, and where you are |
+| `extractor` | Gets the words out of PDFs, web pages and text files |
 | `files` | Files you pick, new photos and the clipboard |
 | `phonesettings` | Volume, brightness, do not disturb and the like |
 

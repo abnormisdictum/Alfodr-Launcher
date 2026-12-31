@@ -28,6 +28,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -71,6 +72,8 @@ import launcher.contracts.Offer
 import launcher.contracts.Page
 import launcher.contracts.PhoneUse
 import launcher.contracts.Problem
+import launcher.contracts.Reader
+import launcher.contracts.Reading
 import launcher.contracts.Release
 import launcher.contracts.Role
 import launcher.contracts.Server
@@ -86,6 +89,11 @@ import launcher.contracts.View
 import launcher.contracts.Wake
 import launcher.contracts.WebRequest
 import launcher.contracts.Wire
+import launcher.contracts.collectionOnServer
+import launcher.contracts.collectionHere
+import launcher.contracts.KNOWLEDGE
+import launcher.contracts.DocumentKind
+import launcher.contracts.Document
 import launcher.contracts.agent
 import launcher.memory.Memory
 import launcher.presence.DownloadingService
@@ -376,6 +384,288 @@ class LauncherTest {
         waitFor("the note") { view.notes.size == 2 }
         rule.waitForIdle()
         assertEquals(2, sentMemories().size)
+    }
+
+    /** Has the person pick [file] in Android's picker. */
+    private fun pick(file: Uri) {
+        waitFor("Android's picker") { rule.waitForIdle(); shadowOf(app.phone.screen).peekNextStartedActivityForResult() != null }
+        val question = shadowOf(app.phone.screen).nextStartedActivityForResult.intent
+        rule.runOnUiThread { shadowOf(app.phone.screen).receiveResult(question, Activity.RESULT_OK, Intent().setData(file)) }
+        rule.waitForIdle()
+    }
+
+    /** A file on the simulated phone with these [bytes]. */
+    private fun fileWith(name: String, bytes: ByteArray) = Uri.parse("content://files/$name").also { shadowOf(app.contentResolver).registerInputStreamSupplier(it) { bytes.inputStream() } }
+
+    /** Puts a note into a new collection, without the pages. */
+    private fun note(collection: String, title: String, text: String) {
+        app.orchestrator.on(Event.NewCollection(collection))
+        waitFor("the collection $collection") { view.page == Page.COLLECTION && view.collection?.name == collection }
+        app.orchestrator.on(Event.KeepDocument(Document(title, view.collection!!.id, title, DocumentKind.NOTE, 0), text))
+        waitFor("the note $title") { view.documents.any { it.title == title } }
+    }
+
+    @Test fun `the person keeps documents on the phone, in collections of their own`() {
+        fake.answers["GET /api/collections"] = """{"collections":["Recipes"]}"""
+        open()
+        go(Page.KNOWLEDGE)
+        waitFor("the server's") { view.serverCollections == listOf("Recipes") }
+        rule.onNodeWithText("New collection").performClick()
+        rule.onNodeWithText("Name of the collection").performTextInput("Household papers")
+        rule.onNodeWithText("Create").performClick()
+        waitFor("its page") { view.page == Page.COLLECTION && view.collection?.name == "Household papers" }
+        rule.onNodeWithText("Write a note").performClick()
+        waitFor("an empty note") { view.page == Page.DOCUMENT }
+        rule.onNodeWithText("Title").performTextInput("Meter readings")
+        rule.onNodeWithText("Text").performTextInput("Gas, 1 December: 9 032")
+        picture("knowledge-note")
+        rule.onNodeWithText("Save").performClick()
+        waitFor("the note") { view.page == Page.COLLECTION && view.documents.map { it.title } == listOf("Meter readings") }
+        rule.onNodeWithText("Add a PDF or text file").performClick()
+        pick(fileWith("scan.pdf", "%PDF-1.7 nothing to read".toByteArray()))
+        waitFor("words about it") { "may be damaged" in view.notice && view.adding.isEmpty() }
+        rule.onNodeWithText("Add a PDF or text file").performClick()
+        pick(fileWith("lease.txt", "The rent is 900 \u20ac.\nNotice: three months.".toByteArray()))
+        waitFor("the file") { view.documents.size == 2 && view.notice.isEmpty() }
+        picture("knowledge-collection")
+        val lease = view.documents.single { it.kind == DocumentKind.FILE }
+        app.orchestrator.on(Event.ShowDocument(lease.id))
+        waitFor("its text") { view.page == Page.DOCUMENT && "900 \u20ac" in view.document!!.text }
+        picture("knowledge-file")
+        rule.onNodeWithText("Title").performTextReplacement("Lease")
+        rule.onNodeWithText("Save").performClick()
+        waitFor("the new name, first in the list") { view.page == Page.COLLECTION && view.documents.map { it.title } == listOf("Lease", "Meter readings") }
+        rule.onNodeWithText("Lease").performClick()
+        waitFor("the page") { view.page == Page.DOCUMENT }
+        rule.onNodeWithText("Remove it from this phone").performScrollTo().performClick()
+        rule.onNodeWithText("Tap again: this can't be taken back").performClick()
+        waitFor("one less") { view.page == Page.COLLECTION && view.documents.map { it.title } == listOf("Meter readings") }
+        go(Page.KNOWLEDGE)
+        picture("knowledge")
+        go(Page.KNOWLEDGE_SETTINGS)
+        picture("knowledge-settings")
+        rule.onNodeWithText("Delete all documents from this phone").performClick()
+        rule.onNodeWithText("Tap again: this can't be taken back").performClick()
+        waitFor("nothing left") { view.collections.isEmpty() && "deleted" in view.notice }
+        assertTrue("nothing is uploaded", fake.asked.none { it.first.startsWith("POST") || it.first.startsWith("PUT") })
+    }
+
+    /** A small PDF with one page for each of [words]. */
+    private fun pdf(vararg words: String): ByteArray {
+        val pages = words.flatMapIndexed { index, text ->
+            val drawn = "BT /F1 12 Tf 50 700 Td ($text) Tj ET"
+            listOf("${10 + 2 * index} 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents ${11 + 2 * index} 0 R>> endobj", "${11 + 2 * index} 0 obj <</Length ${drawn.length}>> stream\n$drawn\nendstream endobj")
+        }
+        val kids = words.indices.joinToString(" ") { "${10 + 2 * it} 0 R" }
+        return (listOf("%PDF-1.4", "1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj", "2 0 obj <</Type/Pages/Kids[$kids]/Count ${words.size}>> endobj", "3 0 obj <</Type/Font/Subtype/Type1/BaseFont/Helvetica>> endobj") + pages + "trailer <</Root 1 0 R>>\n%%EOF").joinToString("\n").toByteArray()
+    }
+
+    @Test fun `an agent finds what is in a PDF, and says on which page`() {
+        open()
+        note("Household papers", "Meter readings", "Gas, 1 December: 9 032")
+        rule.onNodeWithText("Add a PDF or text file").performClick()
+        pick(fileWith("Washing machine receipt.pdf", pdf("Bought on 14 March 2025", "Warranty valid until 14 March 2027")))
+        waitFor("the PDF") { view.documents.size == 2 && view.adding.isEmpty() }
+        val receipt = view.documents.single { it.kind == DocumentKind.PDF }
+        assertEquals(2, receipt.pages)
+        picture("knowledge-pdf-collection")
+        app.orchestrator.on(Event.ShowDocument(receipt.id))
+        waitFor("its text") { view.page == Page.DOCUMENT }
+        picture("knowledge-pdf")
+        go(Page.HOME)
+        fake.wants("search_knowledge", "words" to "warranty")
+        fake.says("On 14 March 2027.")
+        type("When does the washing machine warranty end?")
+        asked("Give this to your AI?")
+        app.orchestrator.on(Event.Answer(true))
+        answered("On 14 March 2027.")
+        assertTrue(fake.results().single(), fake.results().single().startsWith("From ${receipt.title}, page 2: Warranty valid until 14 March 2027"))
+        picture("knowledge-pdf-found")
+    }
+
+    @Test fun `a web page is fetched when the person adds it, and again only when they ask`() {
+        fake.answers["GET /boiler"] = "<title>Boiler manual</title><nav>Shop</nav><h1>Reset</h1><p>Press the red button.</p>"
+        fake.answers["GET /empty"] = "<div></div><script>start()</script>"
+        open()
+        note("Manuals", "Toaster", "Clean it monthly.")
+        note("Household papers", "Meter readings", "Gas, 1 December: 9 032")
+        rule.onNodeWithText("Add a web page").performClick()
+        waitFor("the page for it") { view.page == Page.WEB_PAGE }
+        picture("knowledge-web-page")
+        fun fetches() = fake.asked.count { it.first == "GET /boiler" }
+        fun add(address: String) {
+            rule.onNodeWithText("Address").performTextReplacement(address)
+            assertEquals("nothing is fetched before the button", 0, fetches())
+            rule.onNodeWithText("Fetch and add").performScrollTo().performClick()
+        }
+        add("http://boiler.example/manual")
+        waitFor("words about it") { "https://" in view.notice }
+        add("${fake.address}/empty")
+        waitFor("words about that") { "no text" in view.notice && view.adding.isEmpty() }
+        picture("knowledge-web-page-empty")
+        add("${fake.address}/boiler")
+        waitFor("the page's text") { view.page == Page.COLLECTION && view.documents.any { it.title == "Boiler manual" } }
+        picture("knowledge-web-collection")
+        val page = view.documents.single { it.kind == DocumentKind.WEB }
+        fun opened(): String { app.orchestrator.on(Event.ShowDocument(page.id)); waitFor("the document") { view.page == Page.DOCUMENT && view.document?.document?.id == page.id }; return view.document!!.text }
+        assertEquals("Reset\n\nPress the red button.", opened())
+        picture("knowledge-web-document")
+        rule.onNodeWithText("Title").performTextReplacement("Our boiler")
+        rule.onNodeWithText("Save").performClick()
+        waitFor("its new name, fetched as before") { view.page == Page.COLLECTION && view.documents.any { it == page.copy(title = "Our boiler") } }
+        opened()
+        assertEquals("one fetch so far", 1, fetches())
+        fake.answers["GET /boiler"] = "<title>New</title><p>Press the green button.</p>"
+        rule.onNodeWithText("Fetch it again").performScrollTo().performClick()
+        waitFor("the new text") { view.page == Page.COLLECTION && view.adding.isEmpty() && fetches() == 2 }
+        assertEquals("Press the green button.", opened())
+        assertEquals("Our boiler", view.document!!.document.title)
+        fake.answers.remove("GET /boiler")
+        rule.onNodeWithText("Fetch it again").performScrollTo().performClick()
+        waitFor("words about it") { view.notice.isNotEmpty() && view.adding.isEmpty() }
+        assertEquals("the old text stays", "Press the green button.", opened())
+    }
+
+    @Test fun `an agent finds what is in the documents, after one yes for a chat, and the person can open them`() {
+        fake.answers["GET /api/collections"] = """{"collections":["Recipes"]}"""
+        fake.answers["POST /api/collections/Recipes/search"] = """{"results":[{"content":"Wash the rice","metadata":{"filename":"Rice.txt"}}]}"""
+        open()
+        note("Household papers", "Washing machine receipt", "Bought on 14 March 2025. Warranty valid until 14 March 2027.")
+        go(Page.HOME)
+        fake.wants("search_knowledge", "words" to "washing machine warranty")
+        fake.says("On 14 March 2027.")
+        type("When does the washing machine warranty end?")
+        asked("Give this to your AI?")
+        picture("knowledge-yes")
+        app.orchestrator.on(Event.Answer(true))
+        answered("On 14 March 2027.")
+        assertEquals("From Washing machine receipt: Bought on 14 March 2025. Warranty valid until 14 March 2027.\n\nFrom Rice.txt: Wash the rice", fake.results().single())
+        waitFor("the source") { view.found.map { it.source } == listOf("Washing machine receipt") }
+        picture("knowledge-found")
+        rule.onNodeWithText("Washing machine receipt").performClick()
+        waitFor("the document") { view.page == Page.DOCUMENT && view.document?.document?.title == "Washing machine receipt" && view.collection?.name == "Household papers" }
+        go(Page.HOME)
+        fake.wants("search_knowledge", "words" to "machine bought")
+        fake.says("In March 2025.")
+        type("And when did I buy it?")
+        answered("In March 2025.")
+        assertTrue("the yes still counts", "Bought on" in fake.results().last())
+    }
+
+    @Test fun `documents are found by their meaning, once the person lets a search model read them`() {
+        fake.answers["GET /api/models/capabilities"] = """{"data":[{"id":"llama","capabilities":["FLAG_CHAT"]},{"id":"granite-embedding-97m","capabilities":["FLAG_EMBEDDINGS"]}]}"""
+        open()
+        note("Household papers", "Washing machine", "The warranty lasts five years.")
+        note("Garden", "Tomatoes", "Water them every morning.")
+        go(Page.KNOWLEDGE_SETTINGS)
+        assertNull(view.reading)
+        rule.onNodeWithText("Vector search add-on").performClick()
+        waitFor("what is missing") { view.reading?.problem == "Choose a search model to download." && view.offline.offers.isNotEmpty() }
+        picture("knowledge-add-on")
+        rule.onNodeWithText("Search model").performScrollTo().performClick()
+        waitFor("the search models") { view.page == Page.SEARCH_MODEL }
+        rule.onNodeWithText("Granite Embedding 97M").assertExists()
+        rule.onNodeWithText("Qwen3 Embedding 0.6B").assertExists()
+        picture("knowledge-search-model")
+        rule.onNodeWithText("Another server").performScrollTo().performClick()
+        rule.onNodeWithText("Address of the .gguf file").assertExists()
+        rule.onAllNodesWithText("Download from there").assertCountEquals(0)
+        go(Page.KNOWLEDGE_SETTINGS)
+        rule.onNodeWithText("Where documents are read").performScrollTo().performClick()
+        rule.onNodeWithText("On your LocalAI server").performClick()
+        rule.waitForIdle()
+        assertTrue("nothing is sent before the second tap", fake.asked.none { "embeddings" in it.first })
+        picture("knowledge-on-server")
+        rule.onNodeWithText("Let my server read them").performScrollTo().performClick()
+        waitFor("all to be read") { view.reading == Reading(2, 2) && view.choices.searchModel == "granite-embedding-97m" }
+        picture("knowledge-read")
+        go(Page.HOME)
+        fake.wants("search_knowledge", "words" to "guarantee for the laundry appliance")
+        fake.says("Five years.")
+        type("How long is the guarantee for the laundry appliance?")
+        asked("Give this to your AI?")
+        app.orchestrator.on(Event.Answer(true))
+        answered("Five years.")
+        assertEquals("From Washing machine: The warranty lasts five years.", fake.results().single())
+        fake.reads = false
+        note("Garden", "Roses", "Cut them in March.")
+        waitFor("a problem that is told") { view.reading?.problem?.isNotEmpty() == true }
+        go(Page.HOME)
+        fake.wants("search_knowledge", "words" to "tomatoes")
+        fake.says("Every morning.")
+        type("How often do the tomatoes need water?")
+        answered("Every morning.")
+        assertEquals("the words still find it", "From Tomatoes: Water them every morning.", fake.results().last())
+        app.orchestrator.on(Event.FindMeaning(false))
+        waitFor("words only") { view.reading == null }
+    }
+
+    @Test fun `a search model on the phone reads the documents, and another one reads them again`() {
+        val read = mutableListOf<String>()
+        app.modules.phoneReader.make = { object : Reader { override suspend fun read(texts: List<String>) = texts.map { read += it; floatArrayOf(1f, 0f) } } }
+        choices = choices.copy(findsMeaning = true)
+        open()
+        note("Papers", "Lease", "The rent is 900.")
+        waitFor("the missing model") { view.reading?.problem?.isNotEmpty() == true }
+        fun arrives(name: String) { File(app.filesDir, "models/SEARCH").apply { deleteRecursively(); mkdirs() }.resolve(name).writeText("GGUF"); app.orchestrator.on(Event.ReadAgain) }
+        arrives("Granite Embedding 97M")
+        waitFor("one read") { view.reading == Reading(1, 1) }
+        assertEquals(listOf("Lease\nThe rent is 900."), read.toList())
+        arrives("EmbeddingGemma 300M")
+        waitFor("it read again") { read.size == 2 && view.reading == Reading(1, 1) }
+        assertEquals("title: Lease | text: The rent is 900.", read.last())
+        app.orchestrator.on(Event.Drop(Use.SEARCH))
+        waitFor("no model") { view.reading?.problem == "Choose a search model to download." }
+        assertTrue("nothing goes to the server", fake.asked.none { "embeddings" in it.first })
+    }
+
+    @Test fun `an agent searches only the collections it may`() {
+        fake.answers["GET /api/collections"] = """{"collections":["Recipes"]}"""
+        open()
+        note("Diary", "Monday", "The zebra was here.")
+        val diary = view.collection!!
+        app.orchestrator.on(Event.OpenAgent(view.choices.agent))
+        waitFor("the agent") { view.page == Page.AGENT }
+        rule.onNodeWithText("All collections").performScrollTo().performClick()
+        waitFor("its knowledge") { view.page == Page.AGENT_KNOWLEDGE && view.serverCollections != null }
+        rule.onNodeWithText("Diary").performClick()
+        rule.waitForIdle()
+        waitFor("no diary") { view.choices.agent.off == setOf(collectionHere(diary.id)) }
+        rule.onNodeWithText("Recipes").performClick()
+        waitFor("no recipes") { view.choices.agent.off == setOf(collectionHere(diary.id), collectionOnServer("Recipes")) }
+        picture("knowledge-agent")
+        go(Page.HOME)
+        fake.wants("search_knowledge", "words" to "zebra")
+        fake.says("I don't know.")
+        type("Where is that zebra of mine?")
+        answered("I don't know.")
+        assertEquals("Nothing in Knowledge fits these words.", fake.results().single())
+        app.orchestrator.on(Event.KeepAgent(view.choices.agent.copy(off = setOf(KNOWLEDGE))))
+        waitFor("no knowledge") { view.choices.agent.off == setOf(KNOWLEDGE) }
+        fake.wants("search_knowledge", "words" to "zebra")
+        fake.says("I may not.")
+        type("Please look for the zebra again")
+        answered("I may not.")
+        assertFalse("search_knowledge" in fake.offered(fake.timesAsked() - 1))
+        assertTrue("Access denied" in fake.results().last())
+    }
+
+    @Test fun `an agent on the phone searches the documents here, without a server and without a yes`() {
+        choices = choices.copy(server = null, agents = listOf(Agent("1", onPhone = true)))
+        File(app.filesDir, "models/CHAT").apply { mkdirs() }.resolve("Small").writeText("GGUF")
+        open()
+        val small = SmallMind(mutableListOf(Message(Role.ASSISTANT, "Hi."), Message(Role.ASSISTANT, "", listOf(ToolCall("c", "search_knowledge", mapOf("words" to "zebra")))), Message(Role.ASSISTANT, "On Monday.")))
+        app.modules.router.make = { DataRouter(ServerMind(object : Wire { override suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T = error("not asked") }, { error("not asked") }), { small }) { PhoneUse.ALWAYS } }
+        type("Good morning to you")
+        answered("Hi.")
+        assertTrue("there is nothing to search yet", small.asked.single().second.none { it.name == "search_knowledge" })
+        note("Diary", "Monday", "The zebra was here.")
+        go(Page.HOME)
+        type("When was that zebra here?")
+        answered("On Monday.")
+        assertTrue(small.asked[1].second.any { it.name == "search_knowledge" })
+        assertEquals("From Monday: The zebra was here.", small.asked[2].first.last().text)
+        assertTrue(fake.asked.isEmpty())
     }
 
     @Test fun `a memory that can't be read stops no answer, and can be started anew`() {

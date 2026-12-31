@@ -75,7 +75,7 @@ private fun webAddress(said: String): String = said.takeIf { Regex("(?i)https?:/
 /** What only the server or the launcher itself does. */
 internal val OWN_TOOLS = listOf(
     Offer(Tool("search_web", "Open a web search in the user's browser. Only when the user asks for the browser or for a web search: you don't see the results. Answer questions yourself.", mapOf("words" to "What to search for")), null, basic = true) { Action.SearchWeb(need("words")) },
-    Offer(Tool("search_knowledge", "Search the user's own documents. Use it for questions about their life, home and papers.", mapOf("words" to "What to look for")), null, basic = true) { Action.SearchKnowledge(need("words")) },
+    Offer(Tool(SEARCH_KNOWLEDGE, "Search the user's own documents. Use it for questions about their life, home and papers.", mapOf("words" to "key words, such as: washing machine warranty")), null, basic = true) { Action.SearchKnowledge(need("words")) },
     Offer(Tool("translate", "Translate text and show it to the user.", mapOf("text" to "", "language" to "to translate into, in English")), null, basic = true) { Action.Translate(need("text"), need("language")) },
     Offer(Tool(REMEMBER, "Remember something about the user for later chats.", mapOf("note" to "One short sentence")), null, basic = true) { Action.Remember(need("note")) },
     Offer(Tool(SEARCH, "Get more tools for one part of the phone. Use it when no other tool fits.", mapOf("domain" to listed<Domain>())), null, basic = true) { Action.SearchTools(oneOf("domain")) },
@@ -86,6 +86,9 @@ internal val ENDING_TOOL = Offer(Tool(END_CONVERSATION, "End this conversation o
 
 /** The tool that adds to the memory. */
 internal const val REMEMBER = "remember"
+
+/** The tool that looks into the person's documents. */
+internal const val SEARCH_KNOWLEDGE = "search_knowledge"
 
 /** The one tool that an AI needs to find all others. */
 internal const val SEARCH = "search_phone_tools"

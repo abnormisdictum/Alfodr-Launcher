@@ -8,7 +8,8 @@ The license texts are in the repository and inside the APK, under `assets/licens
 
 | Part | License | Used by |
 |---|---|---|
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) b13689, with ggml | [MIT](modules/engine/src/main/assets/licenses/llama.cpp-MIT.txt) | `engine`: [`thinker.cpp`](modules/engine/src/main/cpp/thinker.cpp), [`jni.cpp`](modules/engine/src/main/cpp/jni.cpp) |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) b13689, with ggml | [MIT](modules/engine/src/main/assets/licenses/llama.cpp-MIT.txt) | `engine`: [`thinker.cpp`](modules/engine/src/main/cpp/thinker.cpp), [`reader.cpp`](modules/engine/src/main/cpp/reader.cpp), [`jni.cpp`](modules/engine/src/main/cpp/jni.cpp) |
+| [sqlite-vec](https://github.com/asg017/sqlite-vec) 0.1.9, built with SQLite's public domain header files | [MIT](modules/knowledge/src/main/assets/licenses/sqlite-vec-MIT.txt), or Apache-2.0 | `knowledge`: [`Knowledge.kt`](modules/knowledge/src/main/kotlin/launcher/knowledge/Knowledge.kt), which compares meanings with it |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | [MIT](modules/engine/src/main/assets/licenses/nlohmann-json-MIT.txt) | Inside llama.cpp and sherpa-onnx |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4 | [Apache-2.0](modules/engine/src/main/assets/licenses/sherpa-onnx-Apache-2.0.txt) | `engine`: [`Speech.kt`](modules/engine/src/main/kotlin/launcher/engine/Speech.kt), [`SpeechDetector.kt`](modules/engine/src/main/kotlin/launcher/engine/SpeechDetector.kt), [`WakeWord.kt`](modules/engine/src/main/kotlin/launcher/engine/WakeWord.kt) |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.28.2 | [MIT](modules/engine/src/main/assets/licenses/onnxruntime-MIT.txt), with [notices for its own parts](modules/engine/src/main/assets/licenses/onnxruntime-third-party-notices.txt) | Runs the models for sherpa-onnx |
@@ -33,12 +34,20 @@ All are under the [Apache-2.0](modules/engine/src/main/assets/licenses/sherpa-on
 |---|---|
 | [Jetpack Compose](https://developer.android.com/jetpack/androidx/releases/compose) with Material 3 | `drawing`: every screen |
 | [AndroidX Activity](https://developer.android.com/jetpack/androidx/releases/activity) | `app`: [`MainActivity.kt`](app/src/main/kotlin/launcher/app/MainActivity.kt) |
+| [AndroidX SQLite](https://developer.android.com/jetpack/androidx/releases/sqlite) 2.7.1, bundled. [SQLite](https://www.sqlite.org/copyright.html) itself is in the public domain | `knowledge`: [`Database.kt`](modules/knowledge/src/main/kotlin/launcher/knowledge/Database.kt) |
 | [AndroidX Core](https://developer.android.com/jetpack/androidx/releases/core) | `drawing`, `files`, `logbook`, `updates` |
 | Other [AndroidX](https://github.com/androidx/androidx) libraries, such as Lifecycle and SavedState | Come with Compose and Activity |
 | [Kotlin](https://github.com/JetBrains/kotlin) standard library | All Kotlin code |
 | [Kotlin coroutines](https://github.com/Kotlin/kotlinx.coroutines) | `contracts`, and through it `app` and the modules |
 | [Kotlin serialization](https://github.com/Kotlin/kotlinx.serialization), [JetBrains annotations](https://github.com/JetBrains/java-annotations), [JSpecify](https://github.com/jspecify/jspecify), [Guava ListenableFuture](https://github.com/google/guava) | Come with the libraries above |
+| [PdfBox-Android](https://github.com/TomRoush/PdfBox-Android) 2.0.27.0, with Apache PDFBox and FontBox, and with fonts, glyph lists and character maps under [their own terms](modules/extractor/src/main/assets/licenses/pdfbox-android-NOTICE.txt). Without Bouncy Castle, which it only needs for PDFs locked with a certificate | `extractor`: [`Pdf.kt`](modules/extractor/src/main/kotlin/launcher/extractor/Pdf.kt), which reads PDFs |
 | [Commons Compress](https://commons.apache.org/proper/commons-compress/), with Commons [IO](https://commons.apache.org/proper/commons-io/), [Lang](https://commons.apache.org/proper/commons-lang/) and [Codec](https://commons.apache.org/proper/commons-codec/) ([notice](app/src/main/assets/licenses/apache-commons-NOTICE.txt)) | `models`: [`Archive.kt`](modules/models/src/main/kotlin/launcher/models/Archive.kt), which unpacks speech models |
+
+Under the MIT license:
+
+| Part | License | Used by |
+|---|---|---|
+| [jsoup](https://jsoup.org) 1.24.1 | [MIT](modules/extractor/src/main/assets/licenses/jsoup-MIT.txt) | `extractor`: [`Web.kt`](modules/extractor/src/main/kotlin/launcher/extractor/Web.kt), which reads web pages. Its own code for connections isn't used, and isn't in the APK |
 
 ## Typefaces in the APK
 
@@ -46,6 +55,7 @@ All are under the [Apache-2.0](modules/engine/src/main/assets/licenses/sherpa-on
 |---|---|---|
 | [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) | [OFL-1.1](modules/drawing/src/main/assets/licenses/BricolageGrotesque-OFL.txt) | `drawing`: [`Type.kt`](modules/drawing/src/main/kotlin/launcher/drawing/Type.kt) |
 | [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) | [OFL-1.1](modules/drawing/src/main/assets/licenses/HankenGrotesk-OFL.txt) | `drawing`: [`Type.kt`](modules/drawing/src/main/kotlin/launcher/drawing/Type.kt) |
+| [Liberation Sans](https://github.com/liberationfonts/liberation-fonts) | [OFL-1.1](modules/extractor/src/main/assets/licenses/LiberationSans-OFL.txt) | Comes with PdfBox-Android, for PDFs that don't bring their own typefaces |
 
 ## Models you can download in Settings
 
@@ -57,6 +67,9 @@ These are not in the APK. They come from their publishers when you ask for them.
 | [Moonshine tiny](https://github.com/moonshine-ai/moonshine), English | MIT |
 | [Whisper base](https://github.com/openai/whisper) | MIT |
 | [Supertonic 2](https://huggingface.co/Supertone/supertonic-2) | OpenRAIL, which limits some uses |
+| [Granite Embedding 97M multilingual R2](https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2), in the [GGUF form by mykor](https://huggingface.co/mykor/granite-embedding-97m-multilingual-r2-GGUF) | Apache-2.0 |
+| [Qwen3 Embedding 0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) | Apache-2.0 |
+| [EmbeddingGemma 300M](https://huggingface.co/google/embeddinggemma-300m), in the [GGUF form by ggml-org](https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF) | [Gemma terms of use](https://ai.google.dev/gemma/terms), Google's own, which limit some uses |
 
 ## Voice recordings in the repository
 
@@ -74,6 +87,7 @@ These are not in the APK.
 |---|---|---|
 | [Gradle](https://github.com/gradle/gradle), with its wrapper in [`gradle/wrapper`](gradle/wrapper) | Apache-2.0 | Building |
 | [Android Gradle plugin](https://developer.android.com/build) and the Kotlin plugins | Apache-2.0 | Building |
+| [rusqlite](https://github.com/rusqlite/rusqlite) 0.36.0 | MIT; SQLite's header files in it are in the public domain | Building sqlite-vec |
 | [JUnit 4](https://github.com/junit-team/junit4) | EPL-1.0 | Tests |
 | [Robolectric](https://github.com/robolectric/robolectric) | MIT | Tests on a simulated phone |
 | Compose UI test, coroutines test | Apache-2.0 | Tests |

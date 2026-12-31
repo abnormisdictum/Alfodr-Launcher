@@ -255,10 +255,20 @@ class BackendTest {
         val wire = wire("GET /api/collections" to """{"collections":["House papers"]}""",
             "POST /api/collections/House%20papers/search" to """{"results":[{"content":"By 14 February","metadata":{"filename":"Boiler.pdf"}}]}""")
         assertEquals(listOf(Passage("By 14 February", "Boiler.pdf")), Library(wire).search("boiler"))
+        assertEquals(emptyList<Passage>(), Library(wire).search("boiler", without = setOf("House papers")))
     }
 
     @Test fun `says what the server's refusals mean`() {
         assertTrue("API key" in inWords(Refused(401, "")))
         assertTrue("out of memory" in inWords(Refused(500, """{"error":{"message":"out of memory"}}""")))
+    }
+
+    @Test fun `has the search model read several texts at once, and puts the answers in order`() = runBlocking {
+        val wire = wire("POST /v1/embeddings" to """{"data":[{"index":1,"embedding":[0.5,-1]},{"index":0,"embedding":[1,2]}]}""")
+        val meanings = ServerReader(wire) { "granite" }.read(listOf("a", "b"))
+        assertEquals(listOf(listOf(1f, 2f), listOf(0.5f, -1f)), meanings.map { it.toList() })
+        assertEquals("granite", JSONObject(wire.sent.single().second).getString("model"))
+        assertThrows(Problem::class.java) { runBlocking { ServerReader(wire) { "granite" }.read(listOf("only one")) } }
+        Unit
     }
 }

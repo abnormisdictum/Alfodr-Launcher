@@ -84,4 +84,12 @@ class ModelStoreTest {
     @Test fun `every offer can be checked or comes from where a fingerprint is sent along`() = OFFERS.forEach {
         assertTrue(it.name, it.print.length == 64 || it.link.startsWith("https://huggingface.co/"))
     }
+
+    @Test fun `keeps a search model beside the AI`() {
+        store.keep(part("GGUF one"), "One", "")
+        assertEquals(Use.SEARCH, store.keep(part("GGUF two"), "Granite Embedding 97M", "", Use.SEARCH))
+        assertEquals(listOf(Use.CHAT to "One", Use.SEARCH to "Granite Embedding 97M"), store.kept().map { it.use to it.name })
+    }
+
+    @Test fun `what is asked for searching can't be a voice`() = assertEquals(Use.SPEAK, store.keep(archive("v/tts.json", "v/vocoder.int8.onnx", "v/voice.bin"), "Voice", "", Use.SEARCH))
 }

@@ -19,7 +19,7 @@ class PhrasesTest {
     private val spotify = App("com.spotify.music", "Spotify")
     private val notes = App("org.notes", "Simple Notes")
     private val phrases = Phrases()
-    private val catalogue = Catalogue({ listOf(App("com.google.android.apps.maps", "Maps"), spotify, notes, App("org.clock", "Clock")) }, { LocalDate.of(2026, 12, 24) }, { emptyList() }, { emptyList() })
+    private val catalogue = Catalogue({ listOf(App("com.google.android.apps.maps", "Maps"), spotify, notes, App("org.clock", "Clock")) }, { LocalDate.of(2026, 12, 24) }, { emptyList() }, { emptyList() }, { emptyList() })
 
     private fun meaning(words: String) = phrases.meanings(words, phrases.all(emptyMap())).firstNotNullOfOrNull(catalogue::command)
 

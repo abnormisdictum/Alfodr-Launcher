@@ -102,7 +102,7 @@ internal fun LearnedCard(note: Note, on: (Event) -> Unit) {
 
 /** What went wrong, or was done. */
 @Composable
-private fun Told(view: View) {
+internal fun Told(view: View) {
     if (view.notice.isNotEmpty()) Text(view.notice, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.body, color = LocalPalette.current.accent)
 }
 

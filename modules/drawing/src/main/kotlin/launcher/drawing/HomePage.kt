@@ -60,7 +60,7 @@ internal fun HomePage(view: View, on: (Event) -> Unit) {
         OnPicture { Top(view, on) }
         Middle(view, Modifier.weight(1f).fillMaxWidth(), on)
         view.ringing?.let { CallCard(it, on) }
-        view.card?.let { CardOnScreen(it, on) } ?: view.learned?.let { LearnedCard(it, on) }
+        view.card?.let { CardOnScreen(it, on) } ?: view.learned?.let { LearnedCard(it, on) } ?: if (view.found.isNotEmpty() && view.doing.isEmpty()) FoundCard(view.found, on) else Unit
         OnPicture { VoiceLine(view.listening, view.loudness) }
         AskBar(view, on)
         if (view.card == null) OnPicture { Dock(view, on) }

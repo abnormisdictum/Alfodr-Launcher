@@ -13,6 +13,8 @@ data class Agent(
     val showThinking: Boolean = false,
     /** The sources of tools that it may not use: the ids of other apps, and the names of a [Domain] for the launcher's own. */
     val off: Set<String> = emptySet(),
+    /** The tools of tool servers that it may use, each by [ServerTool.id]. All others are off, also those that a server gets later. */
+    val outside: Set<String> = emptySet(),
 ) {
     val called get() = name.ifBlank { "Unnamed agent" }
 

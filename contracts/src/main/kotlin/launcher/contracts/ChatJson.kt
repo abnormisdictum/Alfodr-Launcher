@@ -23,11 +23,12 @@ private fun json(picture: Attachment) = JSONObject().put("type", "image_url")
 private fun json(call: ToolCall) = JSONObject().put("id", call.id).put("type", "function")
     .put("function", JSONObject().put("name", call.tool).put("arguments", JSONObject(call.values).toString()))
 
-fun json(tool: Tool): JSONObject {
+fun json(tool: Tool): JSONObject = JSONObject().put("type", "function").put("function", JSONObject().put("name", tool.name).put("description", tool.about).put("parameters", if (tool.schema.isEmpty()) schemaOf(tool) else JSONObject(tool.schema)))
+
+private fun schemaOf(tool: Tool): JSONObject {
     val inputs = JSONObject()
     tool.inputs.forEach { (name, about) -> inputs.put(name, JSONObject().put("type", "string").apply { if (about.isNotEmpty()) put("description", about) }) }
-    val parameters = JSONObject().put("type", "object").put("properties", inputs).put("required", JSONArray(tool.inputs.keys - tool.optional))
-    return JSONObject().put("type", "function").put("function", JSONObject().put("name", tool.name).put("description", tool.about).put("parameters", parameters))
+    return JSONObject().put("type", "object").put("properties", inputs).put("required", JSONArray(tool.inputs.keys - tool.optional))
 }
 
 /** The arguments a model wrote; none when it wrote something that isn't JSON, which the tool then complains about. */

@@ -17,14 +17,16 @@ import launcher.contracts.Phrase
 import launcher.contracts.PlacedWidget
 import launcher.contracts.SayWho
 import launcher.contracts.Server
+import launcher.contracts.ServerAsks
 import launcher.contracts.Theme
+import launcher.contracts.ToolServer
 import launcher.contracts.Use
 import launcher.contracts.Wake
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Keeps the person's choices on the phone, with the server's key encrypted by [lock] and read again by [open]. */
-class SettingsHandler internal constructor(private val store: SharedPreferences, private val lock: (String) -> String, private val open: (String) -> String) {
+/** Keeps the person's choices on the phone, with the servers' keys encrypted by [lock] and read again by [open]. */
+class SettingsHandler constructor(private val store: SharedPreferences, private val lock: (String) -> String, private val open: (String) -> String) {
 
     constructor(context: Context) : this(context.getSharedPreferences("choices", Context.MODE_PRIVATE), Vault()::lock, Vault()::open)
 
@@ -35,6 +37,7 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
 
     fun read(): Choices = Choices(
         server = server(),
+        toolServers = toolServers(),
         agents = agents(),
         agentId = text("agentId").ifEmpty { Choices().agentId },
         standInId = text("standInId"),
@@ -61,6 +64,9 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         keepsMemory = store.getBoolean("keepsMemory", true),
         learns = Learns.entries.find { it.name == text("learns") } ?: Choices().learns,
         syncsMemory = store.getBoolean("syncsMemory", false),
+        findsMeaning = store.getBoolean("findsMeaning", false),
+        serverReads = store.getBoolean("serverReads", false),
+        searchModel = text("searchModel"),
         calendarsOff = text("calendarsOff").split(' ').mapNotNull(String::toLongOrNull).toSet(),
         calendarToFill = text("calendarToFill").toLongOrNull(),
         switches = Access.entries.filter { store.contains("may.$it") }.associateWith { store.getBoolean("may.$it", false) },
@@ -79,8 +85,9 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
 
     fun write(choices: Choices) = store.edit().run {
         putString("address", choices.server?.address.orEmpty())
-        putString("key", choices.server?.apiKey.orEmpty().let { if (it.isEmpty()) "" else lock(it) })
+        putString("key", locked(choices.server?.apiKey.orEmpty()))
         putBoolean("plainAllowed", choices.server?.plainAllowed == true)
+        putString("toolServers", JSONArray(choices.toolServers.map(::json)).toString())
         putString("agents", JSONArray(choices.agents.map(::json)).toString())
         putString("agentId", choices.agentId)
         putString("standInId", choices.standInId)
@@ -107,6 +114,9 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putBoolean("keepsMemory", choices.keepsMemory)
         putString("learns", choices.learns.name)
         putBoolean("syncsMemory", choices.syncsMemory)
+        putBoolean("findsMeaning", choices.findsMeaning)
+        putBoolean("serverReads", choices.serverReads)
+        putString("searchModel", choices.searchModel)
         putString("calendarsOff", choices.calendarsOff.joinToString(" "))
         putString("calendarToFill", choices.calendarToFill?.toString())
         choices.switches.forEach { (access, on) -> putBoolean("may.$access", on) }
@@ -142,11 +152,19 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         apply()
     }
 
-    private fun json(agent: Agent) = JSONObject().put("id", agent.id).put("name", agent.name).put("behaviour", agent.behaviour).put("model", agent.model).put("onPhone", agent.onPhone).put("showThinking", agent.showThinking).put("off", JSONArray(agent.off))
+    private fun json(agent: Agent) = JSONObject().put("id", agent.id).put("name", agent.name).put("behaviour", agent.behaviour).put("model", agent.model).put("onPhone", agent.onPhone).put("showThinking", agent.showThinking).put("off", JSONArray(agent.off)).put("outside", JSONArray(agent.outside))
 
     private fun agents(): List<Agent> = JSONArray(text("agents").ifEmpty { "[]" }).let { all -> (0 until all.length()).map(all::getJSONObject).map(::agent) }.ifEmpty { Choices().agents }
 
-    private fun agent(json: JSONObject) = Agent(json.getString("id"), json.getString("name"), json.getString("behaviour"), json.getString("model"), json.getBoolean("onPhone"), json.getBoolean("showThinking"), json.getJSONArray("off").let { off -> (0 until off.length()).map(off::getString).toSet() })
+    private fun agent(json: JSONObject) = Agent(json.getString("id"), json.getString("name"), json.getString("behaviour"), json.getString("model"), json.getBoolean("onPhone"), json.getBoolean("showThinking"), names(json.getJSONArray("off")), names(json.optJSONArray("outside")))
+
+    private fun names(all: JSONArray?): Set<String> = if (all == null) emptySet() else (0 until all.length()).map(all::getString).toSet()
+
+    private fun json(server: ToolServer) = JSONObject().put("id", server.id).put("name", server.name).put("address", server.address).put("key", locked(server.key)).put("plainAllowed", server.plainAllowed).put("on", server.on).put("asks", server.asks.name)
+
+    private fun toolServers(): List<ToolServer> = JSONArray(text("toolServers").ifEmpty { "[]" }).let { all -> (0 until all.length()).map(all::getJSONObject) }.map { json ->
+        ToolServer(json.getString("id"), json.getString("name"), json.getString("address"), opened(json.getString("key")), json.getBoolean("plainAllowed"), json.getBoolean("on"), ServerAsks.entries.find { it.name == json.getString("asks") } ?: ServerAsks.ALWAYS)
+    }
 
     /** Earlier versions had one choice for all uses: it counts for each until that has its own. */
     private fun phoneUse(use: Use) = text("phoneUse.$use").ifEmpty { text("phoneUse") }.let { name -> PhoneUse.entries.find { it.name == name } } ?: PhoneUse.NEVER
@@ -166,10 +184,12 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         Phrase(command, one.getString(0), Blank.entries.filter { fixed.has(it.name) }.associateWith { fixed.getString(it.name) })
     }
 
-    private fun server(): Server? = text("address").ifEmpty { null }?.let { Server(it, key(), store.getBoolean("plainAllowed", false)) }
+    private fun server(): Server? = text("address").ifEmpty { null }?.let { Server(it, opened(text("key")), store.getBoolean("plainAllowed", false)) }
 
     /** A key that can't be read any more, as after a reset of the phone's key storage, has to be entered again. */
-    private fun key(): String = runCatching { text("key").let { if (it.isEmpty()) "" else open(it) } }.getOrDefault("")
+    private fun opened(key: String): String = runCatching { if (key.isEmpty()) "" else open(key) }.getOrDefault("")
+
+    private fun locked(key: String) = if (key.isEmpty()) "" else lock(key)
 
     private fun text(name: String) = store.getString(name, null).orEmpty()
 }

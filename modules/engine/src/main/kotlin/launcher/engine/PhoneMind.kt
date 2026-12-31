@@ -1,6 +1,5 @@
 package launcher.engine
 
-import android.app.ActivityManager
 import android.content.Context
 import android.os.ParcelFileDescriptor
 import java.io.File
@@ -34,7 +33,7 @@ class PhoneMind(private val context: Context, onStart: (String) -> Unit, private
 
     /** Its models are told not to think aloud, as that takes a phone too long: there are no thoughts to hear. They can't see pictures either. */
     override suspend fun answer(messages: List<Message>, tools: List<Tool>, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): Message {
-        val file = chosen(Use.CHAT).also(::checkFits)
+        val file = chosen(Use.CHAT).also { checkFits(context, it) }
         val listener = object : IWords.Stub() {
             override fun words(text: ByteArray) { text.decodeToString().let { if (!it.startsWith("{")) onWords(it) } }
         }
@@ -55,13 +54,6 @@ class PhoneMind(private val context: Context, onStart: (String) -> Unit, private
     }
 
     private fun chosen(use: Use) = model(use) ?: throw Problem("There is no model for that on this phone yet. Get one in Settings, ${if (use == Use.CHAT) "Agents" else "Models and voice"}.")
-
-    /** A model that fills most of the memory would make Android close everything else. */
-    private fun checkFits(file: File) {
-        val memory = ActivityManager.MemoryInfo().also(context.getSystemService(ActivityManager::class.java)::getMemoryInfo)
-        if (file.length() > memory.totalMem / 2) throw Problem("This AI model is too large for your phone's memory. Choose a smaller one.")
-        if ("asimddp" !in File("/proc/cpuinfo").readText()) throw Problem("This phone's processor is too old for the AI on the phone.")
-    }
 
     /** Runs [work], and has the engine end [request] the moment nobody wants the answer any more. */
     private suspend fun <T> IThinker.whileWanted(request: Int, work: () -> T): T = coroutineScope {

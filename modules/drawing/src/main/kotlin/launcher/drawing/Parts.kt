@@ -95,9 +95,9 @@ internal fun PageOf(title: String, onBack: () -> Unit, content: @Composable Colu
 
 /** A row of a settings page: what it is, how it stands now, and something to its right. */
 @Composable
-internal fun SettingRow(title: String, detail: String, onClick: () -> Unit, right: @Composable () -> Unit = {}) {
+internal fun SettingRow(title: String, detail: String, onClick: (() -> Unit)?, right: @Composable () -> Unit = {}) {
     Column {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).heightIn(min = 64.dp).padding(vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = Type.strong, color = LocalPalette.current.ink)
                 if (detail.isNotEmpty()) Text(detail, style = Type.small, color = LocalPalette.current.soft)

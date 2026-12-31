@@ -66,6 +66,12 @@ android {
     }
 }
 
+// The module knowledge has its add-on to SQLite only for phones too, and gets one for the computer that tests.
+tasks.withType<Test>().configureEach {
+    dependsOn(":modules:knowledge:unpackVecForTests")
+    environment("LD_LIBRARY_PATH", rootDir.resolve("modules/knowledge/build/sqlite-vec-for-tests").path)
+}
+
 dependencies {
     implementation(project(":contracts"))
     rootDir.resolve("modules").listFiles { file -> file.isDirectory }!!.sorted().forEach { implementation(project(":modules:${it.name}")) }
@@ -74,4 +80,5 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.sqlite:sqlite-bundled-jvm:2.7.1") // the module knowledge has its SQLite only for phones
 }

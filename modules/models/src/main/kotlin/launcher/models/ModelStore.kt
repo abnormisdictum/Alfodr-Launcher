@@ -14,7 +14,7 @@ class ModelStore(private val folder: File) {
 
     fun kept(): List<Kept> = Use.entries.mapNotNull { use -> file(use)?.let { Kept(use, it.name, it.walk().filter(File::isFile).sumOf(File::length)) } }
 
-    /** The model for [use]: a file for the AI, a folder of files for speech. */
+    /** The model for [use]: a file for the AI and for searching, a folder of files for speech. */
     fun file(use: Use): File? = File(folder, use.name).listFiles()?.singleOrNull()
 
     fun remove(use: Use) {
@@ -31,21 +31,21 @@ class ModelStore(private val folder: File) {
     /** Copies a file that the person chose on the phone to where a download would be. */
     fun copy(from: InputStream): File = partOf("chosen").also { part -> part.outputStream().use(from::copyTo) }
 
-    /** Takes the whole file [part] in as the model [name], and says what it is for. [print] is the fingerprint it must have, "" when nobody knows. */
-    fun keep(part: File, name: String, print: String): Use {
+    /** Takes the whole file [part] in as the model [name], and says what it is for. [print] is the fingerprint it must have, "" when nobody knows. [wanted] is what the person got it for: a file for the AI looks the same as one for searching. */
+    fun keep(part: File, name: String, print: String, wanted: Use? = null): Use {
         try {
             if (print.isNotEmpty() && printOf(part) != print) throw Problem("The file isn't what its publisher promised, so it was deleted. Please try again.")
-            return place(part, name)
+            return place(part, name, wanted)
         } finally {
             part.delete()
         }
     }
 
-    private fun place(part: File, name: String): Use {
+    private fun place(part: File, name: String, wanted: Use?): Use {
         val new = File(folder, "new").apply { deleteRecursively(); mkdirs() }
         try {
             val use = when (kindOf(part)) {
-                Kind.GGUF -> Use.CHAT.also { if (!part.renameTo(File(new, safe(name)))) throw Problem("The model couldn't be stored.") }
+                Kind.GGUF -> (if (wanted == Use.SEARCH) Use.SEARCH else Use.CHAT).also { if (!part.renameTo(File(new, safe(name)))) throw Problem("The model couldn't be stored.") }
                 Kind.ARCHIVE -> File(new, safe(name)).let { unpack(part, it); useOf(it) }
                 null -> throw Problem("This isn't a model the launcher can use. It takes .gguf files for the AI, and .tar.bz2 files from sherpa-onnx for speech.")
             }

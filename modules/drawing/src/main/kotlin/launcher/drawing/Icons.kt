@@ -18,12 +18,15 @@ internal object Icons {
     val apps = icon("M5 5h.01M12 5h.01M19 5h.01M5 12h.01M12 12h.01M19 12h.01M5 19h.01M12 19h.01M19 19h.01", 3f)
     val new = icon("M12 5v14M5 12h14")
     val down = icon("M6 9l6 6 6-6")
+    val next = icon("M9 5l7 7-7 7")
     val close = icon("M6 6l12 12M18 6L6 18")
     val expand = icon("M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7")
     val wave = icon("M2 12h2q2-9 4 0t4 0t4 0t4 0h2")
 
     val bulb = icon("M9 18h6M10 21h4M8.6 14.6A6 6 0 1 1 15.4 14.6C14.6 15.2 14.5 15.7 14.5 16h-5c0-.3-.1-.8-.9-1.4z")
     val step = icon("M7 3h7l4 4v14H7zM14 3v4h4")
+
+    val warning = icon("M12 4l9 16H3zM12 10v4M12 17h.01")
 
     private fun icon(path: String, width: Float = 1.8f) = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
         .addPath(addPathNodes(path), stroke = SolidColor(Color.Black), strokeLineWidth = width, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()

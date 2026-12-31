@@ -136,6 +136,7 @@ class Upkeep(private val modules: Modules) {
         Use.CHAT -> choices.agent.model
         Use.HEAR -> choices.hearModel
         Use.SPEAK -> choices.speakModel
+        Use.SEARCH -> choices.searchModel
     }
 
     private fun pickModels(models: List<Model>) = choose { it.copy(agents = it.agents.map { agent -> agent.copy(model = pick(agent.model, Use.CHAT, models)) }, hearModel = pick(it.hearModel, Use.HEAR, models), speakModel = pick(it.speakModel, Use.SPEAK, models)) }

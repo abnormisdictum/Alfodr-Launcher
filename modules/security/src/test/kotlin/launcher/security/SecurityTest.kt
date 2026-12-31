@@ -8,9 +8,13 @@ import launcher.contracts.AppTool
 import launcher.contracts.Appointment
 import launcher.contracts.Asks
 import launcher.contracts.Domain
+import launcher.contracts.Passage
 import launcher.contracts.Person
 import launcher.contracts.RunningTimer
+import launcher.contracts.ServerAsks
+import launcher.contracts.ServerTool
 import launcher.contracts.Tool
+import launcher.contracts.ToolServer
 import launcher.contracts.Verdict
 import launcher.contracts.Whose
 import org.junit.Assert.assertEquals
@@ -44,6 +48,17 @@ class SecurityTest {
         assertEquals(Whose.PRIVATE, security.wordsOf(use(looks = true)))
     }
 
+    @Test fun `a tool server's tools need a yes as often as the person chose for that server`() {
+        fun use(asks: ServerAsks, looks: Boolean, vararg values: Pair<String, String>) = Action.UseServerTool(ServerTool(ToolServer("1", asks = asks), "x", "X", Tool("x", ""), looks), mapOf(*values))
+        assertEquals(listOf(Verdict.Ask, Verdict.Ask), listOf(true, false).map { check(use(ServerAsks.ALWAYS, it)) })
+        assertEquals(listOf(Verdict.Go, Verdict.Ask), listOf(true, false).map { check(use(ServerAsks.CHANGES, it)) })
+        assertEquals(listOf(Verdict.Go, Verdict.Go), listOf(true, false).map { check(use(ServerAsks.NEVER, it), words = Whose.PRIVATE) })
+        assertEquals("private words may be on their way out", Verdict.Ask, check(use(ServerAsks.CHANGES, true, "query" to "secret"), words = Whose.PRIVATE))
+        assertEquals("nothing goes out", Verdict.Go, check(use(ServerAsks.CHANGES, true), words = Whose.PRIVATE))
+        assertTrue(check(use(ServerAsks.NEVER, true), locked = true) is Verdict.No)
+        assertEquals("what it says is nobody's order", Whose.STRANGE, security.wordsOf(use(ServerAsks.NEVER, true)))
+    }
+
     @Test fun `does nothing on a locked phone`() {
         assertTrue(check(Action.OpenApp(App("a", "A")), locked = true) is Verdict.No)
     }
@@ -70,6 +85,7 @@ class SecurityTest {
     @Test fun `asks before a model on the server gets private words`() {
         assertEquals(Verdict.Ask, check(Action.TellModel("secret", Domain.CALENDAR, Asks.ONCE_PER_PART), words = Whose.PRIVATE))
         listOf(Action.ListCalendars, Action.FindAppActions("Anna"), Action.NowPlaying).forEach { assertEquals(Whose.PRIVATE, security.wordsOf(it)) }
+        assertEquals("the server has its own collections already", listOf(Whose.OWN, Whose.PRIVATE), listOf("", "id").map { security.wordsOf(Action.SearchKnowledge("rent", found = listOf(Passage("900 euros", "Lease", it)))) })
     }
 
     @Test fun `hides login codes`() {

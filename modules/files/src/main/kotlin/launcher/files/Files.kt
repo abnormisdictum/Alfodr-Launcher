@@ -11,6 +11,7 @@ import java.io.IOException
 import java.io.InputStream
 import launcher.contracts.PickedFile
 import launcher.contracts.Problem
+import launcher.contracts.atMost
 
 /** Handles the single files that the person picks or makes, and the clipboard. It can't look at any other file. */
 class Files(private val context: Context) {
@@ -30,6 +31,9 @@ class Files(private val context: Context) {
 
     fun open(file: PickedFile): InputStream = reaching { context.contentResolver.openInputStream(Uri.parse(file.address)) } ?: throw Problem("That file can't be opened.")
 
+    /** All of [file], if it is no larger than what a phone can read in one go. */
+    fun whole(file: PickedFile): ByteArray = open(file).use { from -> reaching { from.atMost(MOST_BYTES) } } ?: throw Problem("${file.name} is too large: ${MOST_BYTES / 1_000_000} MB at most.")
+
     /** Writes [text] into the [file] that the person made for it. */
     fun save(text: String, file: Uri) = reaching { context.contentResolver.openOutputStream(file, "wt") }?.use { it.write(text.toByteArray()) } ?: throw Problem("That file can't be written.")
 
@@ -41,5 +45,9 @@ class Files(private val context: Context) {
         throw Problem("That file can't be reached.", cause = failure)
     } catch (refused: SecurityException) {
         throw Problem("Android doesn't let the launcher at that file any more. Pick it again.", cause = refused)
+    }
+
+    private companion object {
+        const val MOST_BYTES = 30_000_000
     }
 }

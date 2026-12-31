@@ -45,7 +45,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1) + CoroutineExceptionHandler { _, fault -> unexpected(fault) })
     private val upkeep = Upkeep(modules)
     private val phone = SwitchedPhone(android, { modules.settings.use { it.read() }.switches }, { access, on -> upkeep.choose { it.copy(switches = it.switches + (access to on)) } }, { modules.decidedElsewhere }) { access -> modules.communication.use { it.confirm(question(access)) } }
-    private val keeper = ModelKeeper(modules, phone)
+    private val keeper = ModelKeeper(modules, phone) { documents.read() }
     private val voice = Voice(modules, phone, scope, { upkeep.needModel(Use.HEAR) })
     private val widgets = WidgetKeeper(modules, phone, upkeep)
     private val background = BackgroundKeeper(modules, phone, upkeep)
@@ -53,9 +53,11 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private val phrases = PhraseKeeper(modules, upkeep, view)
     private val agents = AgentKeeper(upkeep, view)
     private val memories = MemoryKeeper(modules, phone, upkeep, view) { run(it) }
+    private val documents = KnowledgeKeeper(modules, phone, upkeep, view) { run(it) }
+    private val servers = ServerKeeper(modules, upkeep, view)
     private val calls = CallKeeper(modules, phone, voice, view)
     private val consent = Consent(modules, voice)
-    private val turn = Turn(modules, phone, Doer(modules, phone, consent, upkeep, memories), upkeep, phrases, memories)
+    private val turn = Turn(modules, phone, Doer(modules, phone, consent, upkeep, memories, documents), upkeep, phrases, memories, documents)
 
     /** The request being answered. There is one at a time: a new one ends it. */
     private var request: Job? = null
@@ -89,7 +91,9 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { upkeep.loadChoices(); keepSwitches(); if (!view.value.choices.setUp) go(Page.SETUP) }
         run { view.map(::state).distinctUntilChanged().collect(modules::detail) }
         run { modules.timers.use { it.restore(System.currentTimeMillis()) } }
+        run { servers.show() }
         run { memories.show() }
+        run { documents.show(); documents.read() }
         run { upkeep.scanApps() }
         run { modules.scanner.use { scanner -> scanner.watch { run { upkeep.scanApps() }; run { calls.follow() }; run { borrowTools() } } } }
         run { borrowTools() }
@@ -115,6 +119,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         run { upkeep.scanDaily() }
         run { upkeep.refresh() }
         run { memories.refresh() }
+        run { documents.refresh() }
     }
 
     /** Another app says that something changed in it. */
@@ -218,7 +223,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.Go -> run { go(event.page) }
             is Event.AnswerRing -> run { view.value.ringing?.let { answerCall(it.caller, HeardAnswer(event.answer)) } }
             is Event.Announce -> run { upkeep.choose { it.copy(sayWho = event.who) } }
-            Event.NewChat -> run { request?.cancelAndJoin(); view.update { it.copy(learned = null) }; turn.startAnew() }
+            Event.NewChat -> run { request?.cancelAndJoin(); view.update { it.copy(learned = null, found = emptyList()) }; turn.startAnew() }
             Event.ReadNotice -> notice("")
             Event.CloseBubble -> run { stop(); leaveCall(); leaveBubble() }
             Event.ComeBack -> run { phone.show() }
@@ -239,12 +244,30 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
             is Event.OpenAgent -> run { agents.open(event.agent); go(Page.AGENT) }
             is Event.KeepAgent -> run { meet { agents.keep(event.agent) } }
             is Event.DropAgent -> run { meet { agents.drop(event.agent) }; go(Page.AGENTS) }
+            is Event.OpenToolServer -> run { servers.open(event.server); go(if (event.server == null) Page.EDIT_SERVER else Page.TOOL_SERVER) }
+            is Event.ReachToolServer -> run { notice(""); servers.reach(event.server); if (view.value.page == Page.EDIT_SERVER) go(Page.TOOL_SERVER) }
+            is Event.KeepToolServer -> run { servers.keep(event.server) }
+            is Event.DropToolServer -> run { servers.drop(event.server); go(Page.TOOL_SERVERS) }
             is Event.OpenNote -> run { memories.open(event.note); go(Page.NOTE) }
             is Event.KeepNote -> run { memories.keep(event.note); go(Page.MEMORY) }
             is Event.DropNote -> run { memories.forget(event.note); if (view.value.page == Page.NOTE) go(Page.MEMORY) }
             is Event.SyncMemory -> run { notice(""); memories.share(event.on) }
             Event.ExportMemory -> run { notice(if (memories.export()) "Your file is written." else "") }
             Event.ClearMemory -> run { notice(""); memories.clear() }
+            is Event.NewCollection -> run { documents.collect(event.name); go(Page.COLLECTION) }
+            is Event.OpenCollection -> run { documents.open(event.collection); go(Page.COLLECTION) }
+            is Event.RenameCollection -> run { notice(""); documents.rename(event.collection, event.name) }
+            is Event.DropCollection -> run { documents.drop(event.collection); go(Page.KNOWLEDGE) }
+            is Event.ShowDocument -> run { documents.open(event.id); go(Page.DOCUMENT) }
+            is Event.KeepDocument -> run { documents.change(event.document, event.text); go(Page.COLLECTION) }
+            is Event.DropDocument -> run { documents.drop(event.document); go(Page.COLLECTION) }
+            is Event.AddFile -> run { notice(""); if (documents.addFile(event.document)) go(Page.COLLECTION) }
+            is Event.AddPage -> run { notice(""); documents.addPage(event.address, event.collection); go(Page.COLLECTION) }
+            is Event.FetchAgain -> run { notice(""); documents.fetchAgain(event.document); go(Page.COLLECTION) }
+            is Event.FindMeaning -> run { documents.findMeaning(event.on) }
+            is Event.LetRead -> run { documents.letRead(event.model) }
+            Event.ReadAgain -> run { documents.readAgain() }
+            Event.ClearKnowledge -> run { notice(""); documents.clear(); notice("Your documents are deleted from this phone.") }
             is Event.Allow -> run { allow(event.access, event.on) }
             is Event.OpenSettings -> run { modules.phoneSettings.use { it.open(event.page) } }
             Event.BecomeHome -> run { phone.becomeHome(); view.update { it.copy(isHome = phone.isHome) } }
@@ -273,7 +296,14 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         Page.HOME, Page.DRAWER, Page.SETTINGS, Page.SETUP, Page.WIDGETS -> Page.HOME
         Page.ADD_WIDGET -> Page.WIDGETS
         Page.AGENT -> Page.AGENTS
-        Page.AGENT_TOOLS -> Page.AGENT
+        Page.AGENT_TOOLS, Page.AGENT_KNOWLEDGE -> Page.AGENT
+        Page.AGENT_SERVER -> Page.AGENT_TOOLS
+        Page.TOOL_SERVER -> Page.TOOL_SERVERS
+        Page.EDIT_SERVER -> if (view.value.choices.toolServers.any { it.id == view.value.toolServer?.id }) Page.TOOL_SERVER else Page.TOOL_SERVERS
+        Page.SERVER_TOOLS -> Page.TOOL_SERVER
+        Page.COLLECTION, Page.KNOWLEDGE_SETTINGS -> Page.KNOWLEDGE
+        Page.DOCUMENT, Page.WEB_PAGE -> Page.COLLECTION
+        Page.SEARCH_MODEL -> Page.KNOWLEDGE_SETTINGS
         Page.NOTE, Page.MEMORY_SETTINGS -> Page.MEMORY
         Page.COMMAND -> Page.PHRASES
         Page.PHRASE -> if (view.value.phraseDesk.command == null) Page.PHRASES else Page.COMMAND
@@ -286,7 +316,8 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         val visits = if (to == Page.CONNECTIONS) modules.connection.use { it.visits() } else emptyList()
         if (to in MODEL_PAGES) { run { keeper.look() }; if (view.value.choices.server != null) run { upkeep.checkServer() } }
         if (to == Page.AGENT_TOOLS) run { borrowTools() }
-        if (to == Page.UPDATES || to == Page.BACKGROUND || to == Page.MEMORY || to == Page.MEMORY_SETTINGS || view.value.page == Page.LOG) notice("")
+        if (to == Page.KNOWLEDGE || to == Page.AGENT_KNOWLEDGE) run { documents.lookOnServer() }
+        if (to in CLEAN_PAGES || view.value.page == Page.LOG) notice("")
         if (to == Page.LOG) run { showLog() }
         if (to == Page.PHRASES) phrases.show()
         if (to == Page.CALENDARS) run { showCalendars() }
@@ -411,7 +442,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
     private suspend fun choose(choices: Choices) {
         val before = view.value.choices.wake
         val theme = view.value.choices.theme
-        upkeep.choose { now -> choices.copy(server = now.server, projectId = now.projectId, agents = now.agents, agentId = now.agentId, syncsMemory = now.syncsMemory) }
+        upkeep.choose { now -> choices.copy(server = now.server, toolServers = now.toolServers, projectId = now.projectId, agents = now.agents, agentId = now.agentId, syncsMemory = now.syncsMemory, findsMeaning = now.findsMeaning, serverReads = now.serverReads, searchModel = now.searchModel) }
         if (choices.theme != theme) upkeep.shareTheme()
         if (choices.wake == before) return
         if (choices.wake != Wake.NEVER) phone.allow(Access.MICROPHONE)
@@ -454,7 +485,7 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
         announcing?.cancel()
         request?.cancelAndJoin()
         request = run {
-            view.update { it.copy(page = Page.HOME, notice = "", doing = "One moment", learned = null) }
+            view.update { it.copy(page = Page.HOME, notice = "", doing = "One moment", learned = null, found = emptyList()) }
             try { work() } finally { view.update { it.copy(doing = "", writing = "", thinking = emptyList()) } }
         }
     }
@@ -494,7 +525,10 @@ class Orchestrator(private val modules: Modules, private val view: MutableStateF
 
     private companion object {
         /** The pages that have models to choose from. */
-        val MODEL_PAGES = setOf(Page.TALKING, Page.AGENTS, Page.AGENT)
+        val MODEL_PAGES = setOf(Page.TALKING, Page.AGENTS, Page.AGENT, Page.KNOWLEDGE_SETTINGS, Page.SEARCH_MODEL)
+
+        /** The pages that show what went wrong on them, and nothing from before. */
+        val CLEAN_PAGES = setOf(Page.UPDATES, Page.BACKGROUND, Page.MEMORY, Page.MEMORY_SETTINGS, Page.KNOWLEDGE, Page.COLLECTION, Page.DOCUMENT, Page.WEB_PAGE, Page.KNOWLEDGE_SETTINGS, Page.SEARCH_MODEL, Page.TOOL_SERVERS, Page.TOOL_SERVER, Page.EDIT_SERVER)
 
         const val MOST_PINNED = 4
         const val REST_MS = 5_000L
