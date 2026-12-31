@@ -72,13 +72,13 @@ internal val FILE_TOOLS = listOf(
 /** Only real web pages: other addresses could make apps do things. */
 private fun webAddress(said: String): String = said.takeIf { Regex("(?i)https?://[^\\s/]+\\S*").matches(it) } ?: throw Problem("The address must begin with https://.")
 
-/** What only the server or the launcher itself does. An agent has its own ways to search, remember and translate. */
+/** What only the server or the launcher itself does. */
 internal val OWN_TOOLS = listOf(
     Offer(Tool("search_web", "Open a web search in the user's browser. Only when the user asks for the browser or for a web search: you don't see the results. Answer questions yourself.", mapOf("words" to "What to search for")), null, basic = true) { Action.SearchWeb(need("words")) },
     Offer(Tool("search_knowledge", "Search the user's own documents. Use it for questions about their life, home and papers.", mapOf("words" to "What to look for")), null, basic = true) { Action.SearchKnowledge(need("words")) },
     Offer(Tool("translate", "Translate text and show it to the user.", mapOf("text" to "", "language" to "to translate into, in English")), null, basic = true) { Action.Translate(need("text"), need("language")) },
     Offer(Tool("remember", "Remember something about the user for later chats.", mapOf("note" to "One short sentence")), null, basic = true) { Action.Remember(need("note")) },
-    Offer(Tool(SEARCH, "Get more tools for one part of the phone. Use it when no other tool fits.", mapOf("domain" to listed<Domain>())), null, basic = true) { Action.SearchTools(areaNamed(need("domain")) ?: oneOf("domain")) },
+    Offer(Tool(SEARCH, "Get more tools for one part of the phone. Use it when no other tool fits.", mapOf("domain" to listed<Domain>())), null, basic = true) { Action.SearchTools(oneOf("domain")) },
 )
 
 /** Offered apart from all others, as it only makes sense while a conversation goes on by itself. */

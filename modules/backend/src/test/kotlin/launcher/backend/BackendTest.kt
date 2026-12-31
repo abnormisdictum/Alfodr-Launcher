@@ -2,6 +2,7 @@ package launcher.backend
 
 import java.io.InputStream
 import kotlinx.coroutines.runBlocking
+import launcher.contracts.Attachment
 import launcher.contracts.Line
 import launcher.contracts.Message
 import launcher.contracts.Model
@@ -222,6 +223,14 @@ class BackendTest {
     @Test fun `makes the Launcher project when there is none`() = runBlocking {
         val wire = wire("GET /api/chats/projects" to """{"projects":[]}""", "POST /api/chats/projects" to """{"id":"new"}""")
         assertEquals("new", Library(wire).project("gone"))
+    }
+
+    @Test fun `sends pictures inside the message, and words alone as they are`() {
+        val messages = chatRequest("m", listOf(Message(Role.USER, "Hi"), Message(Role.USER, "Look", pictures = listOf(Attachment("a.jpg", "image/jpeg", "cat".toByteArray())))), emptyList()).getJSONArray("messages")
+        assertEquals("Hi", messages.getJSONObject(0).getString("content"))
+        val parts = messages.getJSONObject(1).getJSONArray("content")
+        assertEquals(listOf("text", "image_url"), listOf(0, 1).map { parts.getJSONObject(it).getString("type") })
+        assertEquals("data:image/jpeg;base64,Y2F0", parts.getJSONObject(1).getJSONObject("image_url").getString("url"))
     }
 
     @Test fun `copies a chat and puts it in the project`() = runBlocking {

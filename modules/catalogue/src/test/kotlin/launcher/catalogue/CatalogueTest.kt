@@ -122,10 +122,11 @@ class CatalogueTest {
         fun names(domain: Domain, allowed: Set<Access> = all) = catalogue.tools(domain, allowed).map { it.name }
         assertEquals(listOf("send_sms", "write_in_app", "read_sms", "write_group_message", "send_attachment"), names(Domain.MESSAGES))
         assertEquals(listOf("send_sms", "write_in_app", "write_group_message", "send_attachment"), names(Domain.MESSAGES, all - Access.READ_TEXTS))
-        assertTrue(Domain.NOTIFICATIONS !in catalogue.domains(all - Access.NOTIFICATIONS))
-        assertEquals(Domain.entries, catalogue.domains(all))
+        assertTrue(names(Domain.NOTIFICATIONS, all - Access.NOTIFICATIONS).isEmpty())
+        assertTrue(Domain.entries.all { names(it).isNotEmpty() })
         assertEquals(Domain.CALLS, catalogue.domainOf(ToolCall("1", "missed_calls", emptyMap())))
         assertEquals(Action.SearchTools(Domain.CLOCK), catalogue.action(ToolCall("1", "search_phone_tools", mapOf("domain" to "clock"))))
+        assertThrows("a part of the phone is no tool", Problem::class.java) { catalogue.action(ToolCall("1", "clock", emptyMap())) }
     }
 
     @Test fun `a model gets the tools of the domains it found, and no name twice`() {

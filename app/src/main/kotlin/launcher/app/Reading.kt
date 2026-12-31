@@ -27,7 +27,7 @@ import launcher.contracts.Problem
 import launcher.contracts.WholeMail
 
 /** Reads what is on the phone, and tells it in words. Login codes are hidden here, before anything else sees them. */
-class Reading(private val modules: Modules, private val phone: Phone, private val shelf: Shelf) {
+class Reading(private val modules: Modules, private val phone: Phone, private val shelf: Shelf, private val upkeep: Upkeep) {
 
     suspend fun texts(asked: Action.ReadTexts): String {
         phone.need(Access.READ_TEXTS)
@@ -60,17 +60,17 @@ class Reading(private val modules: Modules, private val phone: Phone, private va
         return if (lines.isEmpty()) "No mail fits." else lines.joinToString("\n") + "\nThese are only the first words. read_mail gives all of a mail, by its id."
     }
 
-    /** [asked] with what the mail says. An agent also gets pictures of a mail that is only a web page, if the person switched that on. A login code can't be hidden in a picture, so a mail with one is only told in words. */
+    /** [asked] with what the mail says. An AI on the server also gets pictures of a mail that is only a web page, if the person switched that on. A login code can't be hidden in a picture, so a mail with one is only told in words. */
     suspend fun wholeMail(asked: Action.ReadWholeMail): Action.ReadWholeMail {
         phone.need(Access.MAILDROID)
         val mail = shelf.get<Mail>(asked.id)
         val whole = modules.maildroid.useAside { it.read(mail) }
         val said = inWords(mail, whole)
         val text = modules.security.use { it.hideCodes(said) }
-        if (!whole.isPage || Access.MAIL_PICTURES !in phone.granted || modules.settings.use { it.read() }.agent == null) return asked.copy(text = text)
+        if (!whole.isPage || Access.MAIL_PICTURES !in phone.granted || upkeep.thinksHere()) return asked.copy(text = text)
         if (text != said) return asked.copy(text = "$text\n(There are no pictures of this mail, because it has a login code.)")
         return try {
-            asked.copy(text = "$text\n(This mail is a web page. Pictures of it, from the top down, come with this message.)", pictures = picturesOf(mail))
+            asked.copy(text = "$text\n(This mail is a web page. Pictures of it, from the top down, come after this.)", pictures = picturesOf(mail))
         } catch (none: Problem) {
             asked.copy(text = "$text\n(This mail is a web page, and there is no picture of it. ${none.message})")
         }

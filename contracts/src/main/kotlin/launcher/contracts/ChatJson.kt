@@ -1,5 +1,6 @@
 package launcher.contracts
 
+import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -7,11 +8,17 @@ import org.json.JSONObject
 /** Messages and tools as JSON, the way OpenAI's chat completions have them. The server and the phone's engine both read it. */
 
 fun json(message: Message): JSONObject {
-    val json = JSONObject().put("role", message.role.name.lowercase()).put("content", message.text)
+    val json = JSONObject().put("role", message.role.name.lowercase()).put("content", if (message.pictures.isEmpty()) message.text else withPictures(message))
     if (message.answers.isNotEmpty()) json.put("tool_call_id", message.answers)
     if (message.calls.isNotEmpty()) json.put("tool_calls", JSONArray(message.calls.map(::json)))
     return json
 }
+
+private fun withPictures(message: Message) = JSONArray(listOf(JSONObject().put("type", "text").put("text", message.text)) + message.pictures.map(::json))
+
+/** The picture itself is in its address, so that nobody has to fetch it. */
+private fun json(picture: Attachment) = JSONObject().put("type", "image_url")
+    .put("image_url", JSONObject().put("url", "data:${picture.type};base64," + Base64.getEncoder().encodeToString(picture.content)))
 
 private fun json(call: ToolCall) = JSONObject().put("id", call.id).put("type", "function")
     .put("function", JSONObject().put("name", call.tool).put("arguments", JSONObject(call.values).toString()))

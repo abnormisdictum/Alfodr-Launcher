@@ -55,8 +55,7 @@ fun question(action: Action): Card.Confirm = when (action) {
     is Action.SnoozeNotification -> Card.Confirm("Hide this notification for ${length(action.minutes * 60)}?", listOf(action.alert?.from.orEmpty() to action.alert?.text.orEmpty(), "App" to action.alert?.app.orEmpty()), "Hide it", "Don't")
     is Action.CopyText -> Card.Confirm("Copy this?", listOf("Text" to action.text, "Then" to "It replaces what you copied before"), "Copy", "Don't")
     is Action.UseAppTool -> Card.Confirm("${action.tool.title}?", shown(action.values) + ("App" to action.tool.app.label), "Yes", "No")
-    is Action.AskAgent -> Card.Confirm("Give this to your agent?", pictures(action.pictures.size) + listOf("On your server" to action.text) + fromNowOn("Your agent", action.about, action.asks), "Give it", "Don't")
-    is Action.TellModel -> Card.Confirm("Give this to your AI?", listOf("On your server" to action.text) + fromNowOn("Your AI", action.about, action.asks), "Give it", "Don't")
+    is Action.TellModel -> Card.Confirm("Give this to your AI?", pictures(action.pictures.size) + listOf("On your server" to action.text) + fromNowOn(action.about, action.asks), "Give it", "Don't")
     else -> Card.Confirm("Do this?", listOf("What" to doing(action)), "Yes", "No")
 }
 
@@ -95,12 +94,12 @@ private fun sim(sim: Sim?) = if (sim == null) emptyList() else listOf("SIM card"
 private fun pictures(count: Int) = optional("Pictures" to when (count) { 0 -> ""; 1 -> "One, of the email"; else -> "$count, of the email" })
 
 /** A yes counts for the whole chat, so that has to be said with the question. */
-private fun fromNowOn(who: String, about: Domain?, asks: Asks): List<Pair<String, String>> {
+private fun fromNowOn(about: Domain?, asks: Asks): List<Pair<String, String>> {
     if (about == null) return emptyList()
     return when (asks) {
         Asks.EVERY_TIME -> emptyList()
-        Asks.ONCE_PER_PART -> listOf("In this chat" to "$who may then read more of your ${about.name.lowercase()} without asking again.")
-        Asks.ONCE_PER_CHAT -> listOf("In this chat" to "$who may then read anything on the phone that you allowed the launcher, without asking again.")
+        Asks.ONCE_PER_PART -> listOf("In this chat" to "Your AI may then read more of your ${about.name.lowercase()} without asking again.")
+        Asks.ONCE_PER_CHAT -> listOf("In this chat" to "Your AI may then read anything on the phone that you allowed the launcher, without asking again.")
     }
 }
 
@@ -192,7 +191,6 @@ fun doing(action: Action): String = when (action) {
     is Action.SearchTools -> "Looking at what the phone can do"
     is Action.FindApp -> "Looking through your apps"
     is Action.SearchKnowledge -> "Searching Knowledge"
-    is Action.AskAgent -> "Your agent is working on it"
     is Action.TellModel -> "Your AI is reading it"
     is Action.FindAppActions -> "Looking through your apps"
 }

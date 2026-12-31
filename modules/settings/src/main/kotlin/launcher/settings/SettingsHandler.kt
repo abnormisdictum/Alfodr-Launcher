@@ -3,7 +3,6 @@ package launcher.settings
 import android.content.Context
 import android.content.SharedPreferences
 import launcher.contracts.Access
-import launcher.contracts.Agent
 import launcher.contracts.Asks
 import launcher.contracts.Blank
 import launcher.contracts.Choices
@@ -26,6 +25,8 @@ import org.json.JSONObject
 class SettingsHandler internal constructor(private val store: SharedPreferences, private val lock: (String) -> String, private val open: (String) -> String) {
 
     constructor(context: Context) : this(context.getSharedPreferences("choices", Context.MODE_PRIVATE), Vault()::lock, Vault()::open)
+
+    init { if (store.contains("agentOpening")) leaveAgent() }
 
     fun read(): Choices = Choices(
         server = server(),
@@ -53,10 +54,6 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         saveCommands = store.getBoolean("saveCommands", false),
         calendarsOff = text("calendarsOff").split(' ').mapNotNull(String::toLongOrNull).toSet(),
         calendarToFill = text("calendarToFill").toLongOrNull(),
-        agent = text("agent").ifEmpty { null }?.let { Agent(it, text("agentName"), text("agentProject")) },
-        agentOpening = text("agentOpening"),
-        agentChat = text("agentTalk"),
-        agentChatAt = store.getLong("agentChatAt", 0),
         switches = Access.entries.filter { store.contains("may.$it") }.associateWith { store.getBoolean("may.$it", false) },
         asks = Asks.entries.find { it.name == text("asks") } ?: Choices().asks,
         habits = habits(),
@@ -100,12 +97,6 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putBoolean("saveCommands", choices.saveCommands)
         putString("calendarsOff", choices.calendarsOff.joinToString(" "))
         putString("calendarToFill", choices.calendarToFill?.toString())
-        putString("agent", choices.agent?.id)
-        putString("agentName", choices.agent?.name)
-        putString("agentProject", choices.agent?.project)
-        putString("agentOpening", choices.agentOpening)
-        putString("agentTalk", choices.agentChat)
-        putLong("agentChatAt", choices.agentChatAt)
         choices.switches.forEach { (access, on) -> putBoolean("may.$access", on) }
         putString("asks", choices.asks.name)
         putString("habits", JSONArray(choices.habits.map { JSONArray(listOf(it.key, it.about, it.id, it.label)) }).toString())
@@ -119,6 +110,14 @@ class SettingsHandler internal constructor(private val store: SharedPreferences,
         putBoolean("verbose", choices.verbose)
         putInt("lookEvery", choices.lookEvery)
         putLong("nextLook", choices.nextLook)
+        apply()
+    }
+
+    /** Until version 0.2.17, an agent on the server could be the assistant. What the person wrote for it goes to their wishes. While it was chosen, the phone's model only stepped in for it, and that stays so. */
+    private fun leaveAgent() = store.edit().run {
+        putString("wishes", listOf(text("agentOpening"), text("wishes")).filter(String::isNotEmpty).joinToString("\n"))
+        if (text("agent").isNotEmpty() && phoneUse(Use.CHAT) == PhoneUse.ALWAYS) putString("phoneUse.${Use.CHAT}", PhoneUse.WHEN_AWAY.name)
+        listOf("agent", "agentName", "agentProject", "agentOpening", "agentTalk", "agentChatAt").forEach(::remove)
         apply()
     }
 

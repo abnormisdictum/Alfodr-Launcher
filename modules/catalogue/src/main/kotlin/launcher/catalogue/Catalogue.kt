@@ -29,9 +29,6 @@ class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = Loca
     /** What there is for one part of the phone. */
     fun tools(domain: Domain, allowed: Set<Access>): List<Tool> = (offers.of(domain, allowed).map(::best) + lent().filter { it.domain == domain }.map(AppTool::tool)).distinctBy(Tool::name)
 
-    /** The parts of the phone that have any tool. */
-    fun domains(allowed: Set<Access>): List<Domain> = Domain.entries.filter { tools(it, allowed).isNotEmpty() }
-
     /** The part of the phone that [call] is about, if any. */
     fun domainOf(call: ToolCall): Domain? = lentAs(call.tool)?.domain ?: offers.domainOf(call.tool)
 

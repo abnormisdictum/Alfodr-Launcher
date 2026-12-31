@@ -32,14 +32,14 @@ class PhoneMind(private val context: Context, onStart: (String) -> Unit, private
 
     override val onPhone get() = true
 
-    /** Its models are told not to think aloud, as that takes a phone too long: there are no thoughts to hear. */
+    /** Its models are told not to think aloud, as that takes a phone too long: there are no thoughts to hear. They can't see pictures either. */
     override suspend fun answer(messages: List<Message>, tools: List<Tool>, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): Message {
         val file = chosen(Use.CHAT).also(::checkFits)
         val listener = object : IWords.Stub() {
             override fun words(text: ByteArray) { text.decodeToString().let { if (!it.startsWith("{")) onWords(it) } }
         }
         val request = requests.incrementAndGet()
-        val answer = thinker.use { it.whileWanted(request) { ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { open -> it.answer(request, file.path, open, bytes(messages.map(::json)), bytes(tools.map(::json)), listener) } } }
+        val answer = thinker.use { it.whileWanted(request) { ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { open -> it.answer(request, file.path, open, bytes(messages.map { json(it.copy(pictures = emptyList())) }), bytes(tools.map(::json)), listener) } } }
         return readAnswer(answer.decodeToString(), tools)
     }
 

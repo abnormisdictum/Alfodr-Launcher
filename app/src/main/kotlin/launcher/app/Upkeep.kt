@@ -76,7 +76,7 @@ class Upkeep(private val modules: Modules) {
     /** Takes [server] as the one server from now on and looks what it has. What belonged to another server is forgotten. */
     suspend fun connect(server: Server) {
         if (server.address != modules.settings.use { it.read() }.server?.address) modules.chats.use { it.forgetServer() }
-        choose { if (it.server?.address == server.address) it.copy(server = server) else it.copy(server = server, projectId = "", chatModel = "", hearModel = "", speakModel = "", voice = "", agent = null, agentChat = "") }
+        choose { if (it.server?.address == server.address) it.copy(server = server) else it.copy(server = server, projectId = "", chatModel = "", hearModel = "", speakModel = "", voice = "") }
         checkServer()
     }
 
@@ -88,7 +88,7 @@ class Upkeep(private val modules: Modules) {
             pickModels(models)
             val voices = modules.library.use { it.voices(models) }
             choose { if (it.voice.isEmpty()) it.copy(voice = voices.firstFor(it.speakModel)) else it }
-            ServerCheck(models = models, voices = voices, agents = modules.agents.use { it.all() })
+            ServerCheck(models = models, voices = voices)
         } catch (problem: Problem) {
             ServerCheck(problem = problem.message)
         }
@@ -170,7 +170,7 @@ class Upkeep(private val modules: Modules) {
     /** Copies [chat] into the chat on the server it belongs to. LocalAI can't add to a chat, so a longer one takes its place. */
     private suspend fun copy(chat: Chat) {
         val choices = modules.settings.use { it.read() }
-        val lines = chat.lines.filter { !it.onServer && (choices.saveCommands || !it.command) }
+        val lines = chat.lines.filter { choices.saveCommands || !it.command }
         if (lines.isNotEmpty()) {
             val before = modules.chats.use { chats -> chats.onServer()?.takeIf { chats.belong(lines, it, choices.chatMinutes) } }?.takeIf { there -> modules.library.use { it.isUntouched(there.id) } }
             val all = before?.lines.orEmpty() + lines
