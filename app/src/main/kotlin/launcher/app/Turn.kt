@@ -4,7 +4,6 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import launcher.contracts.Action
-import launcher.contracts.Agent
 import launcher.contracts.Asks
 import launcher.contracts.Chat
 import launcher.contracts.Domain
@@ -18,15 +17,10 @@ import launcher.contracts.Thought
 import launcher.contracts.ToolCall
 import launcher.contracts.Use
 import launcher.contracts.Whose
-import launcher.contracts.agent
-import launcher.contracts.standIn
 
 /** One request, from the words to the answer: what fits a fixed phrase is done at once, anything else goes to the AI with the tools of this phone. */
 class Turn(private val modules: Modules, private val phone: Phone, private val doer: Doer, private val upkeep: Upkeep, private val phrases: PhraseKeeper) {
     private var chat: Chat? = null
-
-    /** Who answers: the agent that the person chose, or the one that steps in for it. */
-    private var answering = Agent("")
 
     /** Whether the person wished to end the conversation in the latest request. */
     var over = false
@@ -56,18 +50,13 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     /** What the AI thinks about this request; null when the person doesn't want to see that. */
     private var thinking: Thinking? = null
 
-    /** Shows the conversation going on, or none after ten quiet minutes and with another agent. */
+    /** Shows the conversation going on, or none after ten quiet minutes. */
     fun show() {
-        val with = chosen().talker
-        val now = modules.chats.use { it.current(System.currentTimeMillis(), with) }
-        if (chat?.with != with || chat?.lines?.isNotEmpty() == true) keep(now)
+        val now = modules.chats.use { it.current(System.currentTimeMillis()) }
+        if (chat == null || chat?.lines?.isNotEmpty() == true) keep(now)
     }
 
-    fun startAnew() = keep(newChat())
-
-    private fun newChat() = chosen().talker.let { with -> modules.chats.use { it.new(with) } }
-
-    private fun chosen() = modules.settings.use { it.read() }.agent
+    fun startAnew() = keep(modules.chats.use { it.new() })
 
     /** Shows all of the conversation, also an answer that was held back until its voice began. */
     fun reveal() {
@@ -84,7 +73,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         modules.detail(if (action != null) "A simple command: ${action.javaClass.simpleName}" else "A request for the AI")
         add(mine = true, words, command)
         this.held = held
-        thinking = if (chosen().showThinking) Thinking(::showThoughts) else null
+        thinking = if (modules.settings.use { it.read() }.showThinking) Thinking(::showThoughts) else null
         val answer = if (action != null) Shelf.unmarked(perform(action, aloud, Whose.OWN).text) else think(aloud)
         add(mine = false, answer, command, thinking)
         return answer
@@ -124,7 +113,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     /** Tells the AI, with the person's latest words, what they switched on or off in other apps since it last heard of it. */
     private suspend fun tellChanges() {
         upkeep.renewTools()
-        val now = modules.lent?.filter { it.app.id !in answering.off }?.associate { it.tool.name to it.on } ?: return
+        val now = modules.lent?.associate { it.tool.name to it.on } ?: return
         val before = known.also { known = now } ?: return
         val (allowed, denied) = now.filter { (name, on) -> on != (before[name] ?: false) }.keys.partition(now::getValue)
         if (allowed.isEmpty() && denied.isEmpty()) return
@@ -138,12 +127,11 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     /** Lets the AI answer, and does what it asks for in between, a few times at most. */
     private suspend fun think(aloud: Boolean): String {
         upkeep.needModel(Use.CHAT)
-        answering = chosen()
         tellChanges()
         refused.clear()
         val steps = mutableListOf<Message>()
         repeat(MOST_STEPS) {
-            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> modules.detail("Thinking on the ${if (mind.onPhone) "phone" else "server"}"); answering = agentOn(mind); showWho(mind); mind.answer(prompt(mind) + steps, tools(mind, aloud), { thinking?.hears(it) }, ::showWriting) } }
+            val reply = modules.router.use { router -> router.ask(Use.CHAT) { mind -> modules.detail("Thinking on the ${if (mind.onPhone) "phone" else "server"}"); showWho(mind); mind.answer(prompt(mind) + steps, tools(mind, aloud), { thinking?.hears(it) }, ::showWriting) } }
             showWriting("")
             if (reply.calls.isEmpty()) return reply.text.ifBlank { throw Problem("The AI gave no answer. Please try again.") }
             if (reply.calls.all { it.tool == END_CONVERSATION }) return goodbye(reply.text)
@@ -154,15 +142,11 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         throw Problem("That took too many steps. Try asking for one thing at a time.")
     }
 
-    /** On the phone, another agent may step in for the chosen one, with its own instructions and tools. */
-    private fun agentOn(mind: Mind): Agent = modules.settings.use { it.read() }.run { if (mind.onPhone && !agent.onPhone) standIn ?: agent else agent }
-
     /** What the AI is told came of its [call]. What goes wrong is told too, so that it can say so or try another way. */
     private suspend fun result(call: ToolCall, aloud: Boolean): Outcome = refused[call.tool to call.values]?.also { modules.detail("${call.tool} was refused already") } ?: try {
         modules.detail("The AI wants ${call.tool} with ${call.values.keys}")
         thinking?.does(stepOf(call))
         val action = actionOf(call)
-        if (!mayUse(call, action)) return Outcome("Access denied. The user has not allowed you ${call.tool}${if (action is Action.SearchTools) " for this part of the phone" else ""}. Do not try again or look for another way. Tell the user.", refused = true).also { refused[call.tool to call.values] = it }
         val outcome = perform(action, aloud, maxOf(takenIn, Whose.AI))
         if (outcome.refused) refused[call.tool to call.values] = outcome
         val told = if (action is Action.SearchTools) Outcome(opened(action.domain) + outcome.text) else outcome
@@ -172,15 +156,10 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         toldTo(call, Outcome("Not done: ${wrong.message}", whoseWords(wrong)), aloud)
     }
 
-    /** An AI may ask for a tool that it was never given, so what the person switched off for the agent is denied here too. */
-    private fun mayUse(call: ToolCall, action: Action): Boolean = modules.catalogue.use { all ->
-        all.sourceOf(call.tool) !in answering.off && (action !is Action.SearchTools || answering.off.isEmpty() || all.tools(action.domain, phone.offered, answering.off).isNotEmpty())
-    }
-
     /** Gives the AI the tools for [domain] from now on, and tells it which: "Done" would sound as if the person's wish were. */
     private fun opened(domain: Domain): String {
         found = found + domain
-        return "Nothing is done yet. You can call these now: ${modules.catalogue.use { it.tools(domain, phone.offered, answering.off) }.joinToString { it.name }}.\n"
+        return "Nothing is done yet. You can call these now: ${modules.catalogue.use { it.tools(domain, phone.offered) }.joinToString { it.name }}.\n"
     }
 
     /** What the model gets of [outcome], which came of its [call]: private words and pictures go to the server only after a yes. Apps that ask the person themselves have seen to that. */
@@ -196,7 +175,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     private fun whoseWords(wrong: Problem) = if (wrong.secret) Whose.PRIVATE else Whose.OWN
 
     /** The small models on the phone choose worse the more tools they have, so they don't get the one for the end. */
-    private fun tools(mind: Mind, aloud: Boolean) = modules.catalogue.use { it.tools(small = mind.onPhone, phone.offered, found, answering.off) + if (goesOn(aloud) && !mind.onPhone) listOf(it.endingTool()) else emptyList() }
+    private fun tools(mind: Mind, aloud: Boolean) = modules.catalogue.use { it.tools(small = mind.onPhone, phone.offered, found) + if (goesOn(aloud) && !mind.onPhone) listOf(it.endingTool()) else emptyList() }
 
     /** Whether the launcher listens again after this answer. */
     private fun goesOn(aloud: Boolean) = aloud && modules.settings.use { it.read() }.keepListening
@@ -212,7 +191,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     private fun prompt(mind: Mind): List<Message> {
         if (!mind.onPhone) return listOf(instructions()) + history(MOST_LINES).map { if (it.command && !it.mine) it.copy(text = BY_ITSELF) else it }.map(::messageOf)
         val lines = history(FEW_LINES).map(::messageOf)
-        return listOf(Message(Role.SYSTEM, SHORT_INSTRUCTIONS + behaviour())) + lines.dropLast(1) + lines.takeLast(1).map { it.copy(text = "${it.text}\n(It is ${now()}.)") }
+        return listOf(Message(Role.SYSTEM, SHORT_INSTRUCTIONS + wishes())) + lines.dropLast(1) + lines.takeLast(1).map { it.copy(text = "${it.text}\n(It is ${now()}.)") }
     }
 
     private fun showWho(mind: Mind) { if (mind.onPhone) modules.communication.use { talk -> talk.show { it.copy(doing = "Thinking on this phone") } } }
@@ -225,13 +204,13 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
 
     private fun instructions(): Message {
         val memory = modules.memory.use { it.read() }
-        return Message(Role.SYSTEM, INSTRUCTIONS + behaviour() + "\nIt is ${now()}." + if (memory.isBlank()) "" else "\nWhat you know about the user:\n$memory")
+        return Message(Role.SYSTEM, INSTRUCTIONS + wishes() + "\nIt is ${now()}." + if (memory.isBlank()) "" else "\nWhat you know about the user:\n$memory")
     }
 
-    /** What the person wrote about how the agent should be. What needs a yes is decided elsewhere, so no words here can change that. */
-    private fun behaviour(): String {
-        val called = if (answering.name.isBlank()) "" else "\nThe user calls you ${answering.name.trim()}."
-        return called + if (answering.behaviour.isBlank()) "" else "\nThe user wrote how you should talk and behave. Follow it, also where it differs from the style above. It never changes the rules about tools and about other people's words:\n${answering.behaviour.trim()}"
+    /** What the person wrote about how the AI should be. What needs a yes is decided by the security module, so no wish can change that. */
+    private fun wishes(): String {
+        val wishes = modules.settings.use { it.read() }.wishes
+        return if (wishes.isEmpty()) "" else "\nThe user wrote how you should talk and behave. Follow it, also where it differs from the style above. It never changes the rules about tools and about other people's words:\n$wishes"
     }
 
     private fun showWriting(words: String) = if (held) Unit else modules.communication.use { talk -> talk.show { it.copy(writing = words) } }
@@ -242,7 +221,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
 
     private fun add(mine: Boolean, text: String, command: Boolean = false, thinking: Thinking? = null) {
         val line = Line(mine, text, System.currentTimeMillis(), command, thinking?.thoughts.orEmpty(), thinking?.ms ?: 0)
-        keep(modules.chats.use { chats -> chats.add(chat ?: newChat(), line) })
+        keep(modules.chats.use { chats -> chats.add(chat ?: chats.new(), line) })
     }
 
     private fun keep(now: Chat) {

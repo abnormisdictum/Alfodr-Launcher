@@ -8,7 +8,6 @@ import launcher.contracts.PhoneUse
 import launcher.contracts.Problem
 import launcher.contracts.Use
 import launcher.contracts.Offline
-import launcher.contracts.phoneFor
 import launcher.models.OFFERS
 
 /** Brings models to the phone when the person asks for them, and only then: the download manager says whose turn it is, the connection manager downloads, the store checks and keeps. */
@@ -64,7 +63,7 @@ class ModelKeeper(private val modules: Modules, private val phone: Phone) {
 
     private suspend fun ready(name: String, use: Use) {
         look()
-        if (modules.settings.use { it.read() }.phoneFor(use) == PhoneUse.NEVER) modules.communication.use { talk -> talk.show { it.copy(notice = "$name is ready. To use it, choose “This phone” in Settings, ${if (use == Use.CHAT) "Agents" else "Models and voice"}.") } }
+        if (modules.settings.use { it.read() }.phoneUse[use] == PhoneUse.NEVER) modules.communication.use { talk -> talk.show { it.copy(notice = "$name is ready. To use it, choose “This phone” in Settings, Models and voice.") } }
     }
 
     private fun show(change: (Offline) -> Offline) = modules.communication.use { talk -> talk.show { it.copy(offline = change(it.offline)) } }

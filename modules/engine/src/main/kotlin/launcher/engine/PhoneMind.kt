@@ -54,7 +54,7 @@ class PhoneMind(private val context: Context, onStart: (String) -> Unit, private
         onSound(it.speak(chosen(Use.SPEAK).path, text, rate).use { sound -> Sound(samplesIn(sound), rate[0]) })
     }
 
-    private fun chosen(use: Use) = model(use) ?: throw Problem("There is no model for that on this phone yet. Get one in Settings, ${if (use == Use.CHAT) "Agents" else "Models and voice"}.")
+    private fun chosen(use: Use) = model(use) ?: throw Problem("There is no model for that on this phone yet. Get one in Settings, Models and voice.")
 
     /** A model that fills most of the memory would make Android close everything else. */
     private fun checkFits(file: File) {

@@ -27,7 +27,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Bubble** | Stays with you over other apps when you open one by voice. |
 | **Assistant** | Can be the phone's digital assistant: the gesture opens it, listening. |
 | **Says who calls** | With Gjallarhorn Phone. Pick up, decline, or decline with a message, by voice or tap. You choose when it speaks, also with a tile in the quick settings. |
-| **Agents** | Make as many as you like, each with its own instructions, model and tools, and choose on the home screen who answers. Each has chats of its own. One on the phone can step in while the server is away. A bulb can show what an agent thought and which tools it used. |
+| **Your way** | Choose the AI model you talk to, and write how it should talk and behave. A bulb can show what it thought and which tools it used. |
 
 | Have it do things | |
 |---|---|
@@ -79,7 +79,7 @@ You need Android 10 or later on a 64-bit ARM phone, and a LocalAI server or a mo
 <summary><b>Models for the phone</b></summary>
 <br>
 
-Choose the one for thinking in Settings, Agents, at an agent whose model is on this phone, and the others in Models and voice. Nothing is downloaded until you ask for it there.
+Choose them in Settings, Models and voice. Nothing is downloaded until you ask for it there.
 
 | For | Tried with the launcher | Download | License |
 |---|---|---|---|
@@ -103,7 +103,7 @@ These models on your LocalAI server suit the launcher. Each is in LocalAI's mode
 | Listening (speech to text) | `parakeet-cpp-tdt-0.6b-v3` | 1.4 GB |
 
 1. Install the three in LocalAI, under **Models**.
-2. In the launcher, open **Settings**, **Agents**, and choose the model of your agent. Then open **Models and voice** and choose the models under **Listening** and **Voice**.
+2. In the launcher, open **Settings**, **Models and voice**. Choose the models under **Thinking**, **Listening** and **Voice**.
 
 The AI model is [an uncensored build of Gemma 4 12B](https://huggingface.co/HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced): it is made not to refuse requests. The launcher's own rules for what needs your yes stay the same with any model. Running the three takes more memory than the size of their downloads.
 

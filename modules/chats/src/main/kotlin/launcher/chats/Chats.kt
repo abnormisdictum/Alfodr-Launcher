@@ -12,10 +12,10 @@ import org.json.JSONObject
 /** Keeps the conversations in [folder] on the phone, one file each, and knows which still need copying to which chat on the server. */
 class Chats(private val folder: File) {
 
-    /** The conversation going on at [now] with that agent; a new one after ten quiet minutes, or when the last was with someone else. */
-    fun current(now: Long, with: String): Chat = all().firstOrNull()?.takeIf { !it.copied && it.with == with && now - it.changed < QUIET_MS } ?: new(with)
+    /** The conversation going on at [now]; a new one after ten quiet minutes. */
+    fun current(now: Long): Chat = all().firstOrNull()?.takeIf { !it.copied && now - it.changed < QUIET_MS } ?: new()
 
-    fun new(with: String) = Chat(UUID.randomUUID().toString(), with = with)
+    fun new() = Chat(UUID.randomUUID().toString())
 
     fun add(chat: Chat, line: Line): Chat = chat.copy(lines = chat.lines + line).also(::save)
 
@@ -60,7 +60,7 @@ class Chats(private val folder: File) {
     /** The server has the copies, so only the latest stay here. */
     private fun forgetOld() = all().filter(Chat::copied).drop(KEPT).forEach { File(folder, "${it.id}.json").delete() }
 
-    private fun json(chat: Chat) = JSONObject().put("id", chat.id).put("copied", chat.copied).put("with", chat.with).put("lines", json(chat.lines))
+    private fun json(chat: Chat) = JSONObject().put("id", chat.id).put("copied", chat.copied).put("lines", json(chat.lines))
 
     private fun json(chat: ServerChat) = JSONObject().put("id", chat.id).put("replaces", chat.replaces).put("placed", chat.placed).put("lines", json(chat.lines))
 
@@ -68,7 +68,7 @@ class Chats(private val folder: File) {
 
     private fun json(thought: Thought): JSONObject = JSONObject().put("text", thought.text).put("tool", thought.tool)
 
-    private fun chat(json: JSONObject) = Chat(json.getString("id"), lines(json.getJSONArray("lines")), json.getBoolean("copied"), json.optString("with"))
+    private fun chat(json: JSONObject) = Chat(json.getString("id"), lines(json.getJSONArray("lines")), json.getBoolean("copied"))
 
     private fun serverChat(json: JSONObject) = ServerChat(json.getString("id"), lines(json.getJSONArray("lines")), json.getString("replaces"), json.getBoolean("placed"))
 

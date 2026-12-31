@@ -48,6 +48,11 @@ class DrawingTest {
         assertEquals("acb", widgets.movedUp(2).joinToString("") { it.name })
     }
 
+    @Test fun `adds an example wish once`() {
+        assertEquals("Be brief.\nBe kind.", added("Be brief.", "Be kind."))
+        assertEquals("Be brief.", added("Be brief.", "Be brief."))
+    }
+
     private fun toneOn(spots: List<Color>, wanted: Float) = toneOf(veils(spots, ON_LIGHT, wanted), veils(spots, ON_DARK, wanted))
 
     @Test fun `words on a picture can always be read`() {

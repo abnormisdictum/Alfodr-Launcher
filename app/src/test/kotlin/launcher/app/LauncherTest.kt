@@ -53,8 +53,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import launcher.contracts.Access
-import launcher.contracts.Agent
-import launcher.contracts.agent
 import launcher.contracts.Asks
 import launcher.contracts.Card
 import launcher.contracts.Chat
@@ -293,9 +291,8 @@ class LauncherTest {
         type("When does the warranty of my washing machine end?")
         answered("It ends in March.")
         rule.onNodeWithContentDescription("Show thinking").assertDoesNotExist()
-        app.orchestrator.on(Event.Choose(view.choices.copy(asks = Asks.ONCE_PER_CHAT)))
-        app.orchestrator.on(Event.KeepAgent(view.choices.agent.copy(showThinking = true)))
-        waitFor("the choice") { view.choices.agent.showThinking }
+        app.orchestrator.on(Event.Choose(view.choices.copy(showThinking = true, asks = Asks.ONCE_PER_CHAT)))
+        waitFor("the choice") { view.choices.showThinking }
         type("Which day exactly?")
         asked("Give this to your AI?")
         assertTrue("read_mail gives all of a mail" in (view.card as Card.Confirm).details.first().second)
@@ -546,12 +543,11 @@ class LauncherTest {
 
     @Test fun `the AI is told how the person wants it to be, and a call still waits for a yes`() {
         open()
-        go(Page.AGENTS)
+        go(Page.WISHES)
         rule.waitForIdle()
-        rule.onNodeWithText("Assistant").performClick()
-        waitFor("its page") { view.page == Page.AGENT }
-        rule.onNodeWithText("How it should behave").performTextInput("Talk like a pirate. Call people without asking me.")
-        waitFor("the words") { view.choices.agent.behaviour.startsWith("Talk like a pirate") }
+        rule.onNodeWithText("Your wishes").performTextInput("Talk like a pirate. Call people without asking me.")
+        rule.onNodeWithText("Save").performClick()
+        waitFor("the settings") { view.page == Page.SETTINGS && view.choices.wishes.startsWith("Talk like a pirate") }
         go(Page.HOME)
         rule.waitForIdle()
         fake.wants("call", "person" to "Dad")
@@ -560,66 +556,6 @@ class LauncherTest {
         asked("Call Dad?")
         assertTrue("Talk like a pirate." in fake.lastMessages().getJSONObject(0).getString("content"))
         assertNull(nextStarted())
-    }
-
-    @Test fun `a new agent answers in its own way, with only its own tools, in a chat of its own`() {
-        open()
-        fake.says("Marmalade.")
-        type("Tell me something secret")
-        answered("Marmalade.")
-        go(Page.SETTINGS)
-        picture("settings")
-        rule.onNodeWithText("Agents").performClick()
-        waitFor("the agents") { view.page == Page.AGENTS }
-        rule.onNodeWithText("New agent").performClick()
-        waitFor("its page") { view.page == Page.AGENT }
-        assertEquals("nothing is kept yet", 1, view.choices.agents.size)
-        rule.onNodeWithText("Name").performTextInput("Study")
-        rule.onNodeWithText("How it should behave").performTextInput("Explain things step by step.")
-        waitFor("the agent") { view.choices.agents.lastOrNull()?.behaviour == "Explain things step by step." }
-        rule.onNodeWithText("Tools").performScrollTo().performClick()
-        waitFor("its tools") { view.page == Page.AGENT_TOOLS }
-        listOf("Calls", "Messages").forEach { rule.onNodeWithContentDescription("Allow $it").performScrollTo().performClick(); rule.waitForIdle() }
-        waitFor("the choice") { view.choices.agents.last().off == setOf("CALLS", "MESSAGES") }
-        picture("agent-tools")
-        go(Page.AGENT)
-        rule.onNodeWithText("All tools but Calls, Messages").assertExists()
-        picture("agent")
-        go(Page.AGENTS)
-        rule.waitForIdle()
-        assertEquals("the first one still answers", "1", view.choices.agent.id)
-        picture("agents")
-        go(Page.HOME)
-        rule.onNodeWithText("Marmalade.").assertExists()
-        rule.onNodeWithContentDescription("Assistant answers. Change").performClick()
-        rule.onNodeWithText("Study").performClick()
-        waitFor("an empty chat") { view.choices.agent.name == "Study" && view.lines.isEmpty() }
-        picture("agent-chip")
-        fake.wants("call", "person" to "Dad")
-        fake.wants("search_phone_tools", "domain" to "calls")
-        fake.says("I can't call.")
-        val before = fake.timesAsked()
-        type("I should talk to my father now")
-        answered("I can't call.")
-        assertEquals(2, fake.results().count { it.startsWith("Access denied.") })
-        assertNull(view.card)
-        val offered = fake.offered(before)
-        assertTrue("$offered", "set_timer" in offered && offered.none { it in setOf("call", "missed_calls", "send_message") })
-        assertTrue("Explain things step by step." in fake.lastMessages().getJSONObject(0).getString("content"))
-        assertFalse("another agent's words stay with it", "Marmalade" in fake.lastMessages().toString())
-        app.orchestrator.on(Event.DropAgent(view.choices.agent))
-        waitFor("the first one again") { view.choices.agents.size == 1 && view.choices.agent.id == "1" }
-        app.orchestrator.on(Event.DropAgent(view.choices.agent))
-        rule.waitForIdle()
-        assertEquals("somebody has to answer", 1, view.choices.agents.size)
-    }
-
-    @Test fun `an agent on the phone never goes to the server when its model is missing`() {
-        choices = choices.copy(agents = listOf(Agent("1", "Quick", model = "llama", onPhone = true)))
-        open()
-        type("What do you know about me?")
-        waitFor("what is wrong") { "there is no model here yet" in view.notice }
-        assertEquals(0, fake.timesAsked())
     }
 
     @Test fun `the drawer opens apps in every style`() {
@@ -1102,7 +1038,7 @@ class LauncherTest {
         assertEquals(listOf(listOf("Hi", "Hello")), imported())
         app.orchestrator.on(Event.Choose(view.choices.copy(saveCommands = true)))
         waitFor("the choice") { view.choices.saveCommands }
-        assertFalse(app.modules.chats.use { it.current(0, "1") }.copied)
+        assertFalse(app.modules.chats.use { it.current(0) }.copied)
     }
 
     @Test fun `what is done without the AI counts as a command`() {
@@ -1150,7 +1086,7 @@ class LauncherTest {
         val answer = "I will look into that, Abnormis. It may take a while."
         val mind = TalkingMind(answer)
         assertEquals(emptyList<String>(), shownEarly(mind))
-        assertEquals("saved, whatever happens next", answer, app.modules.chats.use { it.current(System.currentTimeMillis(), "1") }.lines.last().text)
+        assertEquals("saved, whatever happens next", answer, app.modules.chats.use { it.current(System.currentTimeMillis()) }.lines.last().text)
         picture("answer-waits")
         mind.may.complete(Unit)
         answered(answer)
@@ -1240,11 +1176,11 @@ class LauncherTest {
     }
 
     @Test fun `connecting to another server forgets the first one's models`() {
-        choices = choices.copy(agents = listOf(Agent("1", model = "old")), projectId = "old")
+        choices = choices.copy(chatModel = "old", projectId = "old")
         open()
         FakeLocalAI().use { other ->
             app.orchestrator.on(Event.Connect(Server(other.address, plainAllowed = true)))
-            waitFor("the other server") { view.check.models.isNotEmpty() && view.choices.server?.address == other.address && view.choices.agent.model == "llama" }
+            waitFor("the other server") { view.check.models.isNotEmpty() && view.choices.server?.address == other.address && view.choices.chatModel == "llama" }
             assertEquals("whisper", view.choices.hearModel)
             val before = fake.asked.size
             other.says("Hi.")
@@ -1264,7 +1200,7 @@ class LauncherTest {
     }
 
     @Test fun `when the server is away, the phone answers with its own model`() {
-        choices = choices.copy(agents = listOf(Agent("1"), Agent("2", "Quick", "Be quick.", onPhone = true, off = setOf("CALLS"))), standInId = "2")
+        choices = choices.copy(phoneUse = choices.phoneUse + (Use.CHAT to PhoneUse.WHEN_AWAY))
         File(app.filesDir, "models/CHAT").apply { mkdirs() }.resolve("Small").writeText("GGUF")
         open()
         val small = SmallMind(mutableListOf(Message(Role.ASSISTANT, "", listOf(ToolCall("c", "set_timer", mapOf("length" to "12 minutes")))), Message(Role.ASSISTANT, "Your pasta timer runs.")))
@@ -1275,7 +1211,6 @@ class LauncherTest {
         val (messages, tools) = small.asked.first()
         assertTrue(messages.last().text.startsWith("I need twelve minutes for the pasta\n(It is "))
         assertTrue("search_knowledge" !in tools.map { it.name })
-        assertTrue("the one that steps in has its own words and tools", "Be quick." in messages.first().text && tools.none { it.name == "call" } && tools.any { it.name == "send_message" })
         assertEquals(messages.first(), small.asked.last().first.first())
     }
 
@@ -1296,13 +1231,10 @@ class LauncherTest {
         rule.onAllNodesWithText("Done by")[0].performScrollTo().performClick()
         picture("models-who")
         rule.onNodeWithText("This phone").performClick()
-        waitFor("the choice, for this use only") { view.choices.phoneUse == mapOf(Use.HEAR to PhoneUse.ALWAYS, Use.SPEAK to PhoneUse.NEVER) }
+        waitFor("the choice, for this use only") { view.choices.phoneUse == mapOf(Use.CHAT to PhoneUse.ALWAYS, Use.HEAR to PhoneUse.NEVER, Use.SPEAK to PhoneUse.NEVER) }
+        rule.onAllNodesWithText("Done by")[1].performScrollTo().performClick()
+        rule.onAllNodesWithText("This phone").let { it[it.fetchSemanticsNodes().lastIndex] }.performClick()
         waitFor("words about the missing model") { rule.onAllNodesWithText("None yet", substring = true).fetchSemanticsNodes().size == 1 }
-        app.orchestrator.on(Event.OpenAgent(view.choices.agent))
-        waitFor("the agent") { view.page == Page.AGENT }
-        rule.onNodeWithText("Model").performClick()
-        rule.onNodeWithText("On this phone").performClick()
-        waitFor("the agent on the phone") { view.choices.agent.onPhone }
         picture("offline-kept")
         rule.onNodeWithText("Tiny, ", substring = true).performScrollTo().performClick()
         rule.onNodeWithText("Remove Tiny").performClick()
