@@ -195,7 +195,9 @@ sealed interface Action {
     data class OpenPage(val address: String) : Action
     data class AboutApp(val app: App) : Action
     data class PreferApp(val kind: AppKind, val appSaid: String) : Action
-    data class SearchKnowledge(val words: String) : Action
+
+    /** Looks for [words] in the person's documents, without the collections that are [off]. A [small] model on the phone gets few passages, and none from the server. What was [found] is known once it is completed. */
+    data class SearchKnowledge(val words: String, val off: Set<String> = emptySet(), val small: Boolean = false, val found: List<Passage> = emptyList()) : Action
 
     /** Lets a model on the server have [text] and [pictures], which were read from this phone. [about] is the part of the phone they are from, and [asks] how often the person is asked about that. */
     data class TellModel(val text: String, val about: Domain?, val asks: Asks, val pictures: List<Attachment> = emptyList()) : Action

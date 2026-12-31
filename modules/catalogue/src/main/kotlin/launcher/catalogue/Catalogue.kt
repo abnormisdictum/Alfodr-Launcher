@@ -7,6 +7,7 @@ import launcher.contracts.App
 import launcher.contracts.AppKind
 import launcher.contracts.AppTool
 import launcher.contracts.Domain
+import launcher.contracts.KNOWLEDGE
 import launcher.contracts.Link
 import launcher.contracts.MEMORY
 import launcher.contracts.Meant
@@ -30,8 +31,8 @@ class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = Loca
     /** What there is for one part of the phone, without the sources that are [off]. */
     fun tools(domain: Domain, allowed: Set<Access>, off: Set<String> = emptySet()): List<Tool> = (offers.of(domain, allowed).mapNotNull(::best) + lent().filter { it.domain == domain && it.on }.map(AppTool::tool)).distinctBy(Tool::name).filter { sourceOf(it.name) !in off }
 
-    /** Where the tool called [name] comes from: the id of the app that lends it, or the name of the launcher's own domain. Null for what belongs to neither a part of the phone nor the memory. */
-    fun sourceOf(name: String): String? = lentAs(name)?.app?.id ?: offers.domainOf(name)?.name ?: MEMORY.takeIf { name == REMEMBER }
+    /** Where the tool called [name] comes from: the id of the app that lends it, or the name of the launcher's own domain. Null for what belongs to neither a part of the phone, nor the memory, nor Knowledge. */
+    fun sourceOf(name: String): String? = lentAs(name)?.app?.id ?: offers.domainOf(name)?.name ?: OWN_SOURCES[name]
 
     /** The part of the phone that [call] is about, if any. */
     fun domainOf(call: ToolCall): Domain? = lentAs(call.tool)?.domain ?: offers.domainOf(call.tool)
@@ -79,5 +80,6 @@ class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = Loca
 
     private companion object {
         const val MOST_FOUND = 12
+        val OWN_SOURCES = mapOf(REMEMBER to MEMORY, SEARCH_KNOWLEDGE to KNOWLEDGE)
     }
 }

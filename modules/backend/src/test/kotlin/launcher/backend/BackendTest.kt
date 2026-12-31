@@ -255,6 +255,7 @@ class BackendTest {
         val wire = wire("GET /api/collections" to """{"collections":["House papers"]}""",
             "POST /api/collections/House%20papers/search" to """{"results":[{"content":"By 14 February","metadata":{"filename":"Boiler.pdf"}}]}""")
         assertEquals(listOf(Passage("By 14 February", "Boiler.pdf")), Library(wire).search("boiler"))
+        assertEquals(emptyList<Passage>(), Library(wire).search("boiler", without = setOf("House papers")))
     }
 
     @Test fun `says what the server's refusals mean`() {

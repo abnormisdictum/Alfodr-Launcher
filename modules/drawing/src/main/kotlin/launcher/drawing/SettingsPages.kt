@@ -54,6 +54,7 @@ internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", 
     Title("Who answers")
     SettingRow("Agents", "${view.choices.agent.called} answers you", { on(Event.Go(Page.AGENTS)) })
     SettingRow("Memory", stateOf(view), { on(Event.Go(Page.MEMORY)) })
+    SettingRow("Knowledge", inShort(view.collections), { on(Event.Go(Page.KNOWLEDGE)) })
     Title("Talking")
     SettingRow("Models and voice", "Who listens and speaks, and how you talk", { on(Event.Go(Page.TALKING)) })
     SettingRow("Wake word", if (view.choices.wake == Wake.NEVER) "Off" else "“${view.choices.wakeWords}”", { on(Event.Go(Page.WAKE)) })

@@ -45,6 +45,7 @@ import launcher.engine.PhoneMind
 import launcher.engine.SpeechDetector
 import launcher.engine.WakeWord
 import launcher.files.Files
+import launcher.knowledge.Knowledge
 import launcher.location.Location
 import launcher.logbook.Logbook
 import launcher.maildroid.Maildroid
@@ -130,6 +131,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val installer = slot("Installer") { Installer(context) }
     val chats = slot("Chats") { Chats(File(context.filesDir, "chats")) }
     val memory = slot("Memory") { Memory(File(context.filesDir, "memory"), File(context.filesDir, "memory.md"), Vault()::lock, Vault()::open) }
+    val knowledge = slot("Knowledge") { Knowledge(File(context.filesDir, "knowledge/documents.db")) }
 
     val all: List<Slot<*>> get() = slots
 

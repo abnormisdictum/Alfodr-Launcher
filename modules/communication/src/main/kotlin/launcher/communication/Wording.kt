@@ -96,14 +96,11 @@ private fun sim(sim: Sim?) = if (sim == null) emptyList() else listOf("SIM card"
 
 private fun pictures(count: Int) = optional("Pictures" to when (count) { 0 -> ""; 1 -> "One, of the email"; else -> "$count, of the email" })
 
-/** A yes counts for the whole chat, so that has to be said with the question. */
-private fun fromNowOn(about: Domain?, asks: Asks): List<Pair<String, String>> {
-    if (about == null) return emptyList()
-    return when (asks) {
-        Asks.EVERY_TIME -> emptyList()
-        Asks.ONCE_PER_PART -> listOf("In this chat" to "Your AI may then read more of your ${about.name.lowercase()} without asking again.")
-        Asks.ONCE_PER_CHAT -> listOf("In this chat" to "Your AI may then read anything on the phone that you allowed the launcher, without asking again.")
-    }
+/** A yes counts for the whole chat, so that has to be said with the question. What is about no part of the phone is from the person's documents. */
+private fun fromNowOn(about: Domain?, asks: Asks): List<Pair<String, String>> = when (asks) {
+    Asks.EVERY_TIME -> emptyList()
+    Asks.ONCE_PER_PART -> listOf("In this chat" to "Your AI may then read more of your ${about?.name?.lowercase() ?: "documents"} without asking again.")
+    Asks.ONCE_PER_CHAT -> listOf("In this chat" to "Your AI may then read anything on the phone that you allowed the launcher, without asking again.")
 }
 
 /** What the launcher says about [access] before Android asks. */

@@ -41,6 +41,3 @@ data class ServerVoice(val id: String, val name: String, val model: String = "",
 
 /** The voice to begin with for [model]: the first when it must be told one, else none, which leaves it to the server. */
 fun List<ServerVoice>.firstFor(model: String): String = find { it.needed && it.model == model }?.id.orEmpty()
-
-/** A passage found in Knowledge, and the document it is from. */
-data class Passage(val text: String, val source: String)

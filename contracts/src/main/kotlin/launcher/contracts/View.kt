@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, MEMORY, NOTE, MEMORY_SETTINGS, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, MEMORY, NOTE, MEMORY_SETTINGS, KNOWLEDGE, COLLECTION, DOCUMENT, KNOWLEDGE_SETTINGS, AGENT_KNOWLEDGE, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -57,6 +57,15 @@ data class View(
     val notes: List<Note> = emptyList(),
     val note: Note? = null,
     val learned: Note? = null,
+    /** The collections of documents on this phone, and the names of those on the server; null while it can't be asked. */
+    val collections: List<DocumentCollection> = emptyList(),
+    val serverCollections: List<String>? = null,
+    /** The collection that is open with its [documents], and the one of these that is open. */
+    val collection: DocumentCollection? = null,
+    val documents: List<Document> = emptyList(),
+    val document: OpenDocument? = null,
+    /** What an agent found in documents on this phone for the latest request. */
+    val found: List<Passage> = emptyList(),
     /** The debug log, while its page is open. */
     val log: String = "",
 )
@@ -114,6 +123,19 @@ sealed interface Event {
     data class SyncMemory(val on: Boolean) : Event
     data object ExportMemory : Event
     data object ClearMemory : Event
+    data class NewCollection(val name: String) : Event
+    data class OpenCollection(val collection: DocumentCollection) : Event
+    data class RenameCollection(val collection: DocumentCollection, val name: String) : Event
+    data class DropCollection(val collection: DocumentCollection) : Event
+
+    /** Opens the document with this [id], or an empty note in the collection that is open. */
+    data class ShowDocument(val id: String? = null) : Event
+    data class KeepDocument(val document: Document, val text: String) : Event
+    data class DropDocument(val document: Document) : Event
+
+    /** Lets the person pick a file for the collection that is open, or in place of [document]. */
+    data class AddFile(val document: Document? = null) : Event
+    data object ClearKnowledge : Event
     data class Allow(val access: Access, val on: Boolean = true) : Event
     data class OpenSettings(val page: SettingsPage) : Event
     data object BecomeHome : Event

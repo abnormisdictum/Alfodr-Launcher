@@ -10,6 +10,7 @@ import launcher.contracts.Chat
 import launcher.contracts.Choices
 import launcher.contracts.Domain
 import launcher.contracts.END_CONVERSATION
+import launcher.contracts.KNOWLEDGE
 import launcher.contracts.Line
 import launcher.contracts.Message
 import launcher.contracts.Mind
@@ -24,7 +25,7 @@ import launcher.contracts.offFor
 import launcher.contracts.standIn
 
 /** One request, from the words to the answer: what fits a fixed phrase is done at once, anything else goes to the AI with the tools of this phone. */
-class Turn(private val modules: Modules, private val phone: Phone, private val doer: Doer, private val upkeep: Upkeep, private val phrases: PhraseKeeper, private val memories: MemoryKeeper) {
+class Turn(private val modules: Modules, private val phone: Phone, private val doer: Doer, private val upkeep: Upkeep, private val phrases: PhraseKeeper, private val memories: MemoryKeeper, private val documents: KnowledgeKeeper) {
     private var chat: Chat? = null
 
     /** Who answers: the agent that the person chose, or the one that steps in for it. */
@@ -40,8 +41,8 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     /** Whose words the chat has taken in so far: after those of others, more needs a yes. */
     private var takenIn = Whose.OWN
 
-    /** The parts of the phone that a model on the server may read in this chat: each takes one yes. */
-    private var shared = emptySet<Domain>()
+    /** The parts of the phone that a model on the server may read in this chat: each takes one yes. Null stands for the documents, which are no part of the phone. */
+    private var shared = emptySet<Domain?>()
 
     /** The parts of the phone that the model asked for the tools of in this chat. */
     private var found = emptySet<Domain>()
@@ -159,14 +160,14 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     /** On the phone, another agent may step in for the chosen one, with its own instructions and tools. */
     private fun agentOn(mind: Mind): Agent = modules.settings.use { it.read() }.run { ready(if (mind.onPhone && !agent.onPhone) standIn ?: agent else agent) }
 
-    /** [agent] without what the person switched off for all. */
-    private fun Choices.ready(agent: Agent) = agent.copy(off = offFor(agent))
+    /** [agent] without what the person switched off for all. One on the phone only searches the documents here, so without any it needs no tool for that. */
+    private fun Choices.ready(agent: Agent) = agent.copy(off = offFor(agent) + if (agent.onPhone && !documents.any()) setOf(KNOWLEDGE) else emptySet())
 
     /** What the AI is told came of its [call]. What goes wrong is told too, so that it can say so or try another way. */
     private suspend fun result(call: ToolCall, aloud: Boolean): Outcome = refused[call.tool to call.values]?.also { modules.detail("${call.tool} was refused already") } ?: try {
         modules.detail("The AI wants ${call.tool} with ${call.values.keys}")
         thinking?.does(stepOf(call))
-        val action = actionOf(call).let { if (it is Action.Remember) it.copy(asked = askedToRemember()) else it }
+        val action = withMore(actionOf(call))
         if (!mayUse(call, action)) return Outcome("Access denied. The user has not allowed you ${call.tool}${if (action is Action.SearchTools) " for this part of the phone" else ""}. Do not try again or look for another way. Tell the user.", refused = true).also { refused[call.tool to call.values] = it }
         val outcome = perform(action, aloud, maxOf(takenIn, Whose.AI))
         if (outcome.refused) refused[call.tool to call.values] = outcome
@@ -175,6 +176,13 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     } catch (wrong: Problem) {
         modules.detail("${call.tool} wasn't done: ${wrong.message}")
         toldTo(call, Outcome("Not done: ${wrong.message}", whoseWords(wrong)), aloud)
+    }
+
+    /** Adds to [action] what the launcher knows and the AI isn't asked for. */
+    private fun withMore(action: Action): Action = when (action) {
+        is Action.Remember -> action.copy(asked = askedToRemember())
+        is Action.SearchKnowledge -> action.copy(off = answering.off, small = answering.onPhone)
+        else -> action
     }
 
     /** Whether the person's latest words say themselves that something should be remembered. */
@@ -197,7 +205,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         val asks = modules.settings.use { it.read() }.asks
         if (outcome.words != Whose.PRIVATE || outcome.settled || upkeep.thinksHere() || mayHave(about, asks)) return outcome
         if (!doer.perform(Action.TellModel(outcome.text, about, asks, outcome.pictures), aloud, Whose.PRIVATE).agreed) return Outcome("The user doesn't want you to know this.")
-        shared = shared + setOfNotNull(about)
+        shared = shared + about
         return outcome
     }
 

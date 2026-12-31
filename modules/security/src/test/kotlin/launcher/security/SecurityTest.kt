@@ -8,6 +8,7 @@ import launcher.contracts.AppTool
 import launcher.contracts.Appointment
 import launcher.contracts.Asks
 import launcher.contracts.Domain
+import launcher.contracts.Passage
 import launcher.contracts.Person
 import launcher.contracts.RunningTimer
 import launcher.contracts.Tool
@@ -70,6 +71,7 @@ class SecurityTest {
     @Test fun `asks before a model on the server gets private words`() {
         assertEquals(Verdict.Ask, check(Action.TellModel("secret", Domain.CALENDAR, Asks.ONCE_PER_PART), words = Whose.PRIVATE))
         listOf(Action.ListCalendars, Action.FindAppActions("Anna"), Action.NowPlaying).forEach { assertEquals(Whose.PRIVATE, security.wordsOf(it)) }
+        assertEquals("the server has its own collections already", listOf(Whose.OWN, Whose.PRIVATE), listOf("", "id").map { security.wordsOf(Action.SearchKnowledge("rent", found = listOf(Passage("900 euros", "Lease", it)))) })
     }
 
     @Test fun `hides login codes`() {
