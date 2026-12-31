@@ -149,6 +149,13 @@ class CatalogueTest {
         assertEquals(listOf(2, 1), catalogue.link(Action.Alarm(7, 0, days = listOf(1, 7)))!!.extras["android.intent.extra.alarm.DAYS"])
     }
 
+    @Test fun `nothing comes from a source that is off`() {
+        assertEquals("only what belongs to no part of the phone has no source", setOf("search_web", "search_knowledge", "translate", "remember", "search_phone_tools"), catalogue.tools(small = false, all).map { it.name }.filter { catalogue.sourceOf(it) == null }.toSet())
+        val off = setOf(Domain.CALLS.name, Domain.CLOCK.name)
+        for (small in listOf(true, false)) assertTrue(catalogue.tools(small, all, Domain.entries.toSet(), off).none { catalogue.sourceOf(it.name) in off })
+        assertTrue(catalogue.tools(Domain.CLOCK, all, off).isEmpty())
+    }
+
     @Test fun `every tool names only its own inputs as optional`() = (catalogue.tools(small = false, all) + Domain.entries.flatMap { catalogue.tools(it, all) }).forEach { assertTrue(it.name, it.inputs.keys.containsAll(it.optional)) }
 
     @Test fun `finds app actions`() {

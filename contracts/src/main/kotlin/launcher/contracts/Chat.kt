@@ -6,8 +6,8 @@ data class Thought(val text: String, val tool: String = "")
 /** One line of a conversation as it is shown and saved: the person's or the assistant's. A [command] was done without the AI. [thoughts] led to it, in [thoughtMs]. */
 data class Line(val mine: Boolean, val text: String, val at: Long, val command: Boolean = false, val thoughts: List<Thought> = emptyList(), val thoughtMs: Long = 0)
 
-/** A conversation. [copied] is true once nothing of it is left to copy to the server. */
-data class Chat(val id: String, val lines: List<Line> = emptyList(), val copied: Boolean = false) {
+/** A conversation with one [Agent.talker]. [copied] is true once nothing of it is left to copy to the server. */
+data class Chat(val id: String, val lines: List<Line> = emptyList(), val copied: Boolean = false, val with: String = "") {
     val changed get() = lines.lastOrNull()?.at ?: 0
 }
 
