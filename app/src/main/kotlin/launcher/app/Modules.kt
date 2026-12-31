@@ -36,8 +36,6 @@ import launcher.contracts.Use
 import launcher.contracts.View
 import launcher.contracts.WebRequest
 import launcher.contracts.Wire
-import launcher.contracts.agent
-import launcher.contracts.phoneFor
 import launcher.deeplink.DeepLinks
 import launcher.downloads.Downloads
 import launcher.drawing.fillBubble
@@ -88,7 +86,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val settings = slot("Settings") { SettingsHandler(context) }
     val connection = slot("Connection manager") { ConnectionManager { view.value.choices.server } }
     val library = slot("LocalAI") { Library(wire) }
-    val router = slot("Data router") { DataRouter(ServerMind(wire, ::models), ::phoneMind) { view.value.choices.phoneFor(it) } }
+    val router = slot("Data router") { DataRouter(ServerMind(wire, ::models), ::phoneMind) { view.value.choices.phoneUse.getValue(it) } }
     val phoneMind = slot("AI on the phone") { PhoneMind(context, ::note, ::modelFile) }
     val store = slot("Models on the phone") { ModelStore(File(context.filesDir, "models")) }
     val downloads = slot("Download manager") { Downloads(File(context.filesDir, "downloads.json")) { change -> view.update { it.copy(offline = it.offline.copy(downloads = change(it.offline.downloads))) } } }
@@ -153,9 +151,9 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     private fun phoneMind(use: Use): Mind? = if (modelFile(use) == null) null else phoneMind.use { it }
 
     /** Whether the phone may answer for [use] when the server can't. */
-    fun phoneCan(use: Use) = view.value.choices.phoneFor(use) != PhoneUse.NEVER && modelFile(use) != null
+    fun phoneCan(use: Use) = view.value.choices.phoneUse[use] != PhoneUse.NEVER && modelFile(use) != null
 
-    private fun models() = view.value.choices.let { Models(it.agent.model, it.hearModel, it.speakModel, it.voice) }
+    private fun models() = view.value.choices.let { Models(it.chatModel, it.hearModel, it.speakModel, it.voice) }
 
     /** What backend communication sends goes through the connection manager, and no other way. */
     private val wire = object : Wire {

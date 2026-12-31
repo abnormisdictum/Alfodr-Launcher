@@ -55,7 +55,7 @@ internal fun PhrasesPage(view: View, on: (Event) -> Unit) = PageOf("Fixed phrase
 @Composable
 private fun WhileOff() {
     Title("While this is off")
-    Words("Without your server, what you say only works if you have an agent that thinks on this phone. Without one, not even “set a timer” works.")
+    Words("Without your server, what you say only works if you put an AI on this phone, in Models and voice. Without one, not even “set a timer” works.")
     Words("All apps, your pinned apps, widgets and timers that already run are always there. Your phrases are kept.")
 }
 

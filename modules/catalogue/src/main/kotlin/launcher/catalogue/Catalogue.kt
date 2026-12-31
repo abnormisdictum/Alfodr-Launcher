@@ -19,18 +19,15 @@ class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = Loca
     private val commands = Commands(apps, today)
     private val offers = Tools(apps, shortcuts, today)
 
-    /** What an AI model may ask for with the access that is [allowed]: less when it is a [small] one, and more in the domains it has [found], but nothing from a source that is [off]. */
-    fun tools(small: Boolean, allowed: Set<Access>, found: Set<Domain> = emptySet(), off: Set<String> = emptySet()): List<Tool> =
-        (if (small) offers.few(allowed).mapNotNull(::best) else (found.flatMap { tools(it, allowed) } + offers.basic(allowed).mapNotNull(::best)).distinctBy(Tool::name)).filter { sourceOf(it.name) !in off }
+    /** What an AI model may ask for with the access that is [allowed]: less when it is a [small] one, and more in the domains it has [found]. */
+    fun tools(small: Boolean, allowed: Set<Access>, found: Set<Domain> = emptySet()): List<Tool> =
+        if (small) offers.few(allowed).mapNotNull(::best) else (found.flatMap { tools(it, allowed) } + offers.basic(allowed).mapNotNull(::best)).distinctBy(Tool::name)
 
     /** What an AI may ask for besides, while a conversation goes on by itself. */
     fun endingTool(): Tool = ENDING_TOOL.tool
 
-    /** What there is for one part of the phone, without the sources that are [off]. */
-    fun tools(domain: Domain, allowed: Set<Access>, off: Set<String> = emptySet()): List<Tool> = (offers.of(domain, allowed).mapNotNull(::best) + lent().filter { it.domain == domain && it.on }.map(AppTool::tool)).distinctBy(Tool::name).filter { sourceOf(it.name) !in off }
-
-    /** Where the tool called [name] comes from: the id of the app that lends it, or the name of the launcher's own domain. Null for what belongs to no part of the phone. */
-    fun sourceOf(name: String): String? = lentAs(name)?.app?.id ?: offers.domainOf(name)?.name
+    /** What there is for one part of the phone. */
+    fun tools(domain: Domain, allowed: Set<Access>): List<Tool> = (offers.of(domain, allowed).mapNotNull(::best) + lent().filter { it.domain == domain && it.on }.map(AppTool::tool)).distinctBy(Tool::name)
 
     /** The part of the phone that [call] is about, if any. */
     fun domainOf(call: ToolCall): Domain? = lentAs(call.tool)?.domain ?: offers.domainOf(call.tool)

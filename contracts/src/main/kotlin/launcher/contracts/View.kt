@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -50,9 +50,6 @@ data class View(
     /** A newer version of the launcher, while the person is asked about it. */
     val update: Update? = null,
     val phraseDesk: PhraseDesk = PhraseDesk(),
-    /** The agent whose pages are open, and the other apps that have tools for it. */
-    val agent: Agent? = null,
-    val lenders: List<App> = emptyList(),
     /** The debug log, while its page is open. */
     val log: String = "",
 )
@@ -92,16 +89,6 @@ sealed interface Event {
     data class Connect(val server: Server) : Event
     data class Choose(val choices: Choices) : Event
     data object TryVoice : Event
-
-    /** Has [agent] answer from now on. */
-    data class ChooseAgent(val agent: Agent) : Event
-
-    /** Opens the page of [agent], or of a new one. */
-    data class OpenAgent(val agent: Agent? = null) : Event
-
-    /** Keeps [agent] as it is now, also when it is new. */
-    data class KeepAgent(val agent: Agent) : Event
-    data class DropAgent(val agent: Agent) : Event
     data class Allow(val access: Access, val on: Boolean = true) : Event
     data class OpenSettings(val page: SettingsPage) : Event
     data object BecomeHome : Event

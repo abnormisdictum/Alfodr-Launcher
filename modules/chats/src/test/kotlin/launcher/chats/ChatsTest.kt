@@ -18,20 +18,13 @@ class ChatsTest {
     private val later = Chats.QUIET_MS + 1_000
 
     @Test fun `goes on with a chat until it has been quiet for ten minutes`() {
-        val chat = chats.add(chats.current(0, "a"), Line(true, "Hi", 1_000))
-        assertEquals(chat, Chats(folder.root).current(2_000, "a"))
-        assertNotEquals(chat.id, chats.current(later, "a").id)
-    }
-
-    @Test fun `goes on only with the one it was with`() {
-        val chat = chats.add(chats.current(0, "a"), Line(true, "Hi", 1_000))
-        assertNotEquals(chat.id, chats.current(2_000, "b").id)
-        assertEquals("b", chats.current(2_000, "b").with)
-        assertEquals(chat, chats.current(2_000, "a"))
+        val chat = chats.add(chats.current(0), Line(true, "Hi", 1_000))
+        assertEquals(chat, Chats(folder.root).current(2_000))
+        assertNotEquals(chat.id, chats.current(later).id)
     }
 
     @Test fun `copies a chat once, when it is over`() {
-        val chat = chats.add(chats.current(0, "a"), Line(true, "Hi", 1_000))
+        val chat = chats.add(chats.current(0), Line(true, "Hi", 1_000))
         assertTrue(chats.toCopy(2_000).isEmpty())
         assertEquals(listOf(chat), chats.toCopy(later))
         chats.save(chat.copy(copied = true))
@@ -39,9 +32,9 @@ class ChatsTest {
     }
 
     @Test fun `never adds to a chat that is on the server already`() {
-        val chat = chats.add(chats.current(0, "a"), Line(true, "Hi", 1_000)).copy(copied = true)
+        val chat = chats.add(chats.current(0), Line(true, "Hi", 1_000)).copy(copied = true)
         chats.save(chat)
-        assertNotEquals(chat.id, chats.current(2_000, "a").id)
+        assertNotEquals(chat.id, chats.current(2_000).id)
     }
 
     @Test fun `remembers the chat on the server and what belongs in it`() {
@@ -57,14 +50,14 @@ class ChatsTest {
     }
 
     @Test fun `keeps what led to an answer`() {
-        val chat = chats.add(chats.current(0, "a"), Line(false, "Four.", 1_000, thoughts = listOf(Thought("sums", "read_file"), Thought("Two and two.")), thoughtMs = 900))
-        assertEquals(chat, chats.current(2_000, "a"))
+        val chat = chats.add(chats.current(0), Line(false, "Four.", 1_000, thoughts = listOf(Thought("sums", "read_file"), Thought("Two and two.")), thoughtMs = 900))
+        assertEquals(chat, chats.current(2_000))
     }
 
     @Test fun `a broken file doesn't stop the others`() {
-        val chat = chats.add(chats.current(0, "a"), Line(true, "Hi", 1_000))
+        val chat = chats.add(chats.current(0), Line(true, "Hi", 1_000))
         folder.newFile("bad.json").writeText("{")
-        assertEquals(chat, chats.current(2_000, "a"))
+        assertEquals(chat, chats.current(2_000))
     }
 
     @Test fun `keeps only the latest copied chats`() {

@@ -11,10 +11,7 @@ enum class DrawerStyle { LIST, NAMES, LETTERS, GRID, LARGE_GRID }
 /** Everything the person chose in settings. [anyNetwork] allows downloads over mobile data. The server's key is kept apart and encrypted. */
 data class Choices(
     val server: Server? = null,
-    /** Whom the person can talk to: always one at least. And who of them answers, and who does when the server is away. */
-    val agents: List<Agent> = listOf(Agent("1")),
-    val agentId: String = "1",
-    val standInId: String = "",
+    val chatModel: String = "",
     val hearModel: String = "",
     val speakModel: String = "",
     val voice: String = "",
@@ -24,10 +21,12 @@ data class Choices(
     val pinned: List<String> = emptyList(),
     val setUp: Boolean = false,
     val projectId: String = "",
-    /** Whether the server or the phone listens and speaks. Who thinks is up to the agent. */
-    val phoneUse: Map<Use, PhoneUse> = mapOf(Use.HEAR to PhoneUse.NEVER, Use.SPEAK to PhoneUse.NEVER),
+    /** Whether the server or the phone does it, for each use on its own. */
+    val phoneUse: Map<Use, PhoneUse> = Use.entries.associateWith { PhoneUse.NEVER },
     val anyNetwork: Boolean = false,
     val drawer: DrawerStyle = DrawerStyle.LIST,
+    /** How the AI should talk and behave, in the person's own words. */
+    val wishes: String = "",
     val widgets: List<PlacedWidget> = emptyList(),
     val wake: Wake = Wake.NEVER,
     val wakeWords: String = "Hey Luna",
@@ -47,6 +46,8 @@ data class Choices(
     val asks: Asks = Asks.ONCE_PER_PART,
     /** The answers that the person gave once and for always. */
     val habits: List<Habit> = emptyList(),
+    /** Whether answers have a bulb that shows how the AI got there. */
+    val showThinking: Boolean = false,
     /** Whether the launcher does what fits its fixed phrases by itself, without the AI. */
     val fixedPhrases: Boolean = false,
     /** The phrases of the commands that the person changed something about, and the commands whose phrases are off. */

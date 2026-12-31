@@ -57,7 +57,7 @@ import launcher.contracts.Wake
 @Composable
 internal fun HomePage(view: View, on: (Event) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 8.dp), Arrangement.spacedBy(16.dp)) {
-        OnPicture { Top(view, on) }
+        OnPicture { Top(talking = view.lines.isNotEmpty(), on) }
         Middle(view, Modifier.weight(1f).fillMaxWidth(), on)
         view.ringing?.let { CallCard(it, on) }
         view.card?.let { CardOnScreen(it, on) }
@@ -81,13 +81,9 @@ private fun Middle(view: View, modifier: Modifier, on: (Event) -> Unit) {
 }
 
 @Composable
-private fun Top(view: View, on: (Event) -> Unit) {
-    val talking = view.lines.isNotEmpty()
+private fun Top(talking: Boolean, on: (Event) -> Unit) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Clock(small = talking)
-            if (view.choices.agents.size > 1) AgentChip(view.choices, on)
-        }
+        Clock(small = talking)
         Row {
             if (talking) RoundButton(Icons.new, "New chat") { on(Event.NewChat) }
             RoundButton(Icons.settings, "Settings") { on(Event.Go(Page.SETTINGS)) }

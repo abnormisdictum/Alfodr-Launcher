@@ -32,14 +32,13 @@ import launcher.contracts.SettingsPage
 import launcher.contracts.Theme
 import launcher.contracts.View
 import launcher.contracts.Wake
-import launcher.contracts.agent
 
 /** The first start: each step can be skipped, and is in the settings later. */
 @Composable
 internal fun SetupPage(view: View, on: (Event) -> Unit) = PageOf("Make this your home screen", { on(Event.Go(Page.HOME)) }) {
     SettingRow("Connect to LocalAI", view.choices.server?.address ?: "The only server this app talks to", { on(Event.Go(Page.SERVER)) }) { Done(view.check.models.isNotEmpty()) }
     SETUP.forEach { access -> SettingRow(access.label, access.why, { on(Event.Allow(access)) }) { Done(access in view.granted, "Allow") } }
-    SettingRow("Your agent", "Optional: tell it how to behave, and what it may use", { on(Event.Go(Page.AGENTS)) }) { Done(view.choices.agent.behaviour.isNotEmpty()) }
+    SettingRow("How the AI treats you", "Optional: tell it how to talk and behave", { on(Event.Go(Page.WISHES)) }) { Done(view.choices.wishes.isNotEmpty(), "Write") }
     SettingRow("App drawer", nameOf(view.choices.drawer).first, { on(Event.Go(Page.DRAWER_STYLE)) }) { Done(false, "Choose") }
     SettingRow("Set as home app", "You can change back in Settings", { on(Event.BecomeHome) }) { Done(view.isHome) }
     SettingRow("Open it from anywhere", "Optional: choose it as your digital assistant app", { on(Event.OpenSettings(SettingsPage.ASSISTANT)) })
@@ -51,27 +50,21 @@ private fun Done(done: Boolean, toDo: String = "Open") = Text(if (done) "Done" e
 
 @Composable
 internal fun SettingsList(view: View, on: (Event) -> Unit) = PageOf("Settings", { on(Event.Go(Page.HOME)) }) {
-    Title("Who answers")
-    SettingRow("Agents", "${view.choices.agent.called} answers you", { on(Event.Go(Page.AGENTS)) })
-    Title("Talking")
-    SettingRow("Models and voice", "Who listens and speaks, and how you talk", { on(Event.Go(Page.TALKING)) })
-    SettingRow("Wake word", if (view.choices.wake == Wake.NEVER) "Off" else "“${view.choices.wakeWords}”", { on(Event.Go(Page.WAKE)) })
+    SettingRow("Your server", view.choices.server?.address ?: "Not connected yet", { on(Event.Go(Page.SERVER)) })
+    SettingRow("Models and voice", "Who thinks, listens and speaks, and how you talk", { on(Event.Go(Page.TALKING)) })
     SettingRow("Fixed phrases", if (view.choices.fixedPhrases) "Simple commands are done at once, without your AI" else "Off: everything you say goes to your AI", { on(Event.Go(Page.PHRASES)) })
+    SettingRow("Wake word", if (view.choices.wake == Wake.NEVER) "Off" else "“${view.choices.wakeWords}”", { on(Event.Go(Page.WAKE)) })
     SettingRow("Calls", nameOf(view.choices.sayWho).let { "Say who calls: ${it.first.lowercase()}" }, { on(Event.Go(Page.CALLS)) })
-    Title("What it may use")
+    SettingRow("Chats on your server", "One chat for ${inWords(view.choices.chatMinutes)}", { on(Event.Go(Page.CHATS)) })
+    SettingRow("How the AI treats you", view.choices.wishes.ifEmpty { "Tell it how to talk and behave" }.lineSequence().first(), { on(Event.Go(Page.WISHES)) })
     SettingRow("Phone access", "One switch for each thing it may use", { on(Event.Go(Page.ACCESS)) })
     SettingRow("Calendars", "Which ones it reads, and where new events go", { on(Event.Go(Page.CALENDARS)) })
     SettingRow("Remembered choices", "SIM cards, numbers and apps you chose for always", { on(Event.Go(Page.HABITS)) })
-    Title("Your server")
-    SettingRow("Address", view.choices.server?.address ?: "Not connected yet", { on(Event.Go(Page.SERVER)) })
-    SettingRow("Chats on your server", "One chat for ${inWords(view.choices.chatMinutes)}", { on(Event.Go(Page.CHATS)) })
     SettingRow("Connections", "One server, nothing else", { on(Event.Go(Page.CONNECTIONS)) })
-    Title("Look")
     SettingRow("Theme", nameOf(view.choices.theme).first, { on(Event.Go(Page.THEME)) })
     SettingRow("Background", if (view.choices.background.isEmpty()) "A picture behind the home screen" else "Your picture", { on(Event.Go(Page.BACKGROUND)) })
     SettingRow("App drawer", nameOf(view.choices.drawer).first, { on(Event.Go(Page.DRAWER_STYLE)) })
     SettingRow("Widgets", if (view.choices.widgets.isEmpty()) "None on the home screen" else "${view.choices.widgets.size} on the home screen", { on(Event.Go(Page.WIDGETS)) })
-    Title("This app")
     SettingRow("Home app and assistant", if (view.isHome) "This launcher is your home app" else "Not your home app yet", { on(Event.Go(Page.HOME_APP)) })
     SettingRow("Updates", if (view.choices.lookEvery > 0) "Looks for a new version every ${every(view.choices.lookEvery)}" else "Off", { on(Event.Go(Page.UPDATES)) })
     SettingRow("Debug log", if (view.choices.verbose) "Verbose: every step is noted" else "Share it when something fails", { on(Event.Go(Page.LOG)) })
