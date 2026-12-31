@@ -47,13 +47,13 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     /** The parts of the phone that the model asked for the tools of in this chat. */
     private var found = emptySet<Domain>()
 
-    /** Which tools of other apps are on or off, as far as the AI knows in this chat; null before it asked for anything. */
-    private var known: Map<String, Boolean>? = null
+    /** Who does each tool of the phone, as far as the AI knows in this chat: the door of an app, or none for what is off. Null before it asked for anything. */
+    private var known: Map<String, String?>? = null
 
     /** What the person changed about those tools, behind the words that they said after it. */
     private var changes = emptyMap<Line, String>()
 
-    /** What other apps refused in this answer: asking them the same again leads nowhere. */
+    /** What was refused in this answer: asking for the same again leads nowhere. */
     private val refused = mutableMapOf<Pair<String, Map<String, String>>, Outcome>()
 
     /** What the AI thinks about this request; null when the person doesn't want to see that. */
@@ -112,7 +112,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     }
 
     /** Other apps are asked for their tools whenever the AI opens a part of the phone, as the person may have switched some on or off. And before a [call] is refused: an app may have been updated since. */
-    private suspend fun actionOf(call: ToolCall): Action {
+    private suspend fun actionOf(call: ToolCall): Action.Own {
         if (modules.lent == null) upkeep.borrowTools()
         val action = try {
             modules.catalogue.use { it.action(call) }
@@ -124,14 +124,16 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
         return action
     }
 
-    /** Tells the AI, with the person's latest words, what they switched on or off in other apps since it last heard of it. */
+    /** Tells the AI, with the person's latest words, what they switched on or off since it last heard of it. */
     private suspend fun tellChanges() {
         upkeep.renewTools()
-        val now = modules.lent?.filter { it.app.id !in answering.off }?.associate { it.tool.name to it.on } ?: return
+        if (modules.lent == null) return
+        val tools = modules.catalogue.use { it.onPhone(phone.offered, answering.off) }
+        val now = tools.associate { one -> one.tool.name to one.door.takeIf { one.on } }
         val before = known.also { known = now } ?: return
-        val (allowed, denied) = now.filter { (name, on) -> on != (before[name] ?: false) }.keys.partition(now::getValue)
+        val (allowed, denied) = now.filter { (name, door) -> door != before[name] }.keys.partition { now[it] != null }
         if (allowed.isEmpty() && denied.isEmpty()) return
-        found = found + modules.lent.orEmpty().filter { it.tool.name in allowed }.map { it.domain }
+        found = found + tools.filter { it.tool.name in allowed }.map { it.domain }
         val told = listOf("The user changed the phone tools.", namesOf("Allowed now", allowed), namesOf("Denied now", denied)).filter(String::isNotEmpty).joinToString(" ")
         chat?.lines?.lastOrNull()?.let { changes = changes + (it to told) }
     }
@@ -179,7 +181,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     }
 
     /** Adds to [action] what the launcher knows and the AI isn't asked for. */
-    private fun withMore(action: Action): Action = when (action) {
+    private fun withMore(action: Action.Own): Action.Own = when (action) {
         is Action.Remember -> action.copy(asked = askedToRemember())
         is Action.SearchKnowledge -> action.copy(off = answering.off, small = answering.onPhone)
         else -> action
@@ -189,7 +191,7 @@ class Turn(private val modules: Modules, private val phone: Phone, private val d
     private fun askedToRemember() = chat?.lines?.lastOrNull { it.mine }?.let { ASKED.containsMatchIn(it.text) } == true
 
     /** An AI may ask for a tool that it was never given, so what the person switched off for the agent is denied here too. */
-    private fun mayUse(call: ToolCall, action: Action): Boolean = if (action is Action.UseServerTool) action.tool.id in answering.outside else modules.catalogue.use { all ->
+    private fun mayUse(call: ToolCall, action: Action.Own): Boolean = if (action is Action.UseServerTool) action.tool.id in answering.outside else modules.catalogue.use { all ->
         all.sourceOf(call.tool) !in answering.off && (action !is Action.SearchTools || answering.off.isEmpty() || all.tools(action.domain, phone.offered, answering.off).isNotEmpty())
     }
 

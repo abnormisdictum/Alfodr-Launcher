@@ -1481,6 +1481,29 @@ class LauncherTest {
         assertNull(nextStarted())
     }
 
+    @Test fun `what is switched off in the launcher is denied to the AI, and a person hears where to switch it on`() {
+        choices = choices.copy(switches = choices.switches + (Access.MISSED_CALLS to false))
+        open()
+        repeat(2) { fake.wants("missed_calls") }
+        fake.says("You switched that off.")
+        type("I wonder who wanted to talk to me")
+        answered("You switched that off.")
+        assertFalse("missed_calls" in fake.offered(0))
+        assertEquals(2, fake.results().count { it.startsWith("Access denied. The user has switched off “See recent calls” in the launcher.") })
+        type("Any missed calls?")
+        waitFor("a notice") { "You can switch it on in Settings" in view.notice }
+    }
+
+    @Test fun `without its own phone tools, the launcher still answers`() {
+        open()
+        whileBroken(app.modules.phoneTools) {
+            fake.says("It is noon.")
+            type("I wonder how late it is")
+            answered("It is noon.")
+            assertEquals(listOf("search_knowledge", "translate", "remember", "search_phone_tools"), fake.offered(0).filter { it != "end_conversation" })
+        }
+    }
+
     @Test fun `does nothing on a locked phone`() {
         open()
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)

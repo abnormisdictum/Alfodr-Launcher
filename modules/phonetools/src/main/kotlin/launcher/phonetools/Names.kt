@@ -1,4 +1,4 @@
-package launcher.catalogue
+package launcher.phonetools
 
 /** The one of [things] whose name best fits what was said, or null when none is close enough. */
 internal fun <T> bestNamed(said: String, things: List<T>, name: (T) -> String): T? {

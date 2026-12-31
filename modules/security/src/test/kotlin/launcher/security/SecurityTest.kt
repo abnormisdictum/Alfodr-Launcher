@@ -1,16 +1,11 @@
 package launcher.security
 
-import java.time.LocalDateTime
 import launcher.contracts.Action
-import launcher.contracts.Alert
 import launcher.contracts.App
 import launcher.contracts.AppTool
-import launcher.contracts.Appointment
 import launcher.contracts.Asks
 import launcher.contracts.Domain
 import launcher.contracts.Passage
-import launcher.contracts.Person
-import launcher.contracts.RunningTimer
 import launcher.contracts.ServerAsks
 import launcher.contracts.ServerTool
 import launcher.contracts.Tool
@@ -23,17 +18,8 @@ import org.junit.Test
 
 class SecurityTest {
     private val security = Security()
-    private val dad = Person("Dad", "0147")
 
-    private fun check(action: Action, locked: Boolean = false, words: Whose = Whose.OWN) = security.check(action, locked, words)
-
-    @Test fun `opens apps and sets timers without asking`() {
-        listOf(Action.OpenApp(App("a", "A")), Action.Timer(60), Action.Alarm(7, 0), Action.Torch(true), Action.Navigate("home")).forEach { assertEquals(Verdict.Go, check(it)) }
-    }
-
-    @Test fun `always asks before reaching someone or keeping something`() {
-        listOf(Action.Call(dad), Action.SendText(dad, "Hi"), Action.WriteInApp(dad, null, "Hi"), Action.Reply(Alert("Anna"), "Hi"), Action.AddAppointment(Appointment("x", LocalDateTime.MIN, LocalDateTime.MIN))).forEach { assertEquals(Verdict.Ask, check(it)) }
-    }
+    private fun check(action: Action.Own, locked: Boolean = false, words: Whose = Whose.OWN) = security.check(action, locked, words)
 
     @Test fun `an AI remembers what the person says without asking, unless they want that or others' words were read`() {
         assertEquals(Verdict.Go, check(Action.Remember("x"), words = Whose.AI))
@@ -60,31 +46,11 @@ class SecurityTest {
     }
 
     @Test fun `does nothing on a locked phone`() {
-        assertTrue(check(Action.OpenApp(App("a", "A")), locked = true) is Verdict.No)
-    }
-
-    @Test fun `asks before anything leaves after reading other people's words`() {
-        assertEquals(Verdict.Ask, check(Action.SearchWeb("secret"), words = Whose.PRIVATE))
-        assertEquals(Verdict.Go, check(Action.Torch(true), words = Whose.PRIVATE))
-        assertEquals(Whose.PRIVATE, security.wordsOf(Action.ReadNotifications()))
-    }
-
-    @Test fun `asks before what a stranger may have written leads anywhere`() {
-        assertEquals(Verdict.Ask, check(Action.SearchWeb("secret"), words = Whose.STRANGE))
-        assertEquals(Verdict.Ask, check(Action.ClearNotifications(), words = Whose.STRANGE))
-    }
-
-    @Test fun `asks before an AI ends or loses something, but does it at once for the person`() {
-        val now = System.currentTimeMillis()
-        val losing = listOf(Action.EndCall, Action.AnswerCall, Action.ClearNotifications(), Action.OpenNotification("Anna"), Action.SnoozeNotification("Anna", 5), Action.CopyText("x"), Action.StopTimer(timers = listOf(RunningTimer(now + 60_000, 60, ""))))
-        losing.forEach { assertEquals("$it", Verdict.Go, check(it)); assertEquals("$it", Verdict.Ask, check(it, words = Whose.AI)) }
-        assertEquals("it rings", Verdict.Go, check(Action.StopTimer(timers = listOf(RunningTimer(now - 1, 60, ""))), words = Whose.STRANGE))
-        listOf(Action.Timer(60), Action.SearchWeb("x")).forEach { assertEquals(Verdict.Go, check(it, words = Whose.AI)) }
+        assertTrue(check(Action.Translate("a", "English"), locked = true) is Verdict.No)
     }
 
     @Test fun `asks before a model on the server gets private words`() {
         assertEquals(Verdict.Ask, check(Action.TellModel("secret", Domain.CALENDAR, Asks.ONCE_PER_PART), words = Whose.PRIVATE))
-        listOf(Action.ListCalendars, Action.FindAppActions("Anna"), Action.NowPlaying).forEach { assertEquals(Whose.PRIVATE, security.wordsOf(it)) }
         assertEquals("the server has its own collections already", listOf(Whose.OWN, Whose.PRIVATE), listOf("", "id").map { security.wordsOf(Action.SearchKnowledge("rent", found = listOf(Passage("900 euros", "Lease", it)))) })
     }
 

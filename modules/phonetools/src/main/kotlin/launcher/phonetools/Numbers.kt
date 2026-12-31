@@ -1,4 +1,4 @@
-package launcher.catalogue
+package launcher.phonetools
 
 import launcher.contracts.Action
 

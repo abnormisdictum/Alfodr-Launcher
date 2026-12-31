@@ -1,6 +1,6 @@
 package launcher.app
 
-import launcher.communication.nameOf
+import launcher.phonetools.nameOf
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.Alert
@@ -13,7 +13,6 @@ import launcher.contracts.Habit
 import launcher.contracts.Mail
 import launcher.contracts.MailAccount
 import launcher.contracts.MailFolder
-import launcher.contracts.Learns
 import launcher.contracts.Messenger
 import launcher.contracts.NewMail
 import launcher.contracts.Option
@@ -24,13 +23,12 @@ import launcher.contracts.Preference
 import launcher.contracts.Problem
 import launcher.contracts.RunningTimer
 import launcher.contracts.Sim
-import launcher.contracts.Use
 import launcher.contracts.Which
 
 /** Fills in what a wish leaves open: the number, the SIM card, the app, the calendar and the language. After that nothing about it changes any more, so a yes is to exactly that. */
-class Completer(private val modules: Modules, private val phone: Phone, private val decider: Decider, private val reading: Reading, private val upkeep: Upkeep, private val shelf: Shelf, private val documents: KnowledgeKeeper) {
+class Completer(private val modules: Modules, private val phone: Phone, private val decider: Decider, private val reading: Reading, private val upkeep: Upkeep, private val shelf: Shelf, private val translating: Translating) {
 
-    suspend fun complete(action: Action, aloud: Boolean): Action = when (action) {
+    suspend fun complete(action: Action.OnPhone, aloud: Boolean): Action.OnPhone = when (action) {
         is Action.Call -> person(action.to, aloud).let { to -> action.copy(to = to, sim = simForCall(to, action.simSaid, aloud), warning = modules.calls.use { it.warning() }) }
         is Action.CallInApp -> appCall(action, aloud)
         is Action.CallVoicemail -> action.copy(sim = simForCall(Person("your voicemail", "voicemail"), action.simSaid, aloud))
@@ -50,9 +48,6 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         is Action.AddContact -> newContact(action.form, aloud)
         is Action.ChangeContact -> changedContact(action.form, aloud)
         is Action.Prefer -> preferred(action, aloud)
-        is Action.Remember -> remembered(action)
-        is Action.UseServerTool -> action.copy(tool = modules.toolServers.use { it.current(action.tool) })
-        is Action.SearchKnowledge -> action.copy(found = documents.find(action))
         is Action.WriteInApp -> person(action.to, aloud).let { to -> messenger(action.app, to, aloud).let { app -> translated(action.text, action.language).let { (text, original) -> action.copy(to = to, app = app, text = text, original = original) } } }
         is Action.Reply -> messageFrom(action.to).let { to -> translated(action.text, action.language).let { (text, original) -> action.copy(to = to, text = text, original = original) } }
         is Action.AddAppointment -> action.copy(calendar = calendarToFill(action.said, aloud), overlaps = reading.overlaps(action.what))
@@ -66,13 +61,6 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         else -> action
     }
 
-    suspend fun translate(text: String, language: String): String {
-        upkeep.needModel(Use.CHAT)
-        val request = modules.translator.use { it.request(text, language) }
-        val reply = modules.router.use { router -> router.ask(Use.CHAT) { it.answer(request, emptyList()) } }
-        return modules.translator.use { it.read(text, reply) }
-    }
-
     /** Those that ring, or else the one that is meant. */
     private suspend fun timersToStop(action: Action.StopTimer, aloud: Boolean): List<RunningTimer> {
         val now = System.currentTimeMillis()
@@ -84,7 +72,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
     }
 
     /** [text] as it is sent, and as it was said when that is something else. */
-    private suspend fun translated(text: String, language: String): Pair<String, String> = if (language.isEmpty()) text to "" else translate(text, language) to text
+    private suspend fun translated(text: String, language: String): Pair<String, String> = if (language.isEmpty()) text to "" else translating.translate(text, language) to text
 
     /** The number of [said], who may also be "my wife" once the launcher knows who that is. */
     private suspend fun person(said: Person, aloud: Boolean): Person {
@@ -100,7 +88,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
 
     private fun realName(said: String): String = said.lowercase().removePrefix("my ").trim().let { who -> modules.settings.use { it.read() }.habits.find { it.key == "relation:$who" }?.id ?: said }
 
-    private suspend fun appCall(action: Action.CallInApp, aloud: Boolean): Action {
+    private suspend fun appCall(action: Action.CallInApp, aloud: Boolean): Action.OnPhone {
         phone.need(Access.CONTACTS)
         val kind = if (action.video) "video call" else "call"
         val ways = modules.contacts.use { it.appCalls(realName(action.to.name)) }.filter { it.video == action.video }.distinctBy { it.person to it.app }
@@ -111,7 +99,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
 
     private suspend fun pick(kind: FileKind): PickedFile = phone.pick(kind, modules.files.use { it.placeForPhoto() })?.let { file -> modules.files.use { it.about(file) } } ?: throw Problem("OK, no file then.")
 
-    private suspend fun email(action: Action.WriteEmail, aloud: Boolean): Action {
+    private suspend fun email(action: Action.WriteEmail, aloud: Boolean): Action.OnPhone {
         val whole = action.copy(to = action.to.map { address(it, aloud) }, cc = action.cc.map { address(it, aloud) }, bcc = action.bcc.map { address(it, aloud) }, app = mailApp(action.appSaid, aloud))
         return if (action.withFile) whole.copy(file = pick(FileKind.FILE)) else whole
     }
@@ -124,14 +112,14 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         return all.first { it.id == id }
     }
 
-    private suspend fun newMail(action: Action.SendMail, aloud: Boolean): Action {
+    private suspend fun newMail(action: Action.SendMail, aloud: Boolean): Action.OnPhone {
         val from = mailAccount(action.accountSaid, aloud)
         suspend fun all(people: List<Person>) = people.map { address(it, aloud).number }
         return action.copy(mail = NewMail(from.id, all(action.to), all(action.cc), all(action.bcc), action.subject, action.text), from = from.address)
     }
 
     /** A reply goes out from the account that the mail came to. */
-    private suspend fun mailReply(action: Action.SendMail): Action {
+    private suspend fun mailReply(action: Action.SendMail): Action.OnPhone {
         phone.need(Access.MAILDROID)
         val old = shelf.get<Mail>(action.answers)
         val to = modules.maildroid.useAside { it.read(old) }.replyTo
@@ -147,7 +135,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
     }
 
     /** The whole address: "home" once the launcher knows where that is, or where the person lives who is meant. */
-    private suspend fun route(action: Action.Navigate, aloud: Boolean): Action {
+    private suspend fun route(action: Action.Navigate, aloud: Boolean): Action.OnPhone {
         val place = if (action.person.isEmpty()) modules.settings.use { it.read() }.habits.find { it.key == "place:${action.place.lowercase().trim()}" }?.id ?: action.place else home(realName(action.person), aloud)
         return action.copy(place = place, app = app(AppKind.MAPS, action.appSaid, aloud))
     }
@@ -172,13 +160,13 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
 
     /** The app of this [kind] that is called [said], or that the person uses for it; null when there is none that shows itself. */
     suspend fun app(kind: AppKind, said: String, aloud: Boolean): App? {
-        val apps = modules.links.use { it.appsFor(modules.catalogue.use { all -> all.sample(kind) }) }
+        val apps = modules.links.use { it.appsFor(modules.phoneTools.use { all -> all.sample(kind) }) }
         if (apps.isEmpty()) return null
         return decider.one("Which app for ${kind.label}?", "app:${kind.name}", "Your app for ${kind.label}", apps.map { Option(it.id, it.label) }, aloud, said).let { App(it.id, it.label) }
     }
 
     /** Someone who may be in the contacts already is shown first, so that there won't be two of them. */
-    private suspend fun newContact(form: ContactForm, aloud: Boolean): Action {
+    private suspend fun newContact(form: ContactForm, aloud: Boolean): Action.OnPhone {
         val alike = if (phone.allow(Access.CONTACTS)) modules.contacts.use { it.alike(form) } else emptyList()
         if (alike.isEmpty()) return Action.AddContact(form)
         val first = alike.first()
@@ -187,7 +175,7 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
         return if (into.isEmpty()) Action.AddContact(form) else changed(form.copy(name = into))
     }
 
-    private suspend fun changedContact(form: ContactForm, aloud: Boolean): Action {
+    private suspend fun changedContact(form: ContactForm, aloud: Boolean): Action.OnPhone {
         phone.need(Access.CONTACTS)
         val name = realName(form.name)
         val found = modules.contacts.use { it.about(name) }
@@ -196,21 +184,14 @@ class Completer(private val modules: Modules, private val phone: Phone, private 
     }
 
     /** What isn't there yet goes to [form]'s person, who is in the contacts. */
-    private fun changed(form: ContactForm): Action {
+    private fun changed(form: ContactForm): Action.OnPhone {
         if (form.number.isEmpty() && form.email.isEmpty()) throw Problem("Say which number or email address to add to ${form.name}.")
         if (modules.contacts.use { it.alike(form) }.any { it.name == form.name && it.has.isNotEmpty() } && (form.number.isEmpty() || form.email.isEmpty())) throw Problem("${form.name} has that already.")
         return Action.ChangeContact(form)
     }
 
-    /** The person chose whether an agent may keep something by itself. */
-    private fun remembered(action: Action.Remember): Action {
-        val learns = modules.settings.use { it.read() }.learns
-        if (learns == Learns.WHEN_ASKED && !action.asked) throw Problem("The user wants you to remember only what they ask you to. Don't try again.")
-        return action.copy(ask = learns == Learns.ASK)
-    }
-
     /** Finds out what exactly is to be remembered for a person. */
-    private suspend fun preferred(action: Action.Prefer, aloud: Boolean): Action {
+    private suspend fun preferred(action: Action.Prefer, aloud: Boolean): Action.OnPhone {
         val name = realName(action.person.name)
         if (action.what == Preference.NUMBER) {
             phone.need(Access.CONTACTS)

@@ -1,7 +1,6 @@
 package launcher.app
 
 import java.time.LocalDate
-import launcher.catalogue.Catalogue
 import launcher.contracts.Action
 import launcher.contracts.Alert
 import launcher.contracts.App
@@ -11,17 +10,18 @@ import launcher.contracts.Person
 import launcher.contracts.SettingsPage
 import launcher.contracts.Theme
 import launcher.phrases.Phrases
+import launcher.phonetools.PhoneTools
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** What people can say with the phrases that the launcher comes with: the phrases and the catalogue together. */
+/** What people can say with the phrases that the launcher comes with: the phrases and the phone tools together. */
 class PhrasesTest {
     private val spotify = App("com.spotify.music", "Spotify")
     private val notes = App("org.notes", "Simple Notes")
     private val phrases = Phrases()
-    private val catalogue = Catalogue({ listOf(App("com.google.android.apps.maps", "Maps"), spotify, notes, App("org.clock", "Clock")) }, { LocalDate.of(2026, 12, 24) }, { emptyList() }, { emptyList() }, { emptyList() })
+    private val phoneTools = PhoneTools({ listOf(App("com.google.android.apps.maps", "Maps"), spotify, notes, App("org.clock", "Clock")) }, today = { LocalDate.of(2026, 12, 24) })
 
-    private fun meaning(words: String) = phrases.meanings(words, phrases.all(emptyMap())).firstNotNullOfOrNull(catalogue::command)
+    private fun meaning(words: String) = phrases.meanings(words, phrases.all(emptyMap())).firstNotNullOfOrNull(phoneTools::command)
 
     private fun said(expected: Action?, vararg words: String) = words.forEach { assertEquals(it, expected, meaning(it)) }
 

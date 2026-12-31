@@ -29,6 +29,7 @@ import launcher.contracts.Access
 import launcher.contracts.AppTool
 import launcher.contracts.Event
 import launcher.contracts.Mind
+import launcher.contracts.PhoneTool
 import launcher.contracts.PhoneUse
 import launcher.contracts.Problem
 import launcher.contracts.Reader
@@ -64,6 +65,7 @@ import launcher.notifications.Listener
 import launcher.notifications.Notifications
 import launcher.phonesettings.PhoneSettings
 import launcher.phonesettings.Status
+import launcher.phonetools.PhoneTools
 import launcher.phrases.Phrases
 import launcher.presence.Presence
 import launcher.router.DataRouter
@@ -113,7 +115,8 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val assistant = slot("Digital assistant") { Assistant(context) }
     val surroundings = slot("Surroundings") { Surroundings(context) }
     val scanner = slot("App scanner") { AppScanner(context) }
-    val catalogue = slot("Actions") { Catalogue({ view.value.apps }, lent = { lent.orEmpty() }, outside = { outside() }) { shortcuts } }
+    val phoneTools = slot("Phone tools") { PhoneTools({ view.value.apps }, { shortcuts }, { view.value.choices.switches.filterValues { !it }.keys }) }
+    val catalogue = slot("Actions") { Catalogue(::ownTools, { lent.orEmpty() }, ::outside) }
     val phrases = slot("Fixed phrases") { Phrases() }
     val security = slot("Security") { Security() }
     val translator = slot("Translator") { Translator() }
@@ -172,6 +175,9 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     fun phoneCan(use: Use) = view.value.choices.phoneFor(use) != PhoneUse.NEVER && modelFile(use) != null
 
     private fun models() = view.value.choices.let { Models(it.agent.model, it.hearModel, it.speakModel, it.voice) }
+
+    /** The launcher's own phone tools. While they are off after a fault, the AI still has those of the other apps. */
+    private fun ownTools(): List<PhoneTool> = try { phoneTools.use { it.all() } } catch (_: Problem) { emptyList() }
 
     /** The tools of the tool servers that are on. The AI can do without them. */
     private fun outside(): List<ServerTool> = try { view.value.choices.toolServers.filter(ToolServer::on).flatMap { server -> toolServers.use { it.known(server) } } } catch (_: Problem) { emptyList() }

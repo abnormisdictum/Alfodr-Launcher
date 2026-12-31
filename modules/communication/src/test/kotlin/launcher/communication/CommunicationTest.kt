@@ -8,16 +8,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import java.time.LocalDate
-import java.util.Locale
 import launcher.contracts.Action
-import launcher.contracts.Appointment
 import launcher.contracts.Card
 import launcher.contracts.Choice
-import launcher.contracts.Days
-import launcher.contracts.Person
 import launcher.contracts.ServerTool
-import launcher.contracts.Sim
 import launcher.contracts.Tool
 import launcher.contracts.ToolServer
 import launcher.contracts.View
@@ -30,7 +24,7 @@ import org.junit.Test
 class CommunicationTest {
     private val view = MutableStateFlow(View())
     private val communication = Communication(view)
-    private val call = question(Action.Call(Person("Dad", "0147", "Mobile")))
+    private val call = Card.Confirm("Call Dad?", listOf("Dad" to "Mobile, 0147"), "Call", "Don't call")
 
     @Test fun `knows a yes, a no and neither`() {
         listOf("Yes.", "yeah", "Send it", "yes please", "OK, go ahead", "Call him").forEach { assertEquals(it, Said.YES, yesOrNo(it)) }
@@ -44,12 +38,6 @@ class CommunicationTest {
         listOf("no", "Dad? No!", "stop").forEach { assertEquals(it, Said.NO, yesOrNo(it, own)) }
         listOf("Call", "call dad mobile", "", "call him", "OK", "yes but later").forEach { assertEquals(it, Said.UNCLEAR, yesOrNo(it, own)) }
         assertEquals("the message says yes itself", Said.UNCLEAR, yesOrNo("yes", "Send this to Dad? Yes, I am coming"))
-    }
-
-    @Test fun `reads a number aloud only when there is no name`() {
-        assertEquals("Call Dad? Mobile", spoken(Action.Call(Person("Dad", "0147", "Mobile"))))
-        assertEquals("Call 0147?", spoken(Action.Call(Person("0147", "0147", ""))))
-        assertEquals("Send this to Dad? Text message, Mobile My number is 0147", spoken(Action.SendText(Person("Dad", "0147", "Mobile"), "My number is 0147")))
     }
 
     @Test fun `says which server gets what, before anything is sent there`() {
@@ -107,31 +95,10 @@ class CommunicationTest {
         assertEquals(Choice(1, always = true), answer.await())
     }
 
-    @Test fun `names the SIM card before the yes`() {
-        val card = question(Action.Call(Person("Anna", "0147"), sim = Sim(2, "Work", roaming = true)))
-        assertEquals(listOf("Anna" to "0147", "SIM card" to "Work, abroad now: it may cost more"), card.details)
-    }
-
-    @Test fun `shows both languages of a translated message`() {
-        val card = question(Action.SendText(Person("Lucía", "0118"), "Llego tarde.", "Spanish", "I'm late."))
-        assertEquals(listOf("Lucía" to "Text message, 0118", "Will be sent, in Spanish" to "Llego tarde.", "What it says" to "I'm late."), card.details)
-    }
-
-    @Test fun `says lengths and answers plainly, and never cuts a sentence`() {
-        assertEquals("1 hour 30 minutes", length(5400))
-        assertEquals("1 second", length(1))
+    @Test fun `says answers plainly, and never cuts a sentence`() {
         assertEquals("By 14 February. See the contract!\nMilk", spoken("**By 14 February.** See [the contract](http://x)!\n\n- Milk\n---"))
         assertEquals("I will look into that, Abnormis. It may take a while.", spoken("I will look into that, Abnormis. It may take a while."))
         assertEquals("", spoken("```\nval x = 1\n```"))
-    }
-
-    @Test fun `tells what is on`() {
-        Locale.setDefault(Locale.UK)
-        val today = LocalDate.of(2026, 12, 24)
-        val dentist = Appointment("Dentist", today.atTime(9, 0), today.atTime(9, 30), place = "High Street")
-        val holiday = Appointment("Christmas", today.plusDays(1).atStartOfDay(), today.plusDays(2).atStartOfDay(), allDay = true)
-        assertEquals("Today, Thursday 24 December:\n09:00 to 09:30, Dentist, High Street\nTomorrow, Friday 25 December:\nAll day, Christmas", agenda(listOf(dentist, holiday), Days(today, today.plusDays(1)), today))
-        assertEquals("Tomorrow, Friday 25 December: nothing in your calendar.", agenda(emptyList(), Days(today.plusDays(1)), today))
     }
 
     @Test fun `an answer to a call must be nothing else`() {

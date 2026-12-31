@@ -5,9 +5,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
-import launcher.communication.agenda
-import launcher.communication.freeTimes
-import launcher.communication.timersAndAlarm
+import launcher.phonetools.agenda
+import launcher.phonetools.freeTimes
+import launcher.phonetools.timersAndAlarm
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.Alert
@@ -46,7 +46,7 @@ class Reading(private val modules: Modules, private val phone: Phone, private va
 
     /** What waits from mail apps. Not all of them say that it is mail, so their names count too. */
     suspend fun mails(from: String): List<Alert> {
-        val apps = modules.links.use { it.appsFor(modules.catalogue.use { all -> all.sample(AppKind.MAIL) }) }.map(App::label)
+        val apps = modules.links.use { it.appsFor(modules.phoneTools.use { all -> all.sample(AppKind.MAIL) }) }.map(App::label)
         return alerts(from).filter { it.mail || it.app in apps }
     }
 

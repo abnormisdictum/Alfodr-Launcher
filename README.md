@@ -173,7 +173,7 @@ Every place where the code departs from a principle, and why.
 | **Isolated** | `app` calls a few functions of `backend`, `communication` and `sound` directly, outside their safety net. | They only turn one thing into another, such as an action into words. They keep nothing, so there is nothing to restart. |
 | **Isolated** | `contracts` has a little code: how messages and tools look as JSON. | The server and the phone's AI both need the same format. |
 | **Isolated** | `engine` thinks, listens, speaks and hears the wake word. | Its speech parts share one native library. The AI still runs in a process of its own. |
-| **Modular** | A few functions are long lists, such as `act` in `Doer.kt`. | One line for each action. The compiler reports any action that is missing. |
+| **Modular** | A few functions are long lists, such as `does` in `PhoneHands.kt`. | One line for each action. The compiler reports any action that is missing. |
 
 ## The code
 
@@ -182,6 +182,7 @@ flowchart LR
     You([You]) <--> UI["drawing · bubble<br>communication · sound"]
     UI <--> App{{"app<br>orchestrator"}}
     App <--> Rules["catalogue · phrases<br>chooser · security"]
+    App <--> Tools["phonetools · apptools<br>toolservers"]
     App <--> Router["router"]
     App <--> Phone["calls · texts · calendar<br>and other parts of the phone"]
     Router --> Backend["backend"] --> Connection["connection"] --> Server[("Your LocalAI<br>server")]
@@ -218,9 +219,10 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 
 | Module | Its one job |
 |---|---|
-| `catalogue` | What can be asked for |
+| `catalogue` | Which tools an AI may ask for, and who provides each |
+| `phonetools` | The launcher's own tools for this phone, such as timers and settings: what each does, whether it is switched on, and what needs your yes |
 | `phrases` | The fixed phrases that need no AI, and yours |
-| `security` | What needs your yes, and hiding login codes |
+| `security` | What needs your yes outside the phone tools, and hiding login codes |
 | `chooser` | Which SIM card, app, number or account is meant |
 | `router` | Who answers: the server or the phone |
 | `translator` | Asks an AI for a translation and checks the reply |
