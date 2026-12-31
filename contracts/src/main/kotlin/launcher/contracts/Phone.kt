@@ -50,7 +50,7 @@ enum class Preference { NUMBER, SIM_FOR_CALLS, SIM_FOR_TEXTS, APP }
 /** What goes into a form of the contacts app. */
 data class ContactForm(val name: String, val number: String = "", val email: String = "")
 
-/** A file that goes to the server together with a message. */
+/** A picture that goes to the AI together with a message. */
 class Attachment(val name: String, val type: String, val content: ByteArray)
 
 /** How to get to a place. */
@@ -196,11 +196,8 @@ sealed interface Action {
     data class PreferApp(val kind: AppKind, val appSaid: String) : Action
     data class SearchKnowledge(val words: String) : Action
 
-    /** Gives [text] to the person's agent in its [chat] on the server, where it can search and use files. [about] is the part of the phone that [text] was read from, and [asks] how often the person is asked about that. [file] and [pictures] go with it. */
-    data class AskAgent(val chat: String, val text: String, val about: Domain? = null, val asks: Asks = Asks.ONCE_PER_PART, val file: PickedFile? = null, val pictures: List<Attachment> = emptyList()) : Action
-
-    /** Lets a model on the server have [text], which was read from this phone. [about] and [asks] are as in [AskAgent]. */
-    data class TellModel(val text: String, val about: Domain?, val asks: Asks) : Action
+    /** Lets a model on the server have [text] and [pictures], which were read from this phone. [about] is the part of the phone they are from, and [asks] how often the person is asked about that. */
+    data class TellModel(val text: String, val about: Domain?, val asks: Asks, val pictures: List<Attachment> = emptyList()) : Action
 
     /** Has another app on this phone do one of its tools with these [values]. */
     data class UseAppTool(val tool: AppTool, val values: Map<String, String>) : Action

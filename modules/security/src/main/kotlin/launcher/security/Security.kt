@@ -16,7 +16,7 @@ class Security {
         reachesSomeone(action) || keepsSomething(action) -> Verdict.Ask
         words != Whose.OWN && losesSomething(action) -> Verdict.Ask
         words >= Whose.STRANGE && leavesTheLauncher(action) -> Verdict.Ask
-        words == Whose.PRIVATE && (action is Action.AskAgent || action is Action.TellModel) -> Verdict.Ask
+        words == Whose.PRIVATE && action is Action.TellModel -> Verdict.Ask
         else -> Verdict.Go
     }
 
@@ -49,7 +49,7 @@ class Security {
     fun wordsOf(action: Action): Whose = when (action) {
         is Action.ReadTexts, is Action.ReadNotifications, is Action.RecentCalls, is Action.ReadMail, is Action.FindContact, is Action.ReadCalendar, is Action.FindAppointment, is Action.FindFreeTime, is Action.SearchMail, is Action.ReadWholeMail, is Action.SeeTimers, is Action.ListCalendars, is Action.FindAppActions, is Action.NowPlaying -> Whose.PRIVATE
         is Action.UseAppTool -> if (action.tool.looks) Whose.PRIVATE else Whose.OWN
-        is Action.AskAgent, is Action.GiveFile -> Whose.STRANGE
+        is Action.GiveFile -> Whose.STRANGE
         else -> Whose.OWN
     }
 

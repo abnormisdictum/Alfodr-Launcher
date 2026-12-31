@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.update
 import launcher.apptools.AppNews
 import launcher.apptools.AppTools
 import launcher.assistant.Assistant
-import launcher.backend.Agents
 import launcher.backend.Library
 import launcher.backend.Models
 import launcher.backend.ServerMind
@@ -83,7 +82,6 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val settings = slot("Settings") { SettingsHandler(context) }
     val connection = slot("Connection manager") { ConnectionManager { view.value.choices.server } }
     val library = slot("LocalAI") { Library(wire) }
-    val agents = slot("Agent on your server") { Agents(wire) }
     val router = slot("Data router") { DataRouter(ServerMind(wire, ::models), ::phoneMind) { view.value.choices.phoneUse.getValue(it) } }
     val phoneMind = slot("AI on the phone") { PhoneMind(context, ::note, ::modelFile) }
     val store = slot("Models on the phone") { ModelStore(File(context.filesDir, "models")) }

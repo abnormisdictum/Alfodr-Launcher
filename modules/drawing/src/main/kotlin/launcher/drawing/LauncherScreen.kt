@@ -66,7 +66,6 @@ private fun PageOnScreen(view: View, on: (Event) -> Unit) = when (view.page) {
     Page.THEME -> ThemePage(view, on)
     Page.DRAWER_STYLE -> DrawerStylePage(view, on)
     Page.WISHES -> WishesPage(view, on)
-    Page.AGENT_TEXT -> AgentTextPage(view, on)
     Page.WAKE -> WakePage(view, on)
     Page.WIDGETS -> WidgetsPage(view, on)
     Page.ADD_WIDGET -> AddWidgetPage(view, on)

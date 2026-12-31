@@ -10,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import launcher.contracts.Access
-import launcher.contracts.Agent
 import launcher.contracts.Choices
 import launcher.contracts.Event
 import launcher.contracts.Page
@@ -30,9 +29,7 @@ internal fun TalkingPage(view: View, on: (Event) -> Unit) = PageOf("Models and v
     Downloads(view.offline.downloads, on)
 
     Title("Thinking")
-    Assistant(view) { choose(choices.copy(agent = it)) }
-    if (choices.agent == null) Who(view, Use.CHAT, choices.chatModel, { choose(choices.copy(chatModel = it)) }, on)
-    else StepsIn(view, on)
+    Who(view, Use.CHAT, choices.chatModel, { choose(choices.copy(chatModel = it)) }, on)
     SwitchRow("Show thinking", "Puts a bulb beside answers. Tap it to read how the AI got there", choices.showThinking) { choose(choices.copy(showThinking = it)) }
 
     Title("Listening")
@@ -82,27 +79,6 @@ private fun PhoneModel(view: View, use: Use, on: (Event) -> Unit) {
     DropDown("Model on this phone", kept?.let { "${it.name}, ${size(it.bytes)}" } ?: "None yet, so your server does it. Tap to download one.", options.map { it.first }) { on(options[it].second) }
 }
 
-/** Whom the person talks to: a model, or an agent that they made on the server. */
-@Composable
-private fun Assistant(view: View, onChoose: (Agent?) -> Unit) {
-    val agents = view.check.agents
-    val chosen = view.choices.agent
-    if (agents.isEmpty() && chosen == null) return SettingRow("Your assistant", "$MODEL. Make an agent in LocalAI to talk to that instead.", {})
-    DropDown("Your assistant", chosen?.name ?: MODEL, listOf(MODEL) + agents.map { "${it.name}, your agent" }) { onChoose(agents.getOrNull(it - 1)) }
-    if (chosen != null) Words("You talk to ${chosen.name} directly, with the tools and Knowledge you gave it in LocalAI. It can use this phone too, and the launcher still asks before calls and messages.")
-}
-
-/** An agent lives on the server, so a model on the phone can answer while that is away. */
-@Composable
-private fun StepsIn(view: View, on: (Event) -> Unit) {
-    val allowed = view.choices.phoneUse[Use.CHAT] != PhoneUse.NEVER
-    SwitchRow("This phone answers when your server is away", "With a model on this phone, without your agent's tools", allowed) { yes ->
-        on(Event.Choose(view.choices.copy(phoneUse = view.choices.phoneUse + (Use.CHAT to if (yes) PhoneUse.WHEN_AWAY else PhoneUse.NEVER))))
-    }
-    if (allowed) PhoneModel(view, Use.CHAT, on)
-    SettingRow("What your agent is told", if (view.choices.agentOpening.isNotEmpty()) "In your own words" else "Read and change the text it gets with your words", { on(Event.Go(Page.AGENT_TEXT)) })
-}
-
 /** One of the voices that the server names for the model, or the server's own choice. */
 @Composable
 private fun VoiceChoice(view: View, on: (Event) -> Unit) {
@@ -121,7 +97,6 @@ private fun VoiceName(choices: Choices, on: (Event) -> Unit) {
     OutlinedTextField(name, { name = it; on(Event.Choose(choices.copy(voice = it.trim()))) }, Modifier.fillMaxWidth(), label = { Text("Voice name, or empty for the server's choice") }, singleLine = true)
 }
 
-private const val MODEL = "An AI model"
 private const val OWN = "The server's choice"
 private val WHO = mapOf(PhoneUse.NEVER to "Your server", PhoneUse.WHEN_AWAY to "Your server, or this phone when it is away", PhoneUse.ALWAYS to "This phone")
 private val PAUSES = mapOf(Pause.SHORT to "Answer quickly", Pause.NORMAL to "Answer after about a second", Pause.LONG to "Give me time, about two seconds")

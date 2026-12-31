@@ -41,13 +41,6 @@ data class Choices(
     val calendarsOff: Set<Long> = emptySet(),
     /** The calendar that new appointments go to; null until the person chose one. */
     val calendarToFill: Long? = null,
-    /** The agent on the server that is the assistant; none when a model is. */
-    val agent: Agent? = null,
-    /** How the first words of a chat to it begin; empty for the launcher's own. */
-    val agentOpening: String = "",
-    /** The chat with that agent, and when it began. */
-    val agentChat: String = "",
-    val agentChatAt: Long = 0,
     /** What the person switched on or off for the launcher. What was never asked about isn't here. */
     val switches: Map<Access, Boolean> = emptyMap(),
     val asks: Asks = Asks.ONCE_PER_PART,

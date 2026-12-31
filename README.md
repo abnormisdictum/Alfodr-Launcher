@@ -27,8 +27,7 @@ It runs on your own [LocalAI](https://localai.io) server, and talks to that one 
 | **Bubble** | Stays with you over other apps when you open one by voice. |
 | **Assistant** | Can be the phone's digital assistant: the gesture opens it, listening. |
 | **Says who calls** | With Gjallarhorn Phone. Pick up, decline, or decline with a message, by voice or tap. You choose when it speaks, also with a tile in the quick settings. |
-| **Model or agent** | Talk to an AI model, or straight to an agent you made in LocalAI, with its own tools and Knowledge. |
-| **Your way** | Write how the AI should talk and behave, and read and change what your agent is told. A bulb can show what it thought and which tools it used. |
+| **Your way** | Choose the AI model you talk to, and write how it should talk and behave. A bulb can show what it thought and which tools it used. |
 
 | Have it do things | |
 |---|---|
@@ -99,13 +98,12 @@ These models on your LocalAI server suit the launcher. Each is in LocalAI's mode
 
 | For | Model | Download |
 |---|---|---|
-| The agent's AI | `gemma-4-12b-qat-hauhaucs-balanced` | 7.6 GB |
+| The AI | `gemma-4-12b-qat-hauhaucs-balanced` | 7.6 GB |
 | Voice (text to speech) | `qwen3-tts-cpp-1.7b-base` | 2.4 GB |
 | Listening (speech to text) | `parakeet-cpp-tdt-0.6b-v3` | 1.4 GB |
 
 1. Install the three in LocalAI, under **Models**.
-2. Make an agent and give it the AI model.
-3. In the launcher, open **Settings**, **Models and voice**. Choose your agent as **Your assistant**, and the other two models under **Listening** and **Voice**.
+2. In the launcher, open **Settings**, **Models and voice**. Choose the models under **Thinking**, **Listening** and **Voice**.
 
 The AI model is [an uncensored build of Gemma 4 12B](https://huggingface.co/HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced): it is made not to refuse requests. The launcher's own rules for what needs your yes stay the same with any model. Running the three takes more memory than the size of their downloads.
 
@@ -147,13 +145,12 @@ Every place where the code departs from a principle, and why.
 | **Secure** | Other apps use the internet for you: the browser, maps, or MailDaemon. | You asked for something only they can do. The launcher hands over the request and opens no connection itself. |
 | **Secure** | `checkRules` reads Kotlin, not the engines' native code. | It is a text search. The native libraries in the APK were checked by hand instead: none imports a function for opening network connections. |
 | **Works without the server** | The APK has engines, but only two small models: one hears speech, the other the wake word. | The rest would add over a gigabyte, and you may want others. |
-| **Works without the server** | Agents, Knowledge and remembering new things wait for the server. | They live there. |
+| **Works without the server** | Knowledge and remembering new things wait for the server. | They live there. |
 | **Isolated** | `app` also holds the course of a conversation: the instructions for the AI, its tool calls, and the way from a wish to your yes. | Each step needs several modules, and no module may know another. |
 | **Isolated** | `app` calls a few functions of `backend`, `communication` and `sound` directly, outside their safety net. | They only turn one thing into another, such as an action into words. They keep nothing, so there is nothing to restart. |
 | **Isolated** | `contracts` has a little code: how messages and tools look as JSON. | The server and the phone's AI both need the same format. |
 | **Isolated** | `engine` thinks, listens, speaks and hears the wake word. | Its speech parts share one native library. The AI still runs in a process of its own. |
 | **Modular** | A few functions are long lists, such as `act` in `Doer.kt`. | One line for each action. The compiler reports any action that is missing. |
-| **Simple** | Models and agents ask for phone tools in two different ways. | LocalAI's saved chats, which agents need, take no tools from an app. So an agent writes a line that begins with `PHONE`. |
 
 ## The code
 

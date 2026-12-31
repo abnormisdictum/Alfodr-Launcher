@@ -2,8 +2,8 @@ package launcher.contracts
 
 enum class Role { SYSTEM, USER, ASSISTANT, TOOL }
 
-/** One message between the person, the model and the tools. [answers] is the id of the call a TOOL message answers. */
-data class Message(val role: Role, val text: String, val calls: List<ToolCall> = emptyList(), val answers: String = "")
+/** One message between the person, the model and the tools. [answers] is the id of the call a TOOL message answers, and [pictures] go with the words of a USER. */
+data class Message(val role: Role, val text: String, val calls: List<ToolCall> = emptyList(), val answers: String = "", val pictures: List<Attachment> = emptyList())
 
 /** What the model wants done. */
 data class ToolCall(val id: String, val tool: String, val values: Map<String, String>)

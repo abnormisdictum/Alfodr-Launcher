@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, WISHES, AGENT_TEXT, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, WISHES, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -12,10 +12,7 @@ sealed interface Card {
 }
 
 /** How checking the server went, while its page is open. */
-data class ServerCheck(val busy: Boolean = false, val models: List<Model> = emptyList(), val voices: List<ServerVoice> = emptyList(), val agents: List<Agent> = emptyList(), val problem: String = "")
-
-/** What an agent is told: the [opening], which the person may change, and what always goes with it: [atStart] of a chat, with each [later] request, and with every one while a spoken conversation is [goingOn]. */
-data class AgentText(val opening: String = "", val atStart: String = "", val later: String = "", val goingOn: String = "")
+data class ServerCheck(val busy: Boolean = false, val models: List<Model> = emptyList(), val voices: List<ServerVoice> = emptyList(), val problem: String = "")
 
 /** Everything there is to draw. */
 data class View(
@@ -53,7 +50,6 @@ data class View(
     /** A newer version of the launcher, while the person is asked about it. */
     val update: Update? = null,
     val phraseDesk: PhraseDesk = PhraseDesk(),
-    val agentText: AgentText = AgentText(),
     /** The debug log, while its page is open. */
     val log: String = "",
 )

@@ -64,7 +64,7 @@ class Chats(private val folder: File) {
 
     private fun json(chat: ServerChat) = JSONObject().put("id", chat.id).put("replaces", chat.replaces).put("placed", chat.placed).put("lines", json(chat.lines))
 
-    private fun json(lines: List<Line>): JSONArray = JSONArray(lines.map { JSONObject().put("mine", it.mine).put("text", it.text).put("at", it.at).put("command", it.command).put("onServer", it.onServer).put("thoughts", JSONArray(it.thoughts.map(::json))).put("thoughtMs", it.thoughtMs) })
+    private fun json(lines: List<Line>): JSONArray = JSONArray(lines.map { JSONObject().put("mine", it.mine).put("text", it.text).put("at", it.at).put("command", it.command).put("thoughts", JSONArray(it.thoughts.map(::json))).put("thoughtMs", it.thoughtMs) })
 
     private fun json(thought: Thought): JSONObject = JSONObject().put("text", thought.text).put("tool", thought.tool)
 
@@ -72,7 +72,7 @@ class Chats(private val folder: File) {
 
     private fun serverChat(json: JSONObject) = ServerChat(json.getString("id"), lines(json.getJSONArray("lines")), json.getString("replaces"), json.getBoolean("placed"))
 
-    private fun lines(json: JSONArray) = objects(json).map { Line(it.getBoolean("mine"), it.getString("text"), it.getLong("at"), it.optBoolean("command"), it.optBoolean("onServer"), objects(it.optJSONArray("thoughts")).map(::thought), it.optLong("thoughtMs")) }
+    private fun lines(json: JSONArray) = objects(json).map { Line(it.getBoolean("mine"), it.getString("text"), it.getLong("at"), it.optBoolean("command"), objects(it.optJSONArray("thoughts")).map(::thought), it.optLong("thoughtMs")) }
 
     private fun thought(json: JSONObject) = Thought(json.getString("text"), json.getString("tool"))
 

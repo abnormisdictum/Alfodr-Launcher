@@ -12,26 +12,25 @@ import launcher.contracts.PickedFile
 import launcher.contracts.Problem
 import launcher.contracts.RingMode
 import launcher.contracts.RunningTimer
-import launcher.contracts.Thought
 import launcher.contracts.Verdict
 import launcher.contracts.Whose
 
-/** What came of an action, in words. [words] is whose words are in it; [agreed] is false when the person said no. [file] is one that the person gave, and [pictures] show what [text] is about. */
-class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolean = true, val file: PickedFile? = null, val pictures: List<Attachment> = emptyList())
+/** What came of an action, in words. [words] is whose words are in it; [agreed] is false when the person said no. [pictures] show what [text] is about. */
+class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolean = true, val pictures: List<Attachment> = emptyList())
 
 /** Takes an action from a wish to its end: has it completed and checked, asks for the yes, and hands it to the module that does it. */
 class Doer(private val modules: Modules, private val phone: Phone, private val consent: Consent, private val upkeep: Upkeep) {
     private val shelf = Shelf()
-    private val reading = Reading(modules, phone, shelf)
+    private val reading = Reading(modules, phone, shelf, upkeep)
     private val completer = Completer(modules, phone, Decider(modules, consent, upkeep), reading, upkeep, shelf)
 
-    /** [aloud] when the person is talking rather than typing; [words] is whose words are behind the wish. [onWords] hears what comes of it as far as it is written, when it is written slowly, and [onThoughts] what an agent thinks meanwhile. */
-    suspend fun perform(wish: Action, aloud: Boolean, words: Whose, onThoughts: (List<Thought>) -> Unit = {}, onWords: (String) -> Unit = {}): Outcome = safely {
+    /** [aloud] when the person is talking rather than typing; [words] is whose words are behind the wish. */
+    suspend fun perform(wish: Action, aloud: Boolean, words: Whose): Outcome = safely {
         // Before anything is read or asked: a locked phone may be in anyone's hands.
         check(wish, words)
         val action = completer.complete(wish, aloud)
         if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !modules.settings.use { it.read() }.tapOnly)) return@safely Outcome("OK, I won't.", agreed = false)
-        Outcome(act(action, aloud, onThoughts, onWords), modules.security.use { it.wordsOf(action) }, file = (action as? Action.GiveFile)?.file, pictures = (action as? Action.ReadWholeMail)?.pictures.orEmpty())
+        Outcome(act(action, aloud), modules.security.use { it.wordsOf(action) }, pictures = picturesIn(action))
     }
 
     /** A fault in one action is told like anything else that goes wrong, so that it ends neither the request nor the launcher. */
@@ -52,7 +51,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     private fun check(action: Action, words: Whose): Verdict = modules.security.use { it.check(action, phone.isLocked, words) }.also { if (it is Verdict.No) throw Problem(it.why) }
 
     /** Does [action] and tells what came of it. */
-    private suspend fun act(action: Action, aloud: Boolean, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): String {
+    private suspend fun act(action: Action, aloud: Boolean): String {
         when (action) {
             is Action.OpenApp -> modules.links.use { it.open(action.app) }
             is Action.OpenShortcut -> modules.links.use { it.open(action.shortcut) }
@@ -95,7 +94,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.NowPlaying -> return reading.playing()
             is Action.ChooseOutput -> modules.media.use { it.chooseOutput() }
             is Action.WhereAmI -> return reading.place()
-            is Action.GiveFile -> return "The user gave the file ${action.file?.name}. It comes with this message."
+            is Action.GiveFile -> return given(requireNotNull(action.file))
             is Action.CopyText -> modules.files.use { it.copy(action.text) }
             is Action.SaveText -> { val file = phone.newFile(action.name) ?: return "OK, I won't."; modules.files.use { it.save(action.text, file) } }
             is Action.SearchMail -> return reading.foundMail(action.wanted)
@@ -122,7 +121,6 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.AddAppointment -> modules.calendar.use { it.add(action.what, requireNotNull(action.calendar)) }
             is Action.RecentCalls -> return reading.calls(action.kind)
             is Action.SearchKnowledge -> return knowledge(action.words)
-            is Action.AskAgent -> return askAgent(action, onThoughts, onWords)
             is Action.TellModel -> return action.text
             is Action.FindAppActions -> return modules.catalogue.use { it.find(action.words) }
             is Action.FindApp -> return if (action.kind == null) modules.catalogue.use { it.findApp(action.words) } else appsFor(action.kind!!).filter { it.contains(action.words, ignoreCase = true) }.joinToString("\n").ifEmpty { "There is no such app on this phone." }
@@ -155,9 +153,20 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
 
     private fun appsFor(kind: AppKind): List<String> = modules.links.use { it.appsFor(modules.catalogue.use { all -> all.sample(kind) }) }.map { it.label }
 
-    private suspend fun askAgent(action: Action.AskAgent, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): String {
-        modules.communication.use { talk -> talk.show { it.copy(doing = doing(action)) } }
-        return modules.agents.use { it.ask(action.chat, action.text, listOfNotNull(action.file?.let(::attached)) + action.pictures, onThoughts, onWords) }
+    /** What the AI is told of [file]: the words in it, or that it is a picture, which goes along by itself. */
+    private fun given(file: PickedFile): String = when {
+        isPicture(file) -> "The user gave the picture ${file.name}. It comes after this."
+        file.type.startsWith("text/") || file.type == "application/json" -> "The file ${file.name}:\n" + modules.files.use { it.open(file) }.bufferedReader().use { reader -> CharArray(MOST_LETTERS).let { String(it, 0, reader.read(it).coerceAtLeast(0)) } }
+        else -> throw Problem("The AI can look at pictures and plain text files, but not at ${file.name}.")
+    }
+
+    private fun isPicture(file: PickedFile) = file.type.startsWith("image/")
+
+    /** The pictures that go to the AI with what came of [action]. */
+    private fun picturesIn(action: Action): List<Attachment> = when (action) {
+        is Action.ReadWholeMail -> action.pictures
+        is Action.GiveFile -> listOfNotNull(action.file?.takeIf(::isPicture)?.let(::attached))
+        else -> emptyList()
     }
 
     private fun attached(file: PickedFile): Attachment {
@@ -188,6 +197,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     }
 
     private companion object {
-        const val MOST_BYTES = 25_000_000L
+        const val MOST_BYTES = 10_000_000L
+        const val MOST_LETTERS = 20_000
     }
 }
