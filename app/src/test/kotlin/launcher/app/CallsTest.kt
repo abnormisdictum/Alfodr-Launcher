@@ -138,7 +138,7 @@ class CallsTest {
         open()
         waitFor("a subscription") { phone.listening.any { it.getString("method") == "subscriptions/listen" } }
         app.orchestrator.on(Event.Announce(SayWho.NEVER))
-        waitFor("its end") { phone.listening.last().getString("method") == "notifications/cancelled" }
+        waitFor("its end") { phone.listening.last().getJSONObject("params").getJSONObject("notifications").getJSONArray("resourceSubscriptions").length() == 0 }
         assertEquals(SayWho.NEVER, app.sayWho)
     }
 

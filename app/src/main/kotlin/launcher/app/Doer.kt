@@ -1,10 +1,14 @@
 package launcher.app
 
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import launcher.communication.doing
+import launcher.communication.question
 import launcher.contracts.Access
 import launcher.contracts.Action
+import launcher.contracts.AppAnswer
 import launcher.contracts.AppKind
+import launcher.contracts.AppTool
 import launcher.contracts.Attachment
 import launcher.contracts.Domain
 import launcher.contracts.Messenger
@@ -15,8 +19,11 @@ import launcher.contracts.RunningTimer
 import launcher.contracts.Verdict
 import launcher.contracts.Whose
 
-/** What came of an action, in words. [words] is whose words are in it; [agreed] is false when the person said no. [pictures] show what [text] is about. */
-class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolean = true, val pictures: List<Attachment> = emptyList())
+/**
+ * What came of an action, in words. [words] is whose words are in it; [agreed] is false when the person said no. [pictures] show what [text] is about.
+ * [settled] when another app has seen to it itself that the AI may have this, and [refused] when asking for the same again leads nowhere.
+ */
+class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolean = true, val pictures: List<Attachment> = emptyList(), val settled: Boolean = false, val refused: Boolean = false)
 
 /** Takes an action from a wish to its end: has it completed and checked, asks for the yes, and hands it to the module that does it. */
 class Doer(private val modules: Modules, private val phone: Phone, private val consent: Consent, private val upkeep: Upkeep) {
@@ -24,14 +31,33 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     private val reading = Reading(modules, phone, shelf, upkeep)
     private val completer = Completer(modules, phone, Decider(modules, consent, upkeep), reading, upkeep, shelf)
 
+    /** Tells the apps that ask the person themselves which chat it is, and nothing else about it. */
+    private var mark = newMark()
+
     /** [aloud] when the person is talking rather than typing; [words] is whose words are behind the wish. */
     suspend fun perform(wish: Action, aloud: Boolean, words: Whose): Outcome = safely {
+        if (wish is Action.UseAppTool && wish.tool.asks) return@safely passedOn(wish, aloud && !tapOnly())
         // Before anything is read or asked: a locked phone may be in anyone's hands.
         check(wish, words)
         val action = completer.complete(wish, aloud)
-        if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !modules.settings.use { it.read() }.tapOnly)) return@safely Outcome("OK, I won't.", agreed = false)
+        if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !tapOnly())) return@safely Outcome("OK, I won't.", agreed = false)
         Outcome(act(action, aloud), modules.security.use { it.wordsOf(action) }, pictures = picturesIn(action))
     }
+
+    /** The app decides whether [wish] may be done and what needs a yes. The launcher only takes its question to the person, and their answer back. */
+    private suspend fun passedOn(wish: Action.UseAppTool, aloud: Boolean): Outcome {
+        val (tool, values) = wish
+        val chat = mark
+        val answer = AppAsking(
+            open = { modules.appTools.useAside { it.open(tool, values, chat) } },
+            ask = { question -> consent.agrees(question(tool.app.label, question.text), aloud) },
+            answer = { question, said -> modules.appTools.useAside { it.answer(tool, values, chat, question.code, said) } },
+            note = { modules.note("${tool.app.label} asked about ${tool.tool.name}, $it") },
+        ).run()
+        return Outcome(inWords(tool, answer), modules.security.use { it.wordsOf(wish) }, pictures = answer.files.filter { it.type.startsWith(PICTURE) }, settled = true, refused = answer.refused)
+    }
+
+    private fun tapOnly() = modules.settings.use { it.read() }.tapOnly
 
     /** A fault in one action is told like anything else that goes wrong, so that it ends neither the request nor the launcher. */
     private suspend fun safely(work: suspend () -> Outcome): Outcome = try {
@@ -46,7 +72,12 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
     }
 
     /** Another chat begins, where nothing was read yet. */
-    fun forget() = shelf.clear()
+    fun forget() {
+        shelf.clear()
+        mark = newMark()
+    }
+
+    private fun newMark() = UUID.randomUUID().toString()
 
     private fun check(action: Action, words: Whose): Verdict = modules.security.use { it.check(action, phone.isLocked, words) }.also { if (it is Verdict.No) throw Problem(it.why) }
 
@@ -124,17 +155,16 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
             is Action.TellModel -> return action.text
             is Action.FindAppActions -> return modules.catalogue.use { it.find(action.words) }
             is Action.FindApp -> return if (action.kind == null) modules.catalogue.use { it.findApp(action.words) } else appsFor(action.kind!!).filter { it.contains(action.words, ignoreCase = true) }.joinToString("\n").ifEmpty { "There is no such app on this phone." }
-            is Action.UseAppTool -> return lent(action)
+            is Action.UseAppTool -> return inWords(action.tool, modules.appTools.useAside { it.use(action.tool, action.values) })
             is Action.SearchTools -> return choices(action.domain).joinToString("\n")
         }
         return doing(action)
     }
 
     /** What another app says, with the data behind it: an AI needs the ids in there for the next step. */
-    private suspend fun lent(action: Action.UseAppTool): String {
-        val answer = modules.appTools.useAside { it.use(action.tool, action.values) }
+    private fun inWords(tool: AppTool, answer: AppAnswer): String {
         val whole = listOf(answer.text, answer.data.takeIf { it != "{}" }.orEmpty()).filter(String::isNotEmpty).joinToString("\n")
-        return if (action.tool.domain == Domain.MESSAGES) modules.security.use { it.hideCodes(whole) } else whole
+        return if (tool.domain == Domain.MESSAGES) modules.security.use { it.hideCodes(whole) } else whole
     }
 
     private fun start(timer: Action.Timer) {
@@ -160,7 +190,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         else -> throw Problem("The AI can look at pictures and plain text files, but not at ${file.name}.")
     }
 
-    private fun isPicture(file: PickedFile) = file.type.startsWith("image/")
+    private fun isPicture(file: PickedFile) = file.type.startsWith(PICTURE)
 
     /** The pictures that go to the AI with what came of [action]. */
     private fun picturesIn(action: Action): List<Attachment> = when (action) {
@@ -198,6 +228,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
 
     private companion object {
         const val MOST_BYTES = 10_000_000L
+        const val PICTURE = "image/"
         const val MOST_LETTERS = 20_000
     }
 }

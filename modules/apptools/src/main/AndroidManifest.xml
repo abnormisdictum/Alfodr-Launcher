@@ -7,7 +7,7 @@
     </queries>
 
     <application>
-        <!-- Where those apps tell that something changed, such as a call that comes in. Closed until the person wants that, and it checks who tells. -->
+        <!-- Where those apps tell that something changed, such as a call that comes in. Closed until there is such an app, and it checks who tells. -->
         <provider android:name=".NewsDoor" android:authorities="${applicationId}.events" android:enabled="false" android:exported="true" tools:ignore="ExportedContentProvider" />
     </application>
 </manifest>

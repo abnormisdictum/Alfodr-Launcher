@@ -12,9 +12,12 @@ import launcher.contracts.Problem
 /** Gets the person's answer to a question: by a tap, or by voice when they are talking. The first answer counts, and silence is never a yes. */
 class Consent(private val modules: Modules, private val voice: Voice) {
 
-    suspend fun agrees(action: Action, aloud: Boolean): Boolean {
-        return hearing(if (aloud) spoken(action) else null, atOnce = true) { modules.communication.use { it.confirm(question(action)) } }
-    }
+    suspend fun agrees(action: Action, aloud: Boolean): Boolean = agrees(question(action), spoken(action).takeIf { aloud })
+
+    /** As above, for the question of another app on this [card]. Only its title is read aloud. */
+    suspend fun agrees(card: Card.Confirm, aloud: Boolean): Boolean = agrees(card, card.title.takeIf { aloud })
+
+    private suspend fun agrees(card: Card.Confirm, words: String?): Boolean = hearing(words, atOnce = true) { modules.communication.use { it.confirm(card) } }
 
     /** The options are only read aloud to who can't see them, and then the answer has to wait: it may be one of the words that are read. */
     suspend fun choose(title: String, options: List<String>, aloud: Boolean, canKeep: Boolean = false): Choice? {

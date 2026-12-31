@@ -67,5 +67,8 @@ private fun Choose(card: Card.Choose, on: (Event) -> Unit) {
     WideButton("None of these", Modifier.fillMaxWidth()) { on(Event.Answer(false)) }
 }
 
+/** A question can hold all the words of a message. In large letters, those would push the buttons off the screen. */
 @Composable
-private fun Heading(text: String) = Text(text, Modifier.semantics { heading() }, style = Type.answer, color = LocalPalette.current.ink)
+private fun Heading(text: String) = Text(text, Modifier.semantics { heading() }, style = if (text.length > LONG) Type.body else Type.answer, color = LocalPalette.current.ink)
+
+private const val LONG = 100

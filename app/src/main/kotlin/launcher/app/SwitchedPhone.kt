@@ -4,14 +4,17 @@ import launcher.contracts.Access
 import launcher.contracts.Problem
 
 /**
- * The [phone] as far as the person switched it on in the launcher. Android asks about some kinds of access together, such as
+ * The [phone] as far as the person switched it on in the launcher, and without what is [theirs]: about that, another app decides by itself. Android asks about some kinds of access together, such as
  * placing and answering calls. Here each has its own switch, and one that is off isn't used, whatever Android allowed.
  */
-class SwitchedPhone(private val phone: Phone, private val switches: () -> Map<Access, Boolean>, private val keep: (Access, Boolean) -> Unit, private val explain: suspend (Access) -> Boolean) : Phone by phone {
+class SwitchedPhone(private val phone: Phone, private val switches: () -> Map<Access, Boolean>, private val keep: (Access, Boolean) -> Unit, private val theirs: () -> Set<Access> = { emptySet() }, private val explain: suspend (Access) -> Boolean) : Phone by phone {
+    override val offered: Set<Access> get() = phone.offered - theirs()
+
     override val granted: Set<Access> get() = phone.granted.filter { it in ANDROIDS || switches()[it] == true }.toSet()
 
     /** The first time, the launcher says what [access] is for before Android asks. A no switches it off, so that it isn't asked for again and again. */
     override suspend fun allow(access: Access): Boolean {
+        if (access in theirs()) throw Problem("Access denied. The user has switched that off in the app that does it. Do not try again or look for another way. Tell the user.")
         if (access in granted) return true
         if (access !in ANDROIDS && access in offered && !mayAsk(access)) return false
         return phone.allow(access).also { if (it) keep(access, true) }

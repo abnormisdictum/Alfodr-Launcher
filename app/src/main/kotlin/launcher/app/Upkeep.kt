@@ -51,6 +51,11 @@ class Upkeep(private val modules: Modules) {
     /** Asks the other apps on this phone which tools they lend now. */
     suspend fun borrowTools() { modules.lent = themeName().let { theme -> modules.appTools.useAside { it.all(theme) } } }
 
+    /** Asks them again if they may lend others since, and don't tell that themselves. The AI can do without them. */
+    suspend fun renewTools() {
+        try { if (modules.lent == null || !modules.news.use { it.tellsOfTools }) borrowTools() } catch (off: Problem) { Log.i("Launcher", "The tools of other apps are not known", off) }
+    }
+
     /** Keeps [habit] from now on, in place of what was kept for the same thing. */
     fun keep(habit: Habit) = choose { it.copy(habits = it.habits.filter { old -> old.key != habit.key } + habit) }
 

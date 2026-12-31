@@ -24,6 +24,7 @@ import launcher.clock.Clock
 import launcher.communication.Communication
 import launcher.connection.ConnectionManager
 import launcher.contacts.Contacts
+import launcher.contracts.Access
 import launcher.contracts.AppTool
 import launcher.contracts.Event
 import launcher.contracts.Mind
@@ -73,8 +74,11 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     /** What apps offer, as of the last scan. */
     @Volatile var shortcuts: List<Shortcut> = emptyList()
 
-    /** The tools that other apps on this phone lend, as of the last time they were asked; null before that. */
+    /** The tools that other apps on this phone lend or have lent, as of the last time they were asked; null before that. */
     @Volatile var lent: List<AppTool>? = null
+
+    /** What the launcher has a switch for, but MailDaemon now decides by itself. */
+    val decidedElsewhere: Set<Access> get() = if (lent.orEmpty().any { it.asks && it.door == Maildroid.DOOR }) setOf(Access.MAILDROID, Access.MAIL_PICTURES) else emptySet()
 
     private val slots = mutableListOf<Slot<*>>()
 

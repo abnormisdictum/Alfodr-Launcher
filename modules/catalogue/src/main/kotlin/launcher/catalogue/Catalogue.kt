@@ -14,20 +14,20 @@ import launcher.contracts.Shortcut
 import launcher.contracts.Tool
 import launcher.contracts.ToolCall
 
-/** Everything the launcher can be asked to do, and which of it fits what someone said. It only knows the actions; others do them. A tool that another app has [lent] takes the place of the launcher's own with the same name. */
+/** Everything the launcher can be asked to do, and which of it fits what someone said. It only knows the actions; others do them. A tool that another app has [lent] takes the place of the launcher's own with the same name, also when it was switched off there. */
 class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = LocalDate::now, private val lent: () -> List<AppTool> = { emptyList() }, private val shortcuts: () -> List<Shortcut>) {
     private val commands = Commands(apps, today)
     private val offers = Tools(apps, shortcuts, today)
 
     /** What an AI model may ask for with the access that is [allowed]: less when it is a [small] one, and more in the domains it has [found]. */
     fun tools(small: Boolean, allowed: Set<Access>, found: Set<Domain> = emptySet()): List<Tool> =
-        if (small) offers.few(allowed).map(::best) else (found.flatMap { tools(it, allowed) } + offers.basic(allowed).map(::best)).distinctBy(Tool::name)
+        if (small) offers.few(allowed).mapNotNull(::best) else (found.flatMap { tools(it, allowed) } + offers.basic(allowed).mapNotNull(::best)).distinctBy(Tool::name)
 
     /** What an AI may ask for besides, while a conversation goes on by itself. */
     fun endingTool(): Tool = ENDING_TOOL.tool
 
     /** What there is for one part of the phone. */
-    fun tools(domain: Domain, allowed: Set<Access>): List<Tool> = (offers.of(domain, allowed).map(::best) + lent().filter { it.domain == domain }.map(AppTool::tool)).distinctBy(Tool::name)
+    fun tools(domain: Domain, allowed: Set<Access>): List<Tool> = (offers.of(domain, allowed).mapNotNull(::best) + lent().filter { it.domain == domain && it.on }.map(AppTool::tool)).distinctBy(Tool::name)
 
     /** The part of the phone that [call] is about, if any. */
     fun domainOf(call: ToolCall): Domain? = lentAs(call.tool)?.domain ?: offers.domainOf(call.tool)
@@ -38,12 +38,14 @@ class Catalogue(private val apps: () -> List<App>, today: () -> LocalDate = Loca
     /** The action a model asks for. */
     fun action(call: ToolCall): Action = lentAs(call.tool)?.let { useOf(it, call.values) } ?: offers.action(call)
 
-    private fun best(own: Tool): Tool = lentAs(own.name)?.tool ?: own
+    /** What stands for the launcher's [own] tool: that of another app, or none when it is switched off there. */
+    private fun best(own: Tool): Tool? { val lent = lentAs(own.name) ?: return own; return lent.tool.takeIf { lent.on } }
 
-    private fun lentAs(name: String): AppTool? = lent().find { it.tool.name == name }
+    private fun lentAs(name: String): AppTool? = lent().filter { it.tool.name == name }.maxByOrNull { it.on }
 
-    /** Values that the tool doesn't know would get lost without a word, so they are refused. */
+    /** Values that the tool doesn't know would get lost without a word, so they are refused. When the tool is switched off, its app says that and nothing else. */
     private fun useOf(lent: AppTool, values: Map<String, String>): Action {
+        if (!lent.on) return Action.UseAppTool(lent, values)
         val inputs = lent.tool.inputs.keys
         (inputs - lent.tool.optional - values.keys).firstOrNull()?.let { throw Problem("$it is missing.") }
         (values.keys - inputs).firstOrNull()?.let { throw Problem("There is no $it here, only: ${inputs.joinToString()}.") }
