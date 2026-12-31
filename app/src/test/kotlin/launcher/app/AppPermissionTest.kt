@@ -17,6 +17,7 @@ import java.io.File
 import launcher.apptools.AppNews
 import launcher.contracts.Access
 import launcher.contracts.Card
+import launcher.contracts.agent
 import launcher.contracts.Choices
 import launcher.contracts.Event
 import launcher.contracts.News
@@ -127,6 +128,19 @@ class AppPermissionTest {
         app.orchestrator.on(Event.Answer(true))
         answered("Gone.")
         assertEquals(listOf("delete_contact"), phone.done)
+    }
+
+    @Test fun `an agent that may not use an app never reaches it`() {
+        app.orchestrator.on(Event.KeepAgent(view.choices.agent.copy(off = setOf(view.lenders.single().id))))
+        waitFor("the choice") { view.choices.agent.off.isNotEmpty() }
+        fake.wants("search_phone_tools", "domain" to "contacts")
+        fake.wants("delete_contact", *sam)
+        fake.says("I may not.")
+        type("Please get rid of Sam")
+        answered("I may not.")
+        assertFalse(fake.results().first(), "delete_contact" in fake.results().first())
+        assertTrue(fake.results().last(), fake.results().last().startsWith("Access denied."))
+        assertTrue(phone.asked.none { it.first == "delete_contact" })
     }
 
     @Test fun `an AI can't say the yes itself`() {
