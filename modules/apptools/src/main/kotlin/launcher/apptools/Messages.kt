@@ -10,6 +10,7 @@ import launcher.contracts.Attachment
 import launcher.contracts.Domain
 import launcher.contracts.Problem
 import launcher.contracts.Said
+import launcher.contracts.Target
 import launcher.contracts.Tool
 import org.json.JSONArray
 import org.json.JSONException
@@ -32,14 +33,17 @@ internal fun callRequest(tool: String, arguments: JSONObject, launcher: String, 
 /** For an app that asks the person itself. [chat] is the launcher's mark for the chat, as one yes to reading may hold for all of it. */
 internal fun openRequest(tool: String, arguments: JSONObject, launcher: String, chat: String) = request("tools/call", called(tool, arguments), launcher, marks("chat" to chat).put(CAN_DO, JSONObject().put("elicitation", JSONObject().put("form", JSONObject()))))
 
-/** The same once more, now with what the person [said] to the question with this [code]. */
+/** The same once more, now with what the person [said] to the question with this [code]. The app's own list can tell a standing yes from one that was just given. */
 internal fun answerRequest(tool: String, arguments: JSONObject, launcher: String, chat: String, code: String, said: Said): JSONObject {
     val answer = when (said) {
-        Said.YES -> JSONObject().put("action", "accept").put("content", JSONObject())
+        Said.YES, Said.STANDING -> JSONObject().put("action", "accept").put("content", JSONObject())
         Said.NO -> JSONObject().put("action", "decline")
         Said.NOTHING -> JSONObject().put("action", "cancel")
     }
-    return openRequest(tool, arguments, launcher, chat).put("id", 2).apply { getJSONObject("params").put("inputResponses", JSONObject().put(code, answer)) }
+    return openRequest(tool, arguments, launcher, chat).put("id", 2).apply {
+        getJSONObject("params").put("inputResponses", JSONObject().put(code, answer))
+        if (said == Said.STANDING) getJSONObject("params").getJSONObject("_meta").put("${OWN}standing", true)
+    }
 }
 
 private fun called(tool: String, arguments: JSONObject) = JSONObject().put("name", tool).put("arguments", arguments)
@@ -80,8 +84,11 @@ private fun questionIn(result: JSONObject): AppQuestion? {
     val all = result.optJSONObject("inputRequests") ?: return null
     val code = all.keys().asSequence().singleOrNull() ?: return null
     val asked = all.optJSONObject(code)?.takeIf { it.optString("method") == "elicitation/create" }?.optJSONObject("params") ?: return null
-    return AppQuestion(code, asked.optString("message").trim()).takeIf { it.text.isNotEmpty() && asked.optString("mode", "form") == "form" }
+    return AppQuestion(code, asked.optString("message").trim(), target = targetIn(result)).takeIf { it.text.isNotEmpty() && asked.optString("mode", "form") == "form" }
 }
+
+/** Whom or what the question in [result] is about, if the app says so. */
+private fun targetIn(result: JSONObject): Target? = result.optJSONObject("_meta")?.optJSONObject("${OWN}target")?.let { Target(it.optString("id"), it.optString("name")) }?.takeIf { it.id.isNotEmpty() && it.name.isNotEmpty() }
 
 private fun anyResultOf(answer: Bundle, app: String): JSONObject {
     val message = answer.getString("message") ?: throw Problem("$app is too old for this launcher. Please update it.")

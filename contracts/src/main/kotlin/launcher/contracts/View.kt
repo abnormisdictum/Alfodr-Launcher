@@ -1,6 +1,6 @@
 package launcher.contracts
 
-enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, AGENT_SERVER, TOOL_SERVERS, TOOL_SERVER, EDIT_SERVER, SERVER_TOOLS, MEMORY, NOTE, MEMORY_SETTINGS, KNOWLEDGE, COLLECTION, DOCUMENT, WEB_PAGE, KNOWLEDGE_SETTINGS, SEARCH_MODEL, AGENT_KNOWLEDGE, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
+enum class Page { SETUP, HOME, DRAWER, SETTINGS, SERVER, TALKING, ACCESS, THEME, BACKGROUND, DRAWER_STYLE, AGENTS, AGENT, AGENT_TOOLS, AGENT_SERVER, TOOL_SERVERS, TOOL_SERVER, EDIT_SERVER, SERVER_TOOLS, MEMORY, NOTE, MEMORY_SETTINGS, KNOWLEDGE, COLLECTION, DOCUMENT, WEB_PAGE, KNOWLEDGE_SETTINGS, SEARCH_MODEL, AGENT_KNOWLEDGE, AUTOMATIONS, AUTOMATION, AUTOMATION_TIME, AUTOMATION_TOOLS, RUNS, ALLOWED, WAKE, WIDGETS, ADD_WIDGET, CONNECTIONS, CHATS, CALENDARS, HABITS, HOME_APP, LOG, UPDATES, PHRASES, COMMAND, PHRASE, CALLS }
 
 /** A question on the screen that waits for the person. */
 sealed interface Card {
@@ -61,6 +61,14 @@ data class View(
     val notes: List<Note> = emptyList(),
     val note: Note? = null,
     val learned: Note? = null,
+    /** What agents do by themselves, the first to run first; the one that is open; and the name of the one that runs now. */
+    val automations: List<Automation> = emptyList(),
+    val automation: Automation? = null,
+    val running: String = "",
+    /** What waits for the person's yes, what the automations did, and what agents may do without asking, each the latest first. */
+    val requests: List<Request> = emptyList(),
+    val runs: List<Run> = emptyList(),
+    val allowed: List<Allowed> = emptyList(),
     /** The collections of documents on this phone, and the names of those on the server; null while it can't be asked. */
     val collections: List<DocumentCollection> = emptyList(),
     val serverCollections: List<String>? = null,
@@ -133,6 +141,24 @@ sealed interface Event {
     /** Keeps [server] as it is now, without asking it anything. */
     data class KeepToolServer(val server: ToolServer) : Event
     data class DropToolServer(val server: ToolServer) : Event
+
+    /** Opens [automation], or a new one. */
+    data class OpenAutomation(val automation: Automation? = null) : Event
+
+    /** Shows [automation] as the person is changing it. It is only kept with [KeepAutomation]. */
+    data class EditAutomation(val automation: Automation) : Event
+    data class KeepAutomation(val automation: Automation) : Event
+    data class DropAutomation(val automation: Automation) : Event
+
+    /** Runs [automation] now, as it is. */
+    data class TryAutomation(val automation: Automation) : Event
+    data class RunAutomations(val on: Boolean) : Event
+
+    /** Answers the request with this [id]. */
+    data class AnswerRequest(val id: String, val reply: Reply) : Event
+    data object ClearRuns : Event
+    data class Disallow(val allowed: Allowed) : Event
+    data object DisallowAll : Event
 
     /** Opens [note] to change it, or an empty one. */
     data class OpenNote(val note: Note? = null) : Event

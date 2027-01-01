@@ -66,6 +66,8 @@ data class Choices(
     val sayWho: SayWho = SayWho.HEADSET,
     val hearCalls: Boolean = true,
     val hearLocked: Boolean = false,
+    /** Whether the automations run. */
+    val runsAutomations: Boolean = true,
     /** Whether the debug log has every small step. */
     val verbose: Boolean = false,
     /** After how many minutes it looks on GitHub for a newer version of itself again; 0 is never. And when it does so next. */

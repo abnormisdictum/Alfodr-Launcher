@@ -54,7 +54,7 @@ class PhoneTools(private val apps: () -> List<App>, private val shortcuts: () ->
     suspend fun answer(code: String, said: Said, hands: Hands): AppAnswer {
         val waiting = codes.take(code) ?: return AppAnswer("That question is over, so nothing was done.", refused = true)
         return when (said) {
-            Said.YES -> agreed(waiting.action, waiting.wanted, hands)
+            Said.YES, Said.STANDING -> agreed(waiting.action, waiting.wanted, hands)
             Said.NO -> AppAnswer("OK, I won't.", refused = true)
             Said.NOTHING -> AppAnswer("Nobody answered the question, so nothing was done.", refused = true)
         }
@@ -70,7 +70,7 @@ class PhoneTools(private val apps: () -> List<App>, private val shortcuts: () ->
 
     private fun check(action: Action.OnPhone, wanted: Wanted, hands: Hands): Verdict = Rules.check(action, hands.locked, wanted.words).also { if (it is Verdict.No) throw Problem(it.why) }
 
-    private fun asked(action: Action.OnPhone, wanted: Wanted) = question(action).let { AppQuestion(codes.new(action, wanted), it.title, it, spoken(action)) }
+    private fun asked(action: Action.OnPhone, wanted: Wanted) = question(action).let { AppQuestion(codes.new(action, wanted), it.title, it, spoken(action), targetOf(action)) }
 
     private suspend fun done(action: Action.OnPhone, wanted: Wanted, hands: Hands) = hands.act(action, wanted.aloud).let { AppAnswer(it.text, files = it.pictures, words = Rules.wordsOf(action)) }
 

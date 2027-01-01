@@ -14,8 +14,8 @@ sealed interface AppReply
 /** What another app answers: [text] is a sentence, [data] is JSON, and the [files] go with them. [refused] when it would say the same to anyone who asks again. [words] is whose words are in it, when that is known. */
 class AppAnswer(val text: String, val data: String = "{}", val files: List<Attachment> = emptyList(), val refused: Boolean = false, val words: Whose? = null) : AppReply
 
-/** What another app has to ask the person first. Its first line is the whole question. The answer goes back with the [code], which works once. The launcher's own phone tools bring the whole [card], and what to say [aloud]. */
-data class AppQuestion(val code: String, val text: String, val card: Card.Confirm? = null, val aloud: String = "") : AppReply
+/** What another app has to ask the person first. Its first line is the whole question. The answer goes back with the [code], which works once. The launcher's own phone tools bring the whole [card], and what to say [aloud]. [target] is whom or what it is about, if the app tells. */
+data class AppQuestion(val code: String, val text: String, val card: Card.Confirm? = null, val aloud: String = "", val target: Target? = null) : AppReply
 
-/** What the person said to an [AppQuestion]. Nothing counts as a yes but a yes. */
-enum class Said { YES, NO, NOTHING }
+/** What the person said to an [AppQuestion]. Nothing counts as a yes but a yes, and [STANDING]: one that they gave before, for this and from then on. */
+enum class Said { YES, STANDING, NO, NOTHING }

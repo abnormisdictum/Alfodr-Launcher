@@ -78,6 +78,7 @@ class SettingsHandler constructor(private val store: SharedPreferences, private 
         sayWho = SayWho.entries.find { it.name == text("sayWho") } ?: Choices().sayWho,
         hearCalls = store.getBoolean("hearCalls", true),
         hearLocked = store.getBoolean("hearLocked", false),
+        runsAutomations = store.getBoolean("runsAutomations", true),
         verbose = store.getBoolean("verbose", false),
         lookEvery = store.getInt("lookEvery", 0),
         nextLook = store.getLong("nextLook", 0),
@@ -128,6 +129,7 @@ class SettingsHandler constructor(private val store: SharedPreferences, private 
         putString("sayWho", choices.sayWho.name)
         putBoolean("hearCalls", choices.hearCalls)
         putBoolean("hearLocked", choices.hearLocked)
+        putBoolean("runsAutomations", choices.runsAutomations)
         putBoolean("verbose", choices.verbose)
         putInt("lookEvery", choices.lookEvery)
         putLong("nextLook", choices.nextLook)
