@@ -19,6 +19,7 @@ import launcher.contracts.AppQuestion
 import launcher.contracts.AppReply
 import launcher.contracts.Done
 import launcher.contracts.Hands
+import launcher.contracts.RingMode
 import launcher.contracts.RunningTimer
 import launcher.contracts.Said
 import launcher.contracts.Verdict
@@ -150,6 +151,7 @@ class PhoneToolsTest {
         assertEquals(Action.OpenSettings(SettingsPage.BLUETOOTH), action("phone_setting", "setting" to "bluetooth", "value" to "on"))
         assertThrows(Problem::class.java) { action("set_timer", "length" to "-5") }
         assertEquals(Action.Volume(20), action("phone_setting", "setting" to "sound", "value" to "20"))
+        assertEquals(Action.Ring(RingMode.SILENT), action("phone_setting", "setting" to "sound", "value" to "silent"))
         assertThrows(Problem::class.java) { action("call") }
         assertThrows(Problem::class.java) { action("open_app", "app" to "Nothing like it") }
         assertThrows(Problem::class.java) { action("run_app_action", "id" to "intent://evil") }

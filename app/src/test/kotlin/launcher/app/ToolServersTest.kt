@@ -3,7 +3,7 @@ package launcher.app
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -176,7 +176,7 @@ class ToolServersTest {
         fake.says("Only on.")
         type("Switch the hall lamp off and on")
         answered("Only on.")
-        assertTrue(fake.results().first(), fake.results().first().startsWith("Access denied."))
+        assertTrue(fake.results().first(), fake.results().first().startsWith("Not done. Access denied."))
         assertEquals("the person said never to ask for this server", listOf("""HassTurnOn {"name":"Hall lamp"}"""), tools.done)
         assertNull(view.card)
     }

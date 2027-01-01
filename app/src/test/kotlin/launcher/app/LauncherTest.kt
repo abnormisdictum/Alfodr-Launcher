@@ -910,6 +910,37 @@ class LauncherTest {
         assertTrue(fake.asked.none { "7700900147" in it.second })
     }
 
+    @Test fun `an AI that goes round in circles has to answer`() {
+        open()
+        fake.wants("call_contact", "person" to "Dad")
+        fake.wants("search_phone_tools", "domain" to "calls")
+        fake.wants("search_phone_tools", "domain" to "calls")
+        fake.wants("ring_contact", "person" to "Dad")
+        fake.says("I couldn't call.")
+        type("I should talk to my father now")
+        answered("I couldn't call.")
+        assertTrue(fake.results().toString(), fake.results()[0].startsWith("Not done: There is no tool call_contact.") && fake.results()[2].startsWith("You opened this part already."))
+        assertTrue("You can't use tools any more." in fake.lastMessages().run { getJSONObject(length() - 1) }.getString("content"))
+        assertFalse("no tools, no more circles", "\"tools\"" in fake.asked.last { it.first == "POST /v1/chat/completions" }.second)
+    }
+
+    @Test fun `when the AI says nothing after a tool, what the tool said is the answer`() {
+        open()
+        fake.wants("set_timer", "length" to "12 minutes")
+        fake.says("")
+        type("The eggs need a while, twelve minutes I think")
+        waitFor("the answer") { view.lines.lastOrNull()?.let { !it.mine && "12 minutes" in it.text } == true }
+    }
+
+    @Test fun `the AI is shown an example for every part of the phone that it may use`() {
+        open()
+        fake.says("Hello.")
+        type("I just wanted to say hello")
+        answered("Hello.")
+        val told = lastInstructions()
+        assertTrue(told, listOf("calls: \"Ring my sister\": call.", "clock: \"Wake me at 7\": set_alarm. \"How long is left?\": search_phone_tools clock, then see_timers.", "device: ").all { it in told })
+    }
+
     @Test fun `the AI finds its tools by domain, and the person picks the number once`() {
         know("Anna" to "+46700000001", "Anna" to "+46700000002")
         open()
@@ -1043,7 +1074,7 @@ class LauncherTest {
         val before = fake.timesAsked()
         type("I should talk to my father now")
         answered("I can't call.")
-        assertEquals(2, fake.results().count { it.startsWith("Access denied.") })
+        assertEquals(2, fake.results().count { it.startsWith("Not done. Access denied.") })
         assertNull(view.card)
         val offered = fake.offered(before)
         assertTrue("$offered", "set_timer" in offered && offered.none { it in setOf("call", "missed_calls", "send_message") })
@@ -1455,7 +1486,7 @@ class LauncherTest {
         rule.onNodeWithText("Don't call").performClick()
         answered("I didn't call.")
         assertTrue(called().isEmpty())
-        assertEquals("OK, I won't.", fake.lastMessages().let { it.getJSONObject(it.length() - 1) }.getString("content"))
+        assertEquals("Not done. OK, I won't. Do not try again or look for another way. Tell the user that call was not done.", fake.results().single())
     }
 
     @Test fun `shows a translated message and what it says before it is sent`() {
@@ -1489,7 +1520,7 @@ class LauncherTest {
         type("I wonder who wanted to talk to me")
         answered("You switched that off.")
         assertFalse("missed_calls" in fake.offered(0))
-        assertEquals(2, fake.results().count { it.startsWith("Access denied. The user has switched off “See recent calls” in the launcher.") })
+        assertEquals(2, fake.results().count { it.startsWith("Not done. Access denied. The user has switched off “See recent calls” in the launcher.") })
         type("Any missed calls?")
         waitFor("a notice") { "You can switch it on in Settings" in view.notice }
     }

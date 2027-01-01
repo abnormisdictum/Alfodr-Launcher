@@ -20,9 +20,11 @@ class ServerMind(private val wire: Wire, private val models: () -> Models) : Min
     /** The voice models that can't send their sound while they make it. */
     private val slowVoices = ConcurrentHashMap.newKeySet<String>()
 
+    /** A model that thinks without end is stopped, and asked once more to answer without thinking. */
     override suspend fun answer(messages: List<Message>, tools: List<Tool>, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): Message {
-        val request = chatRequest(chosen(models().chat, "chat"), messages, tools)
-        return wire.ask(WebRequest("POST", "/v1/chat/completions", request.toString().toByteArray(), patienceMs = PATIENCE_MS)) { readReply(it, onThoughts, onWords) }
+        val model = chosen(models().chat, "chat")
+        suspend fun ask(mayThink: Boolean) = wire.ask(WebRequest("POST", "/v1/chat/completions", chatRequest(model, messages, tools, mayThink).toString().toByteArray(), patienceMs = PATIENCE_MS)) { readReply(it, MOST_THOUGHTS, onThoughts, onWords) }
+        return ask(mayThink = true) ?: ask(mayThink = false) ?: throw Problem("The AI kept thinking and gave no answer. Try again, or switch thinking off for this model in LocalAI.")
     }
 
     override suspend fun hear(speech: Sound): Heard {
@@ -57,6 +59,9 @@ class ServerMind(private val wire: Wire, private val models: () -> Models) : Min
     private fun chosen(model: String, what: String) = model.ifBlank { throw Problem("Your server has no $what model yet. Install one there, then choose it in Settings.", unreachable = true) }
 
     private companion object {
+        /** In letters. Choosing a tool takes a few hundred; a model that needs many more goes round in circles. */
+        const val MOST_THOUGHTS = 4_000
+
         /** A large model may take minutes to load before its first word, and some voices make all of a long speech before they send any. */
         const val PATIENCE_MS = 300_000
     }

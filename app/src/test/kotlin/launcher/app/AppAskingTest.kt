@@ -22,7 +22,7 @@ class AppAskingTest {
 
     @Test fun `gives a yes or a no back once, under the code of the question`() = runTest {
         assertEquals("YES", asking { true }.run().text)
-        assertEquals("NO", asking { false }.run().text)
+        assertEquals("after a no, every app's answer reads the same", "OK, I won't.", asking { false }.run().text)
         assertEquals(listOf(question.code to Said.YES, question.code to Said.NO), given)
         assertEquals(listOf("3f0c5a52: the person said yes", "3f0c5a52: the person said no"), noted)
     }

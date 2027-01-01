@@ -169,7 +169,7 @@ Every place where the code departs from a principle, and why.
 | **Secure** | `checkRules` reads Kotlin, not the engines' native code. | It is a text search. The native libraries in the APK were checked by hand instead: none imports a function for opening network connections. |
 | **Works without the server** | The APK has engines, but only two small models: one hears speech, the other the wake word. | The rest would add over a gigabyte, and you may want others. |
 | **Works without the server** | Your LocalAI collections can't be searched while the server is away. | They live there. Collections on this phone always work. |
-| **Isolated** | `app` also holds the course of a conversation: the instructions for the AI, its tool calls, and the way from a wish to your yes. | Each step needs several modules, and no module may know another. |
+| **Isolated** | `app` also holds the course of a conversation: the AI's tool calls, when they end, and the way from a wish to your yes. | Each step needs several modules, and no module may know another. |
 | **Isolated** | `app` calls a few functions of `backend`, `communication` and `sound` directly, outside their safety net. | They only turn one thing into another, such as an action into words. They keep nothing, so there is nothing to restart. |
 | **Isolated** | `contracts` has a little code: how messages and tools look as JSON. | The server and the phone's AI both need the same format. |
 | **Isolated** | `engine` thinks, listens, speaks and hears the wake word. | Its speech parts share one native library. The AI still runs in a process of its own. |
@@ -181,7 +181,7 @@ Every place where the code departs from a principle, and why.
 flowchart LR
     You([You]) <--> UI["drawing · bubble<br>communication · sound"]
     UI <--> App{{"app<br>orchestrator"}}
-    App <--> Rules["catalogue · phrases<br>chooser · security"]
+    App <--> Rules["briefing · catalogue · phrases<br>chooser · security"]
     App <--> Tools["phonetools · apptools<br>toolservers"]
     App <--> Router["router"]
     App <--> Phone["calls · texts · calendar<br>and other parts of the phone"]
@@ -221,6 +221,7 @@ The arrows show the way of a request. In the code, modules know only `contracts`
 |---|---|
 | `catalogue` | Which tools an AI may ask for, and who provides each |
 | `phonetools` | The launcher's own tools for this phone, such as timers and settings: what each does, whether it is switched on, and what needs your yes |
+| `briefing` | What an AI is told before a conversation, with an example for each part of the phone that it may use |
 | `phrases` | The fixed phrases that need no AI, and yours |
 | `security` | What needs your yes outside the phone tools, and hiding login codes |
 | `chooser` | Which SIM card, app, number or account is meant |

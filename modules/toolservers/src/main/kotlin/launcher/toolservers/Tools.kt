@@ -55,7 +55,7 @@ private fun parsed(value: String): Any? = try { JSONTokener(value).nextValue() }
 /** The types that an [input] may have: one, several, or those of its alternatives. */
 private fun typesOf(input: JSONObject?): Set<String> {
     if (input == null) return emptySet()
-    val own = when (val type = input.opt("type")) { is String -> setOf(type); is JSONArray -> List(type.length(), type::optString).toSet(); else -> emptySet() }
+    val own = (input.optJSONArray("type")?.let { List(it.length(), it::optString) } ?: listOf(input.optString("type"))).filter(String::isNotEmpty).toSet()
     return own + listOf("anyOf", "oneOf").flatMap { input.optJSONArray(it).objects() }.flatMap(::typesOf)
 }
 
