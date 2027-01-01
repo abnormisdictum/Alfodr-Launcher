@@ -1,0 +1,156 @@
+package launcher.app
+
+import launcher.contracts.Access
+import launcher.contracts.Action
+import launcher.contracts.AppKind
+import launcher.contracts.Attachment
+import launcher.contracts.Domain
+import launcher.contracts.Done
+import launcher.contracts.Hands
+import launcher.contracts.Messenger
+import launcher.contracts.PickedFile
+import launcher.contracts.Problem
+import launcher.contracts.RingMode
+import launcher.contracts.RunningTimer
+import launcher.phonetools.doing
+
+/** Hands each action that the phone tools decide on to the module that does it. What needs a yes was asked before. */
+class PhoneHands(private val modules: Modules, private val phone: Phone, private val completer: Completer, private val reading: Reading, private val upkeep: Upkeep) : Hands {
+    override val locked: Boolean get() = phone.isLocked
+
+    override suspend fun complete(action: Action.OnPhone, aloud: Boolean): Action.OnPhone = safely(modules) { completer.complete(action, aloud) }
+
+    override suspend fun act(action: Action.OnPhone, aloud: Boolean): Done = safely(modules) { Done(does(action, aloud), picturesIn(action)) }
+
+    /** Does [action] and tells what came of it. */
+    private suspend fun does(action: Action.OnPhone, aloud: Boolean): String {
+        when (action) {
+            is Action.OpenApp -> modules.links.use { it.open(action.app) }
+            is Action.OpenShortcut -> modules.links.use { it.open(action.shortcut) }
+            is Action.Call -> { phone.need(Access.PHONE); if (!modules.calls.use { it.call(action.to, action.sim, action.speaker) }) return "The number is in the phone app. Press the call button there." }
+            is Action.CallInApp -> { phone.need(Access.PHONE); openLink(action, aloud) }
+            is Action.CallVoicemail -> { phone.need(Access.PHONE); modules.calls.use { it.callVoicemail(action.sim) } }
+            is Action.AnswerCall -> { phone.need(Access.ANSWER_CALLS); modules.calls.use { it.answer() } }
+            is Action.EndCall -> { phone.need(Access.ANSWER_CALLS); modules.calls.use { it.end() } }
+            is Action.SendText -> { phone.need(Access.SEND_TEXTS); modules.texts.use { it.send(action.to, action.text, action.sim) } }
+            is Action.WriteInApp -> { if (action.app == Messenger.SIGNAL) modules.files.use { it.copy(action.text) }; openLink(action, aloud) }
+            is Action.OpenMail -> modules.links.use { it.open(requireNotNull(action.app)) }
+            is Action.Prefer -> throw Problem("The launcher doesn't know what to remember.")
+            is Action.Keep -> upkeep.keep(action.habit)
+            is Action.WriteGroup, is Action.SendFile, is Action.WriteEmail, is Action.AddContact, is Action.ChangeContact, is Action.Alarm, is Action.Navigate, is Action.Play, is Action.SearchWeb,
+            is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.ShowAlarms, is Action.ShowPlace, is Action.ShareText, is Action.OpenPage, is Action.OpenCamera -> openLink(action, aloud)
+            is Action.Timer -> { phone.need(Access.NOTIFY); start(action) }
+            is Action.StopTimer -> action.timers.forEach { timer -> modules.timers.use { it.stop(timer) } }
+            is Action.FindAppointment -> return reading.appointments(action.words, action.days)
+            is Action.FindFreeTime -> return reading.freeTimes(action.gap)
+            is Action.ChangeAppointment -> modules.calendar.use { it.change(requireNotNull(action.old), requireNotNull(action.new), requireNotNull(action.which)) }
+            is Action.DeleteAppointment -> modules.calendar.use { it.delete(requireNotNull(action.old), requireNotNull(action.which)) }
+            is Action.AnswerInvitation -> modules.calendar.use { it.answer(requireNotNull(action.old), action.going) }
+            is Action.SeeTimers -> return reading.timers()
+            is Action.PressButton -> modules.notifications.use { it.press(requireNotNull(action.alert), action.button) }
+            is Action.OpenNotification -> modules.notifications.use { it.open(requireNotNull(action.alert)) }
+            is Action.SnoozeNotification -> modules.notifications.use { it.snooze(requireNotNull(action.alert), action.minutes) }
+            is Action.Volume -> modules.phoneSettings.use { it.volume(action.percent, action.of) }
+            is Action.Brightness -> { phone.need(Access.BRIGHTNESS); modules.phoneSettings.use { it.brightness(action.percent) } }
+            is Action.Ring -> { if (action.mode == RingMode.SILENT) phone.need(Access.QUIET_MODE); modules.phoneSettings.use { it.ring(action.mode) } }
+            is Action.Quiet -> {
+                phone.need(Access.QUIET_MODE)
+                modules.phoneSettings.use { it.quiet(action.on, action.minutes) }
+                if (!action.on && modules.phoneSettings.use { it.stillQuiet() }) return "The launcher's own quiet mode is off, but you or another app turned one on too. The launcher can't turn that off."
+            }
+            is Action.Rotation -> { phone.need(Access.BRIGHTNESS); modules.phoneSettings.use { it.rotation(action.auto) } }
+            is Action.ScreenTimeout -> { phone.need(Access.BRIGHTNESS); modules.phoneSettings.use { it.screenTimeout(action.seconds) } }
+            is Action.PhoneStatus -> return reading.status()
+            is Action.PressMedia -> modules.media.use { it.press(action.key) }
+            is Action.NowPlaying -> return reading.playing()
+            is Action.ChooseOutput -> modules.media.use { it.chooseOutput() }
+            is Action.WhereAmI -> return reading.place()
+            is Action.GiveFile -> return given(requireNotNull(action.file))
+            is Action.CopyText -> modules.files.use { it.copy(action.text) }
+            is Action.SaveText -> { val file = phone.newFile(action.name) ?: return "OK, I won't."; modules.files.use { it.save(action.text, file) } }
+            is Action.SearchMail -> return reading.foundMail(action.wanted)
+            is Action.ReadWholeMail -> return action.text
+            is Action.SendMail -> { val note = modules.maildroid.useAside { it.send(requireNotNull(action.mail)) }; return listOf(doing(action), note).filter(String::isNotEmpty).joinToString(". ") }
+            is Action.MoveMail -> modules.maildroid.useAside { it.move(requireNotNull(action.mail), requireNotNull(action.folder)) }
+            is Action.DeleteMail -> modules.maildroid.useAside { it.delete(requireNotNull(action.mail), action.alsoOnServer) }
+            is Action.AboutApp -> modules.links.use { it.about(action.app) }
+            is Action.PreferApp -> throw Problem("The launcher doesn't know what to remember.")
+            is Action.Torch -> modules.phoneSettings.use { it.torch(action.on) }
+            is Action.OpenSettings -> modules.phoneSettings.use { it.open(action.page) }
+            is Action.Announce -> upkeep.choose { it.copy(sayWho = action.who) }
+            is Action.ReadTexts -> return reading.texts(action)
+            is Action.ReadMail -> return reading.mail(action.from)
+            is Action.FindContact -> return reading.contact(action.name)
+            is Action.ReadNotifications -> return reading.notifications(action.from)
+            is Action.ClearNotifications -> { val some = reading.alerts(action.from); modules.notifications.use { it.clear(some) } }
+            is Action.Reply -> modules.notifications.use { it.reply(action.to, action.text) }
+            is Action.ReadCalendar -> return reading.agenda(action.days)
+            is Action.ListCalendars -> return reading.calendarNames()
+            is Action.AddAppointment -> modules.calendar.use { it.add(action.what, requireNotNull(action.calendar)) }
+            is Action.RecentCalls -> return reading.calls(action.kind)
+            is Action.FindAppActions -> return modules.phoneTools.use { it.find(action.words) }
+            is Action.FindApp -> return if (action.kind == null) modules.phoneTools.use { it.findApp(action.words) } else appsFor(action.kind!!).filter { it.contains(action.words, ignoreCase = true) }.joinToString("\n").ifEmpty { "There is no such app on this phone." }
+        }
+        return doing(action)
+    }
+
+    private fun start(timer: Action.Timer) {
+        val now = System.currentTimeMillis()
+        modules.timers.use { it.start(RunningTimer(now + timer.seconds * 1000L, timer.seconds, timer.label), now) }
+    }
+
+    /** What there is to choose from in one part of the phone, as far as the launcher may see it already. The names of mail accounts and calendars are private, so those aren't here. */
+    fun choices(domain: Domain): List<String> = when (domain) {
+        Domain.CALLS, Domain.MESSAGES -> if (Access.SIM_CARDS in phone.granted) listOf("SIM cards: " + modules.sims.use { it.all() }.joinToString { it.name }) else emptyList()
+        Domain.EMAIL -> listOf("Mail apps: " + appsFor(AppKind.MAIL).joinToString())
+        Domain.PLACES -> listOf("Maps apps: " + appsFor(AppKind.MAPS).joinToString())
+        Domain.MEDIA -> listOf("Music apps: " + appsFor(AppKind.MUSIC).joinToString())
+        else -> emptyList()
+    }
+
+    private fun appsFor(kind: AppKind): List<String> = modules.links.use { it.appsFor(modules.phoneTools.use { all -> all.sample(kind) }) }.map { it.label }
+
+    /** What the AI is told of [file]: the words in it, or that it is a picture, which goes along by itself. */
+    private fun given(file: PickedFile): String = when {
+        isPicture(file) -> "The user gave the picture ${file.name}. It comes after this."
+        file.type.startsWith("text/") || file.type == "application/json" -> "The file ${file.name}:\n" + modules.files.use { it.open(file) }.bufferedReader().use { reader -> CharArray(MOST_LETTERS).let { String(it, 0, reader.read(it).coerceAtLeast(0)) } }
+        else -> throw Problem("The AI can look at pictures and plain text files, but not at ${file.name}.")
+    }
+
+    private fun isPicture(file: PickedFile) = file.type.startsWith(PICTURE)
+
+    /** The pictures that go to the AI with what came of [action]. */
+    private fun picturesIn(action: Action.OnPhone): List<Attachment> = when (action) {
+        is Action.ReadWholeMail -> action.pictures
+        is Action.GiveFile -> listOfNotNull(action.file?.takeIf(::isPicture)?.let(::attached))
+        else -> emptyList()
+    }
+
+    private fun attached(file: PickedFile): Attachment {
+        if (file.size > MOST_BYTES) throw Problem("${file.name} is too large to give to an AI: ${MOST_BYTES / 1_000_000} MB at most.")
+        return Attachment(file.name, file.type, modules.files.use { it.open(file) }.use { it.readBytes() })
+    }
+
+    private suspend fun openLink(action: Action.OnPhone, aloud: Boolean) {
+        val link = modules.phoneTools.use { it.link(action) } ?: throw Problem("The launcher doesn't know how to do that.")
+        val kind = kindOf(action)
+        val app = if (link.app.isEmpty() && kind != null) completer.app(kind, "", aloud)?.id.orEmpty() else link.app
+        modules.links.use { it.open(link.copy(app = app)) }
+    }
+
+    /** The kind of app that does [action], when the person may have several of them and one of their own choice. */
+    private fun kindOf(action: Action.OnPhone): AppKind? = when (action) {
+        is Action.Alarm, is Action.DismissAlarm, is Action.SnoozeAlarm, is Action.ShowAlarms -> AppKind.CLOCK
+        is Action.ShowPlace -> AppKind.MAPS
+        is Action.OpenPage -> AppKind.BROWSER
+        is Action.ShareText -> AppKind.NOTES
+        is Action.Play -> AppKind.MUSIC
+        else -> null
+    }
+
+    private companion object {
+        const val MOST_BYTES = 10_000_000L
+        const val PICTURE = "image/"
+        const val MOST_LETTERS = 20_000
+    }
+}

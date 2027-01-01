@@ -12,10 +12,10 @@ import launcher.contracts.Problem
 /** Gets the person's answer to a question: by a tap, or by voice when they are talking. The first answer counts, and silence is never a yes. */
 class Consent(private val modules: Modules, private val voice: Voice) {
 
-    suspend fun agrees(action: Action, aloud: Boolean): Boolean = agrees(question(action), spoken(action).takeIf { aloud })
+    suspend fun agrees(action: Action.Own, aloud: Boolean): Boolean = agrees(question(action), spoken(action).takeIf { aloud })
 
-    /** As above, for the question of another app on this [card]. Only its title is read aloud. */
-    suspend fun agrees(card: Card.Confirm, aloud: Boolean): Boolean = agrees(card, card.title.takeIf { aloud })
+    /** As above, for the question of someone else on this [card]. Its title is read aloud, unless they gave other [words] for that. */
+    suspend fun agrees(card: Card.Confirm, words: String, aloud: Boolean): Boolean = agrees(card, words.ifEmpty { card.title }.takeIf { aloud })
 
     private suspend fun agrees(card: Card.Confirm, words: String?): Boolean = hearing(words, atOnce = true) { modules.communication.use { it.confirm(card) } }
 

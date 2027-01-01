@@ -1,10 +1,9 @@
-package launcher.catalogue
+package launcher.phonetools
 
 import launcher.contracts.Access
 import launcher.contracts.Action
 import launcher.contracts.AppKind
 import launcher.contracts.Domain
-import launcher.contracts.END_CONVERSATION
 import launcher.contracts.FileKind
 import launcher.contracts.Habit
 import launcher.contracts.Loudness
@@ -43,21 +42,21 @@ internal val PLACE_TOOLS = listOf(
     Offer(Tool("show_place", "Show a place on the map, or what is near.", mapOf("place" to "such as petrol station")), Domain.PLACES) { Action.ShowPlace(need("place")) },
     Offer(Tool("where_am_i", "Get the phone's position."), Domain.PLACES, needs = Access.LOCATION) { Action.WhereAmI },
     Offer(Tool("save_place", "Remember an address under a name.", mapOf("name" to "such as home", "address" to "")), Domain.PLACES) { Action.Keep(Habit("place:" + plain(need("name")), "Address of ${plain(need("name"))}", need("address"), need("address"))) },
-    Offer(Tool("navigate", "Show the way to a place in the maps app.", PLACE), null, basic = true) { Action.Navigate(need("place")) },
+    Offer(Tool("navigate", "Show the way to a place in the maps app.", PLACE), Domain.PLACES, basic = true, listed = false) { Action.Navigate(need("place")) },
 )
 
 internal val DEVICE_TOOLS = listOf(
     Offer(Tool("set_volume", "Set how loud something is.", mapOf("value" to "0 to 100", "of" to listed<Loudness>() + "; else media"), setOf("of")), Domain.DEVICE) { Action.Volume(number("value", 0..100), oneOf("of", Loudness.MEDIA)) },
     Offer(Tool("set_ring_mode", "Let the phone ring, only vibrate, or be silent.", mapOf("mode" to listed<RingMode>())), Domain.DEVICE) { Action.Ring(oneOf("mode")) },
-    Offer(Tool("do_not_disturb", "Turn quiet mode on or off.", mapOf("value" to "on or off", "minutes" to "only if said"), setOf("minutes")), Domain.DEVICE) { Action.Quiet(yes("value"), if (maybe("minutes").isEmpty()) null else number("minutes", 1..1440)) },
+    Offer(Tool("do_not_disturb", "Turn quiet mode on or off.", mapOf("value" to "on or off", "minutes" to "only if said"), setOf("minutes")), Domain.DEVICE, needs = Access.QUIET_MODE) { Action.Quiet(yes("value"), if (maybe("minutes").isEmpty()) null else number("minutes", 1..1440)) },
     Offer(Tool("say_who_calls", "Say aloud who calls.", mapOf("value" to "always, headset or never")), Domain.CALLS) { Action.Announce(SayWho.entries.find { it.name.equals(need("value"), ignoreCase = true) } ?: throw Problem("Say always, headset or never.")) },
-    Offer(Tool("set_rotation", "Let the screen turn with the phone.", mapOf("value" to "on or off")), Domain.DEVICE) { Action.Rotation(yes("value")) },
-    Offer(Tool("set_screen_timeout", "Set how long the screen stays on.", mapOf("length" to "such as 2 minutes")), Domain.DEVICE) { Action.ScreenTimeout(length()) },
+    Offer(Tool("set_rotation", "Let the screen turn with the phone.", mapOf("value" to "on or off")), Domain.DEVICE, needs = Access.BRIGHTNESS) { Action.Rotation(yes("value")) },
+    Offer(Tool("set_screen_timeout", "Set how long the screen stays on.", mapOf("length" to "such as 2 minutes")), Domain.DEVICE, needs = Access.BRIGHTNESS) { Action.ScreenTimeout(length()) },
     Offer(Tool("phone_status", "See the battery, storage, network, sound and SIM cards."), Domain.DEVICE) { Action.PhoneStatus },
-    Offer(Tool("set_brightness", "Set the screen's brightness.", mapOf("value" to "0 to 100")), Domain.DEVICE) { Action.Brightness(number("value", 0..100)) },
+    Offer(Tool("set_brightness", "Set the screen's brightness.", mapOf("value" to "0 to 100")), Domain.DEVICE, needs = Access.BRIGHTNESS) { Action.Brightness(number("value", 0..100)) },
     Offer(Tool("torch", "Switch the torch.", mapOf("value" to "on or off")), Domain.DEVICE) { Action.Torch(!need("value").equals("off", ignoreCase = true)) },
     Offer(Tool("open_setting", "Open a page of Android's settings, for what you can't switch.", mapOf("page" to listed<SettingsPage>())), Domain.DEVICE) { Action.OpenSettings(oneOf("page")) },
-    Offer(Tool("phone_setting", "Change a phone setting, or open its page when apps can't change it.", mapOf("setting" to "volume, brightness, torch, " + listed<SettingsPage>(), "value" to "0 to 100 for volume and brightness; on or off for torch"), setOf("value")), null, basic = true) { setting() },
+    Offer(Tool("phone_setting", "Change a phone setting, or open its page when apps can't change it.", mapOf("setting" to "volume, brightness, torch, " + listed<SettingsPage>(), "value" to "0 to 100 for volume and brightness; on or off for torch"), setOf("value")), Domain.DEVICE, basic = true, listed = false) { setting() },
 )
 
 internal val FILE_TOOLS = listOf(
@@ -72,28 +71,12 @@ internal val FILE_TOOLS = listOf(
 /** Only real web pages: other addresses could make apps do things. */
 private fun webAddress(said: String): String = said.takeIf { Regex("(?i)https?://[^\\s/]+\\S*").matches(it) } ?: throw Problem("The address must begin with https://.")
 
-/** What only the server or the launcher itself does. */
-internal val OWN_TOOLS = listOf(
-    Offer(Tool("search_web", "Open a web search in the user's browser. Only when the user asks for the browser or for a web search: you don't see the results. Answer questions yourself.", mapOf("words" to "What to search for")), null, basic = true) { Action.SearchWeb(need("words")) },
-    Offer(Tool(SEARCH_KNOWLEDGE, "Search the user's own documents. Use it for questions about their life, home and papers.", mapOf("words" to "key words, such as: washing machine warranty")), null, basic = true) { Action.SearchKnowledge(need("words")) },
-    Offer(Tool("translate", "Translate text and show it to the user.", mapOf("text" to "", "language" to "to translate into, in English")), null, basic = true) { Action.Translate(need("text"), need("language")) },
-    Offer(Tool(REMEMBER, "Remember something about the user for later chats.", mapOf("note" to "One short sentence")), null, basic = true) { Action.Remember(need("note")) },
-    Offer(Tool(SEARCH, "Get more tools for one part of the phone. Use it when no other tool fits.", mapOf("domain" to listed<Domain>())), null, basic = true) { Action.SearchTools(oneOf("domain")) },
+/** The browser is an app too, so an agent that may not use apps can't open it. */
+internal val WEB_TOOLS = listOf(
+    Offer(Tool("search_web", "Open a web search in the user's browser. Only when the user asks for the browser or for a web search: you don't see the results. Answer questions yourself.", mapOf("words" to "What to search for")), Domain.APPS, basic = true, listed = false) { Action.SearchWeb(need("words")) },
 )
 
-/** Offered apart from all others, as it only makes sense while a conversation goes on by itself. */
-internal val ENDING_TOOL = Offer(Tool(END_CONVERSATION, "End this conversation once the user wants to, and say a short goodbye."), null) { Action.EndConversation }
-
-/** The tool that adds to the memory. */
-internal const val REMEMBER = "remember"
-
-/** The tool that looks into the person's documents. */
-internal const val SEARCH_KNOWLEDGE = "search_knowledge"
-
-/** The one tool that an AI needs to find all others. */
-internal const val SEARCH = "search_phone_tools"
-
-private fun Wish.setting(): Action = when (val name = need("setting").lowercase()) {
+private fun Wish.setting(): Action.OnPhone = when (val name = need("setting").lowercase()) {
     "volume" -> Action.Volume(number("value", 0..100))
     "sound" -> if (maybe("value").trimEnd('%').toIntOrNull() == null) Action.OpenSettings(SettingsPage.SOUND) else Action.Volume(number("value", 0..100))
     "brightness" -> Action.Brightness(number("value", 0..100))

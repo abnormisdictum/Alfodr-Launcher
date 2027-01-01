@@ -38,5 +38,5 @@ class SwitchedPhone(private val phone: Phone, private val switches: () -> Map<Ac
 
 /** As [Phone.allow], for something that can't be done without. */
 suspend fun Phone.need(access: Access) {
-    if (!allow(access)) throw Problem("“${access.label}” isn't allowed. You can switch it on in Settings, Phone access.")
+    if (!allow(access)) throw Problem("“${access.label}” isn't allowed. You can switch it on in Settings, Phone access.", denied = access)
 }

@@ -54,7 +54,7 @@ class PhraseKeeper(private val modules: Modules, private val upkeep: Upkeep, pri
         show()
     }
 
-    private fun meaning(words: String) = all().filter { it.command !in choices().commandsOff }.let { on -> modules.phrases.use { it.meanings(words, on) } }.firstNotNullOfOrNull { meant -> modules.catalogue.use { it.command(meant) }?.let { meant to it } }
+    private fun meaning(words: String) = all().filter { it.command !in choices().commandsOff }.let { on -> modules.phrases.use { it.meanings(words, on) } }.firstNotNullOfOrNull { meant -> modules.phoneTools.use { it.command(meant) }?.let { meant to it } }
 
     /** What is wrong with [phrase], also when a value that it always has makes no sense. */
     private fun wrongWith(phrase: Phrase): String {
@@ -63,7 +63,7 @@ class PhraseKeeper(private val modules: Modules, private val upkeep: Upkeep, pri
         if (wrong.isNotEmpty()) return wrong
         val here = view.value.apps.firstOrNull()?.let { mapOf(Blank.APP to it.label) }.orEmpty()
         val example = modules.phrases.use { it.example(phrase, here) }
-        return if (modules.catalogue.use { it.command(example) } == null) "The launcher doesn't understand ${phrase.fixed.values.joinToString(" or ") { "“$it”" }} here." else ""
+        return if (modules.phoneTools.use { it.command(example) } == null) "The launcher doesn't understand ${phrase.fixed.values.joinToString(" or ") { "“$it”" }} here." else ""
     }
 
     private fun all(): List<Phrase> = modules.phrases.use { it.all(choices().phrases) }

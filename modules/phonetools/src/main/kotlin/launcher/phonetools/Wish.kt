@@ -1,4 +1,4 @@
-package launcher.catalogue
+package launcher.phonetools
 
 import java.time.LocalDate
 import java.time.LocalTime
@@ -12,11 +12,11 @@ import launcher.contracts.Shortcut
 import launcher.contracts.Tool
 
 /**
- * One tool, and how the values that an AI gives it become an action. It belongs to a [domain], or to none when an AI
- * that searches by domain has better ones there. A [basic] tool is one that a model gets without searching. [needs] is the access without
+ * One tool, and how the values that an AI gives it become an action. It belongs to a [domain], but isn't [listed]
+ * there when that has better ones for the same. A [basic] tool is one that a model gets without searching. [needs] is the access without
  * which it can't work, as some editions are built without it.
  */
-internal class Offer(val tool: Tool, val domain: Domain?, val basic: Boolean = false, val needs: Access? = null, val action: Wish.() -> Action)
+internal class Offer(val tool: Tool, val domain: Domain, val basic: Boolean = false, val listed: Boolean = true, val needs: Access? = null, val action: Wish.() -> Action.OnPhone)
 
 /** What an AI asked for: its [values], read against the apps on this phone and today's date. What is wrong with them is told in a [Problem]. */
 internal class Wish(private val values: Map<String, String>, val apps: List<App>, private val shortcuts: List<Shortcut>, val today: LocalDate) {
