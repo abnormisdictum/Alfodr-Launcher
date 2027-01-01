@@ -6,7 +6,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -118,7 +118,7 @@ class AppPermissionTest {
         answered("Then not.")
         assertEquals("one question, and one answer to it", 2, phone.asked.count { it.first == "delete_contact" })
         assertEquals("decline", phone.answers.single().second)
-        assertEquals(List(2) { "The user said no. Nothing was done. Do not ask again unless the user brings it up." }, fake.results())
+        assertEquals(List(2) { "Not done. OK, I won't. Do not try again or look for another way. Tell the user that delete_contact was not done." }, fake.results())
         assertEquals(emptyList<String>(), phone.done)
         // The person may bring it up again.
         fake.wants("delete_contact", *sam)
@@ -139,7 +139,7 @@ class AppPermissionTest {
         type("Please get rid of Sam")
         answered("I may not.")
         assertFalse(fake.results().first(), "delete_contact" in fake.results().first())
-        assertTrue(fake.results().last(), fake.results().last().startsWith("Access denied."))
+        assertTrue(fake.results().last(), fake.results().last().startsWith("Not done. Access denied."))
         assertTrue(phone.asked.none { it.first == "delete_contact" })
     }
 
@@ -181,7 +181,7 @@ class AppPermissionTest {
         assertEquals("Please get rid of Sam\n(The user changed the phone tools. Denied now: delete_contact.)", lastWords())
         assertFalse("delete_contact" in fake.offered(2))
         assertEquals("the app was asked once", 1, phone.asked.count { it.first == "delete_contact" })
-        assertTrue(fake.results().takeLast(2).all { it.startsWith("Access denied. ") })
+        assertTrue(fake.results().takeLast(2).all { it.startsWith("Not done. Access denied. ") })
         change("[$find,$delete,${tool("add_contact", false, "name")}]")
         waitFor("the news") { app.modules.lent!!.all { it.on } && app.modules.lent!!.size == 3 }
         fake.says("Good.")

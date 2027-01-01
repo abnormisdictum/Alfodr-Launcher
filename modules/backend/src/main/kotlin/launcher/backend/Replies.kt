@@ -13,14 +13,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** What /v1/chat/completions is asked. */
-internal fun chatRequest(model: String, messages: List<Message>, tools: List<Tool>): JSONObject {
-    val request = JSONObject().put("model", model).put("stream", true).put("messages", JSONArray(messages.map { json(it) }))
+internal fun chatRequest(model: String, messages: List<Message>, tools: List<Tool>, mayThink: Boolean = true): JSONObject {
+    val request = JSONObject().put("model", model).put("stream", true).put("max_tokens", MOST_TOKENS).put("messages", JSONArray(messages.map { json(it) }))
     if (tools.isNotEmpty()) request.put("tools", JSONArray(tools.map { json(it) }))
+    if (!mayThink) request.put("reasoning_effort", "none")
     return request
 }
 
-/** Reads a streamed reply to its end; [onWords] hears the text so far each time there is more, and [onThoughts] the thoughts. */
-internal fun readReply(answer: InputStream, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): Message {
+/** Far more than any answer here needs: it only ends one that would go on for ever. */
+private const val MOST_TOKENS = 4_096
+
+/** Reads a streamed reply to its end; [onWords] hears the text so far each time there is more, and [onThoughts] the thoughts. Null when there are more than [mostThoughts] letters of those before anything else came. */
+internal fun readReply(answer: InputStream, mostThoughts: Int, onThoughts: (List<Thought>) -> Unit, onWords: (String) -> Unit): Message? {
     val words = StringBuilder()
     val reasons = StringBuilder()
     val calls = sortedMapOf<Int, PartialCall>()
@@ -37,6 +41,7 @@ internal fun readReply(answer: InputStream, onThoughts: (List<Thought>) -> Unit,
         if (content.isNotEmpty()) onWords(withoutThoughts(words.append(content).toString()))
         val thoughts = (reasons.toString() + thoughtsIn(words.toString())).trim()
         if (thoughts.isNotEmpty() && (reason.isNotEmpty() || content.isNotEmpty())) onThoughts(listOf(Thought(thoughts)))
+        if (thoughts.length > mostThoughts && calls.isEmpty() && withoutThoughts(words.toString()).isEmpty()) return null
     }
     if (!finished) throw Problem("The connection to your server dropped.", unreachable = true)
     return Message(Role.ASSISTANT, withoutThoughts(words.toString()), calls.map { (index, call) -> call.whole(index) })

@@ -11,7 +11,7 @@ import launcher.contracts.Said
 
 /**
  * Has another app do something that it may have to ask the person about first. [open] has it begin, [ask] gets the person's yes or
- * no to its question, and [answer] takes that back to the app, once. The launcher decides nothing here, and no AI hears of the question.
+ * no to its question, and [answer] takes that back to the app, once. The launcher decides nothing here, and no AI hears of the question. After a no, every app's answer reads the same.
  */
 internal class AppAsking(private val open: suspend () -> AppReply, private val ask: suspend (AppQuestion) -> Boolean, private val answer: suspend (AppQuestion, Said) -> AppAnswer, private val note: (String) -> Unit) {
 
@@ -31,7 +31,8 @@ internal class AppAsking(private val open: suspend () -> AppReply, private val a
     /** The log gets the beginning of the code, by which the app's own log can be compared, but never the question. */
     private suspend fun pass(question: AppQuestion, said: Said): AppAnswer {
         note("${question.code.take(NOTED)}: the person said ${said.name.lowercase()}")
-        return answer(question, said)
+        val answer = answer(question, said)
+        return if (said == Said.NO) AppAnswer("OK, I won't.", refused = true) else answer
     }
 
     private companion object {

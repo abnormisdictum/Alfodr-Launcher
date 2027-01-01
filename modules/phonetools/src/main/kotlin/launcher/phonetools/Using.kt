@@ -56,7 +56,7 @@ internal val DEVICE_TOOLS = listOf(
     Offer(Tool("set_brightness", "Set the screen's brightness.", mapOf("value" to "0 to 100")), Domain.DEVICE, needs = Access.BRIGHTNESS) { Action.Brightness(number("value", 0..100)) },
     Offer(Tool("torch", "Switch the torch.", mapOf("value" to "on or off")), Domain.DEVICE) { Action.Torch(!need("value").equals("off", ignoreCase = true)) },
     Offer(Tool("open_setting", "Open a page of Android's settings, for what you can't switch.", mapOf("page" to listed<SettingsPage>())), Domain.DEVICE) { Action.OpenSettings(oneOf("page")) },
-    Offer(Tool("phone_setting", "Change a phone setting, or open its page when apps can't change it.", mapOf("setting" to "volume, brightness, torch, " + listed<SettingsPage>(), "value" to "0 to 100 for volume and brightness; on or off for torch"), setOf("value")), Domain.DEVICE, basic = true, listed = false) { setting() },
+    Offer(Tool("phone_setting", "Change a phone setting, or open its page when apps can't change it.", mapOf("setting" to "volume, brightness, torch, " + listed<SettingsPage>(), "value" to "0 to 100 for volume and brightness; on or off for torch; silent, vibrate or sound for sound"), setOf("value")), Domain.DEVICE, basic = true, listed = false) { setting() },
 )
 
 internal val FILE_TOOLS = listOf(
@@ -78,7 +78,7 @@ internal val WEB_TOOLS = listOf(
 
 private fun Wish.setting(): Action.OnPhone = when (val name = need("setting").lowercase()) {
     "volume" -> Action.Volume(number("value", 0..100))
-    "sound" -> if (maybe("value").trimEnd('%').toIntOrNull() == null) Action.OpenSettings(SettingsPage.SOUND) else Action.Volume(number("value", 0..100))
+    "sound" -> RingMode.entries.find { it.name.equals(maybe("value"), ignoreCase = true) }?.let(Action::Ring) ?: if (maybe("value").trimEnd('%').toIntOrNull() == null) Action.OpenSettings(SettingsPage.SOUND) else Action.Volume(number("value", 0..100))
     "brightness" -> Action.Brightness(number("value", 0..100))
     "torch" -> Action.Torch(!need("value").equals("off", ignoreCase = true))
     else -> Action.OpenSettings(SettingsPage.entries.find { it.name.lowercase() == name } ?: throw Problem("There is no setting $name."))

@@ -87,6 +87,20 @@ class BackendTest {
         }
     }
 
+    @Test fun `a model that thinks without end is asked once more not to think`() = runBlocking {
+        val endless = stream(*Array(50) { """{"reasoning":"${"Wait, or maybe not. ".repeat(5)}"}""" })
+        val asked = mutableListOf<JSONObject>()
+        fun mind(vararg answers: String) = ServerMind(object : Wire {
+            override suspend fun <T> send(request: WebRequest, read: (InputStream) -> T): T = read(answers[asked.size].byteInputStream()).also { asked += JSONObject(request.body!!.decodeToString()) }
+        }, models)
+        assertEquals("Four.", mind(endless, stream("""{"content":"Four."}""")).answer(emptyList(), emptyList()).text)
+        assertEquals(listOf("", "none"), asked.map { it.optString("reasoning_effort") })
+        asked.clear()
+        assertTrue(assertThrows(Problem::class.java) { runBlocking { mind(endless, endless).answer(emptyList(), emptyList()) } }.message.startsWith("The AI kept thinking"))
+        asked.clear()
+        assertEquals("long thoughts with an answer after them are cut, but not once the answer has begun", "Four.", mind(stream("""{"content":"Four."}""", """{"reasoning":"${"x".repeat(5_000)}"}""")).answer(emptyList(), emptyList()).text)
+    }
+
     @Test fun `sends speech as a WAV file and reads the language`() = runBlocking {
         val wire = wire("POST /v1/audio/transcriptions" to """{"text":" Hola. ","language":"es"}""")
         val heard = ServerMind(wire, models).hear(Sound(floatArrayOf(0f, 1f), 16_000))

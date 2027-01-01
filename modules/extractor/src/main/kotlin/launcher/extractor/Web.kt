@@ -61,7 +61,7 @@ private fun StringBuilder.end(element: Element) {
 private fun StringBuilder.newLine() { if (!endsWith('\n')) append('\n') }
 
 /** Whether the line ends in the page's source count, as in a listing. */
-private fun TextNode.isLaidOut() = (parent() as? Element)?.closest("pre") != null
+private fun TextNode.isLaidOut() = parent()?.closest("pre") != null
 
 /** Menus and programs, and what the page itself hides from its readers. */
 private const val NOT_FOR_READING = "script, style, noscript, template, svg, iframe, nav, select, textarea, dialog, [hidden], [aria-hidden=true], [style~=(?i)(display:\\s*none|visibility:\\s*hidden)]"

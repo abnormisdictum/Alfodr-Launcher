@@ -20,9 +20,9 @@ import launcher.contracts.isOwn
 
 /**
  * What came of an action, in words. [words] is whose words are in it; [agreed] is false when the person said no. [pictures] show what [text] is about.
- * [settled] when another app has seen to it itself that the AI may have this, and [refused] when asking for the same again leads nowhere.
+ * [settled] when another app has seen to it itself that the AI may have this, and [refused] when asking for the same again leads nowhere. All that is refused has [failed], and so has what was asked for wrongly.
  */
-class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolean = true, val pictures: List<Attachment> = emptyList(), val settled: Boolean = false, val refused: Boolean = false)
+class Outcome(val text: String, val words: Whose = Whose.OWN, val agreed: Boolean = true, val pictures: List<Attachment> = emptyList(), val settled: Boolean = false, val refused: Boolean = false, val failed: Boolean = refused)
 
 /**
  * Passes each wish on to who does it: the launcher's own phone tools, another app or a tool server. Those decide what may be done and what needs a
@@ -75,7 +75,7 @@ class Doer(private val modules: Modules, private val phone: Phone, private val c
         // Before anything is read or asked: a locked phone may be in anyone's hands.
         check(wish, words)
         val action = complete(wish)
-        if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !tapOnly())) return Outcome("OK, I won't.", agreed = false)
+        if (check(action, words) == Verdict.Ask && !consent.agrees(action, aloud && !tapOnly())) return Outcome("OK, I won't.", agreed = false, refused = true)
         if (action is Action.UseServerTool) return sentOut(action)
         return Outcome(act(action), modules.security.use { it.wordsOf(action) })
     }

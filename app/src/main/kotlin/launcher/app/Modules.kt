@@ -15,6 +15,7 @@ import launcher.backend.Models
 import launcher.backend.ServerMind
 import launcher.backend.ServerReader
 import launcher.background.Background
+import launcher.briefing.Briefing
 import launcher.bubble.Bubble
 import launcher.calendar.PhoneCalendar
 import launcher.calls.Calls
@@ -118,6 +119,7 @@ class Modules(context: Context, private val view: MutableStateFlow<View>, on: (E
     val phoneTools = slot("Phone tools") { PhoneTools({ view.value.apps }, { shortcuts }, { view.value.choices.switches.filterValues { !it }.keys }) }
     val catalogue = slot("Actions") { Catalogue(::ownTools, { lent.orEmpty() }, ::outside) }
     val phrases = slot("Fixed phrases") { Phrases() }
+    val briefing = slot("Instructions for the AI") { Briefing() }
     val security = slot("Security") { Security() }
     val translator = slot("Translator") { Translator() }
     val links = slot("App links") { DeepLinks(context) }
